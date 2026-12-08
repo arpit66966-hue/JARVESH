@@ -7,9 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from zoneinfo import ZoneInfo
 import urllib.parse
-import random
 import re
-import io
 import base64
 
 import cv2
@@ -56,6 +54,7 @@ def answer(raw):
     if not c:
         return "Please type something."
 
+    # Greetings
     if c in {"hi", "hello", "hey", "namaste", "hii"}:
         if lang == "hindi":
             return "नमस्ते! मैं JARVESH हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?"
@@ -63,6 +62,24 @@ def answer(raw):
             return "Namaste! Main JARVESH hoon. Batao, kya help chahiye?"
         return "Hello! I am JARVESH. How can I help you today?"
 
+    # Creator and helper
+    if any(x in c for x in [
+        "creator", "kisne banaya", "who created you",
+        "who made you", "who is your creator"
+    ]):
+        return "I was created by Arpit Shukla, and my helper is Vinayak Mishra."
+
+    # Name
+    if any(x in c for x in [
+        "tumhara naam", "your name", "आपका नाम", "naam kya hai"
+    ]):
+        if lang == "hindi":
+            return "मेरा नाम JARVESH है।"
+        if lang == "hinglish":
+            return "Mera naam JARVESH hai."
+        return "My name is JARVESH."
+
+    # How are you
     if any(x in c for x in ["kaise ho", "how are you", "कैसे हो"]):
         if lang == "hindi":
             return "मैं बिल्कुल ठीक हूँ! आप कैसे हैं?"
@@ -70,17 +87,8 @@ def answer(raw):
             return "Main bilkul theek hoon! Tum kaise ho?"
         return "I am doing great! How are you?"
 
-    if any(x in c for x in ["tumhara naam", "your name", "आपका नाम", "naam kya hai"]):
-        if lang == "hindi":
-            return "मेरा नाम JARVESH है।"
-        if lang == "hinglish":
-            return "Mera naam JARVESH hai."
-        return "My name is JARVESH."
-
-    if any(x in c for x in ["creator", "kisne banaya", "who created you", "who made you"]):
-        return "I was created by Arpit Shukla, and my helper is Vinayak Mishra."
-
-    if c in {"time", "samay", "time batao", "what time is it"}:
+    # Time
+    if any(x in c for x in ["time", "samay", "समय बताओ"]):
         now = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
         if lang == "hindi":
             return "अभी समय है " + now
@@ -88,7 +96,8 @@ def answer(raw):
             return "Abhi time hai " + now
         return "The current time is " + now
 
-    if c in {"date", "tarikh", "aaj ki date", "what is the date"}:
+    # Date
+    if any(x in c for x in ["date", "tarikh", "तारीख", "आज की तारीख"]):
         now = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %B %Y")
         if lang == "hindi":
             return "आज की तारीख है " + now
@@ -96,6 +105,7 @@ def answer(raw):
             return "Aaj ki date hai " + now
         return "Today's date is " + now
 
+    # Thanks
     if any(x in c for x in ["thank you", "thanks", "shukriya", "धन्यवाद"]):
         if lang == "hindi":
             return "आपका स्वागत है!"
@@ -103,6 +113,7 @@ def answer(raw):
             return "Koi baat nahi! Main madad ke liye yahan hoon."
         return "You're welcome! Happy to help."
 
+    # Jokes
     if c in {"joke", "mazak", "tell me a joke"}:
         jokes = {
             "hindi": "कंप्यूटर डॉक्टर के पास क्यों गया? क्योंकि उसे वायरस हो गया था!",
@@ -111,13 +122,37 @@ def answer(raw):
         }
         return jokes[lang]
 
+    # Smart Memory commands
+    if c.startswith("remember ") or c.startswith("yaad rakho "):
+        memory = raw.strip().split(" ", 1)[1].strip()
+        if memory:
+            return "SAVE_MEMORY:" + memory
+
+    if c in {"show memory", "meri memory dikhao", "memory dikhao"}:
+        return "GET_MEMORY"
+
+    if c in {"clear memory", "memory clear karo"}:
+        return "CLEAR_MEMORY"
+
+    # Alarm command
+    alarm_match = re.search(
+        r"(?:set alarm|alarm lagao)\s+(.+)",
+        raw,
+        re.IGNORECASE
+    )
+    if alarm_match:
+        return "SET_ALARM:" + alarm_match.group(1).strip()
+
+    # Help
     if c in {"help", "commands", "/commands", "command list"}:
         return (
-            "Commands: hello, kaise ho, tumhara naam, creator, "
-            "time, date, joke, open youtube, open google, "
+            "Commands: hello, creator, time, date, joke, "
+            "remember [text], show memory, clear memory, "
+            "set alarm [time], open youtube, open google, "
             "open github, search [query], youtube search [query]."
         )
 
+    # Website shortcuts
     sites = {
         "youtube": "https://youtube.com",
         "google": "https://google.com",
@@ -141,13 +176,15 @@ def answer(raw):
         }:
             return "OPEN_URL:" + url
 
+    # YouTube search
     if c.startswith("youtube search "):
-        query = raw.strip()[15:]
+        query = raw.strip()[15:].strip()
         return (
             "OPEN_URL:https://www.youtube.com/results?search_query="
             + urllib.parse.quote_plus(query)
         )
 
+    # Google search
     if c.startswith("search ") or c.startswith("google "):
         query = raw.strip().split(" ", 1)[1]
         return (
@@ -155,9 +192,13 @@ def answer(raw):
             + urllib.parse.quote_plus(query)
         )
 
-    if any(x in c for x in ["what can you do", "tum kya kar sakte ho", "kya kar sakte ho"]):
+    # Capabilities
+    if any(x in c for x in [
+        "what can you do", "tum kya kar sakte ho",
+        "kya kar sakte ho"
+    ]):
         if lang == "hindi":
-            return "मैं समय, तारीख, वेबसाइट खोलने और Google या YouTube पर खोजने में मदद कर सकता हूँ।"
+            return "मैं समय, तारीख, वेबसाइट खोलने और खोजने में मदद कर सकता हूँ।"
         if lang == "hinglish":
             return "Main time, date, websites open aur Google/YouTube search kar sakta hoon."
         return "I can tell the time and date, open websites, and search Google or YouTube."
@@ -199,7 +240,6 @@ async def plant_scan(file: UploadFile = File(...)):
     if img is None:
         raise HTTPException(status_code=400, detail="Invalid image.")
 
-    # Resize image for faster processing
     h, w = img.shape[:2]
     max_dimension = 1200
 
@@ -209,14 +249,12 @@ async def plant_scan(file: UploadFile = File(...)):
 
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
-    # Yellow leaf area
     yellow_mask = cv2.inRange(
         hsv,
         np.array([15, 35, 40]),
         np.array([40, 255, 255])
     )
 
-    # Brown area
     brown_mask = cv2.inRange(
         hsv,
         np.array([5, 40, 20]),
@@ -231,11 +269,9 @@ async def plant_scan(file: UploadFile = File(...)):
     annotated = img.copy()
     observations = []
     total_marked = 0
+    kernel = np.ones((5, 5), np.uint8)
 
     for label, mask, color in masks:
-
-        # Reduce small noise
-        kernel = np.ones((5, 5), np.uint8)
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
         contours, _ = cv2.findContours(
@@ -247,9 +283,7 @@ async def plant_scan(file: UploadFile = File(...)):
         count = 0
 
         for contour in contours:
-            area = cv2.contourArea(contour)
-
-            if area < 250:
+            if cv2.contourArea(contour) < 250:
                 continue
 
             x, y, cw, ch = cv2.boundingRect(contour)
@@ -302,11 +336,13 @@ async def plant_scan(file: UploadFile = File(...)):
         ]
     }
 
-    # Encode marked image as JPEG
     success, buffer = cv2.imencode(".jpg", annotated)
 
     if not success:
-        raise HTTPException(status_code=500, detail="Could not create scan image.")
+        raise HTTPException(
+            status_code=500,
+            detail="Could not create scan image."
+        )
 
     marked_image = base64.b64encode(buffer).decode("utf-8")
 
@@ -315,6 +351,10 @@ async def plant_scan(file: UploadFile = File(...)):
         "marked_image": "data:image/jpeg;base64," + marked_image
     }
 
+
+# ==========================
+# WEBSITE ROUTES
+# ==========================
 
 @app.get("/", response_class=HTMLResponse)
 def home():
