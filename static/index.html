@@ -167,7 +167,7 @@ aside small{display:block;color:#9ab0c9}
 <section class="chat" id="chat">
 <div class="msg bot">
 <div class="who">JARVESH</div>
-hello i am jarvesh type help to see commands
+Hello! I am JARVESH. Type help to see commands.
 </div>
 </section>
 
@@ -249,7 +249,7 @@ This is not a complete ISL translator.
 
 <div class="plant-panel" id="plantPanel">
 <h3>JARVESH PLANT DOCTOR</h3>
-<p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke observation report banayega.</p>
+<p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
 <div class="feature-actions"><button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button><button class="btn" onclick="capturePlantCamera()">CAPTURE & SCAN</button><button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button></div>
 <video id="plantCameraVideo" autoplay playsinline muted></video><canvas id="plantCameraCanvas" style="display:none"></canvas>
 <input type="file" id="plantFile" accept="image/*" capture="environment" onchange="previewPlantImage()">
@@ -363,8 +363,8 @@ chat.scrollTop=chat.scrollHeight;
 }
 
 function add(who,msg){
-msg=cleanText(msg);
-who=cleanText(who);
+msg=String(msg??'');
+who=String(who??'').toLowerCase().trim();
 
 let d=document.createElement('div');
 d.className='msg '+(who==='you'?'user':'bot');
@@ -402,11 +402,14 @@ if(rec&&micBusy){
 try{rec.stop();}catch(e){}
 }
 
-let u=new SpeechSynthesisUtterance(cleanText(msg));
-u.lang='hi-IN';
+const speechText=String(msg??'');
+let u=new SpeechSynthesisUtterance(speechText);
+const hasHindi=/[\u0900-\u097F]/.test(speechText);
+const hasLatin=/[A-Za-z]/.test(speechText);
+u.lang=hasHindi?'hi-IN':'en-IN';
 
 let vs=speechSynthesis.getVoices()
-.filter(v=>v.lang.toLowerCase().startsWith('hi'));
+.filter(v=>v.lang.toLowerCase().startsWith(hasHindi?'hi':'en'));
 
 let mode=document.getElementById('voice').value;
 
@@ -452,8 +455,8 @@ document.getElementById('fullCameraStatus').textContent='camera on';
 }
 
 function updateLiveCamera(text,description){
-document.getElementById('liveGestureText').textContent=cleanText(text);
-document.getElementById('liveDescription').textContent=cleanText(description);
+document.getElementById('liveGestureText').textContent=String(text??'');
+document.getElementById('liveDescription').textContent=String(description??'');
 }
 
 function closeFullCamera(){
@@ -591,7 +594,7 @@ let handStream=null;
 
 function updateSignOutput(){
 document.getElementById('signOutput').textContent=
-cleanText(signText||'no gesture detected yet');
+signText||'No gesture detected yet';
 }
 
 async function startHand(mode){
@@ -816,7 +819,7 @@ async function scanPlant(){
   marked.style.display='none';
   try{
     const formData=new FormData();
-    formData.append('image',file);
+    formData.append('file',file);
     const response=await fetch('/api/plant-scan',{method:'POST',body:formData});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'Plant scan failed');
@@ -1544,14 +1547,8 @@ if(micEnabled)stopMic();
 else startMic();
 };
 
-// AUTO START MICROPHONE
-window.addEventListener('load',()=>{
-setTimeout(()=>{
-if(SR){
-startMic();
-}
-},1200);
-});
+// MICROPHONE STARTS ONLY AFTER THE USER PRESSES START MIC.
+// This avoids requesting microphone permission automatically on page load.
 
 // INITIAL SETUP
 scrollChat();
