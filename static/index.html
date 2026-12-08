@@ -239,6 +239,19 @@ This is not a complete ISL translator.
 <div class="feature-result" id="readerResult">Extracted text will appear here.</div>
 </div>
 
+<div class="feature-panel" id="memoryPanel">
+<h3>JARVESH SMART MEMORY</h3>
+<p class="muted">Yahan likhi baat isi browser mein save hogi. Password ya private details save na karein.</p>
+<textarea id="memoryInput" rows="3" placeholder="Example: My favourite subject is Science..."></textarea>
+<div class="feature-actions">
+<button class="btn green" onclick="saveJarveshMemory()">SAVE MEMORY</button>
+<button class="btn" onclick="showJarveshMemory()">VIEW MEMORY</button>
+<button class="btn red" onclick="clearJarveshMemory()">CLEAR MEMORY</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+<div class="feature-result" id="memoryResult">Your saved memories will appear here.</div>
+</div>
+
 <div class="feature-panel" id="studyPanel">
 <h3>JARVESH AI STUDY MODE</h3>
 <p class="muted">Ask a school question, request notes, or create a quiz.</p>
@@ -328,13 +341,20 @@ const cmds=[
 ['COLOUR DETECTOR','colour detect'],
 ['STOP COLOUR AI','stop color detection'],
 ['PLANT DOCTOR','plant doctor'],
-['PLANT SCAN','plant scan']
+['PLANT SCAN','plant scan'],
+['SMART MEMORY','smart memory']
 ];
 
 cmds.forEach(([label,cmd])=>{
 let b=document.createElement('button');
 b.innerHTML=label+'<small>'+cmd+'</small>';
 b.onclick=()=>{
+if(cmd==='smart memory'){
+showFeaturePanel('memoryPanel');
+showJarveshMemory();
+toggleCommandCenter(true);
+return;
+}
 input.value=cleanText(cmd);
 toggleCommandCenter(true);
 document.getElementById('form').requestSubmit();
@@ -839,9 +859,31 @@ function speakPlantReport(){
   else say('Please scan a plant image first.');
 }
 
+// SMART MEMORY - stored locally in this browser
+function saveJarveshMemory(){
+ const field=document.getElementById('memoryInput');
+ const value=String(field.value||'').trim();
+ const result=document.getElementById('memoryResult');
+ if(!value){result.textContent='Please type something to save first.';return;}
+ const items=JSON.parse(localStorage.getItem('jmemory')||'[]');
+ items.push(value);
+ localStorage.setItem('jmemory',JSON.stringify(items));
+ field.value='';
+ result.textContent='Saved: '+value;
+}
+function showJarveshMemory(){
+ const items=JSON.parse(localStorage.getItem('jmemory')||'[]');
+ document.getElementById('memoryResult').textContent=items.length?items.map((v,i)=>(i+1)+'. '+v).join('\n'):'No saved memories yet.';
+}
+function clearJarveshMemory(){
+ if(!confirm('Clear all saved JARVESH memories from this browser?'))return;
+ localStorage.removeItem('jmemory');
+ document.getElementById('memoryResult').textContent='All saved memories cleared.';
+}
+
 // NEW FEATURES - COMMAND ACTIVATED ONLY
 function hideFeaturePanels(){
-['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel'].forEach(id=>{
+['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel','memoryPanel'].forEach(id=>{
 document.getElementById(id).style.display='none';
 });
 }
