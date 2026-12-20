@@ -102,6 +102,20 @@ aside small{display:block;color:#9ab0c9}
 .plant-marked{display:none;width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:8px;margin:10px 0}
 .plant-report{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
 
+/* CHAT ROOM + VOICE / VIDEO CALL */
+#roomPanel{max-height:62vh}
+#roomPanel .btn:disabled{opacity:.45;cursor:not-allowed}
+.room-messages{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
+.room-messages .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
+.room-bar{display:flex;gap:8px;margin:8px 0}
+.room-bar input{flex:1;min-width:0;margin:0}
+.room-link-box{font-size:12px}
+.room-incoming{display:none;background:#14243a;border:1px solid #36b7ff;border-radius:8px;padding:10px;margin:8px 0}
+.call-videos{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.call-videos.active{display:grid}
+.call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
+@media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
@@ -259,6 +273,61 @@ This is not a complete ISL translator.
 <div class="feature-actions"><button class="btn" onclick="askStudyMode()">ASK JARVESH</button><button class="btn red" onclick="hideFeaturePanels()">CLOSE</button></div>
 </div>
 
+<div class="feature-panel" id="roomPanel">
+<h3>JARVESH CHAT ROOM</h3>
+<div class="panelStatus" id="roomStatus">Create a room or join one with a link. Maximum 2 users per room.</div>
+
+<div id="roomSetup">
+<input id="roomName" maxlength="30" placeholder="Your name" autocomplete="off">
+<div class="feature-actions">
+<button class="btn green" onclick="createRoom()">CREATE ROOM</button>
+</div>
+<input id="roomJoinInput" placeholder="Paste room link or room ID" autocomplete="off">
+<div class="feature-actions">
+<button class="btn" onclick="joinRoomFromInput()">JOIN ROOM</button>
+<button class="btn red" onclick="closeRoomPanel()">CLOSE</button>
+</div>
+</div>
+
+<div id="roomActive" style="display:none">
+<div class="muted" id="roomInfo"></div>
+<input id="roomLinkBox" class="room-link-box" readonly aria-label="Room link">
+<div class="feature-actions">
+<button class="btn green" onclick="shareRoomLink()">SHARE LINK</button>
+<button class="btn" onclick="copyRoomLink()">COPY LINK</button>
+<button class="btn red" onclick="leaveRoom()">LEAVE ROOM</button>
+<button class="btn" onclick="closeRoomPanel()">HIDE PANEL</button>
+</div>
+
+<div class="room-messages" id="roomMessages"></div>
+<form class="room-bar" id="roomForm" onsubmit="return sendRoomMessage(event)">
+<input id="roomMessageInput" maxlength="1000" placeholder="Type a message" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
+
+<div class="room-incoming" id="roomIncoming">
+<div id="roomIncomingText">Incoming call</div>
+<div class="feature-actions">
+<button class="btn green" onclick="acceptRoomCall()">ACCEPT</button>
+<button class="btn red" onclick="declineRoomCall()">DECLINE</button>
+</div>
+</div>
+
+<div class="feature-actions">
+<button class="btn green" id="roomVoiceBtn" onclick="startRoomCall('voice')">VOICE CALL</button>
+<button class="btn green" id="roomVideoBtn" onclick="startRoomCall('video')">VIDEO CALL</button>
+<button class="btn" id="roomMuteBtn" onclick="toggleRoomMute()">MUTE</button>
+<button class="btn" id="roomCamBtn" onclick="toggleRoomCamera()">CAMERA OFF</button>
+<button class="btn red" id="roomEndBtn" onclick="endRoomCall(true,'Call ended.')">END CALL</button>
+</div>
+<div class="call-videos" id="roomCallVideos">
+<video id="roomRemoteVideo" autoplay playsinline muted></video>
+<video id="roomLocalVideo" autoplay playsinline muted></video>
+</div>
+<div class="muted">Calls use free browser WebRTC. Camera and microphone need browser permission and HTTPS.</div>
+</div>
+</div>
+
 
 <div class="plant-panel" id="plantPanel">
 <h3>JARVESH PLANT DOCTOR</h3>
@@ -293,10 +362,15 @@ This is not a complete ISL translator.
 <aside class="side" id="commandSidebar">
 <h3>COMMAND CENTER</h3>
 <div id="commands"></div>
+<h3>ABOUT</h3>
+<small>Creator: Arpit Shukla</small>
+<small>Helper: Vinayak Mishra</small>
 <h3>IMPORTANT</h3>
 <small>Camera and microphone require browser permission. Open this website using HTTPS.</small>
 </aside>
 </div>
+
+<audio id="roomRemoteAudio" autoplay playsinline></audio>
 
 <script>
 // TEXT CLEANER
@@ -342,7 +416,8 @@ const cmds=[
 ['STOP COLOUR AI','stop color detection'],
 ['PLANT DOCTOR','plant doctor'],
 ['PLANT SCAN','plant scan'],
-['SMART MEMORY','smart memory']
+['SMART MEMORY','smart memory'],
+['CHAT ROOM','chat room']
 ];
 
 cmds.forEach(([label,cmd])=>{
@@ -844,7 +919,14 @@ async function scanPlant(){
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail||'Plant scan failed');
     report.textContent=data.report||'Scan completed, but no report was returned.';
-    if(data.marked_image){marked.src=data.marked_image;marked.style.display='block';}
+    // Backend sends the marked image as base64 in data.image
+    if(data.image){
+      marked.src='data:image/jpeg;base64,'+data.image;
+      marked.style.display='block';
+    }else if(data.marked_image){
+      marked.src=data.marked_image;
+      marked.style.display='block';
+    }
     add('jarvesh','Plant scan completed. Review the visual observations and care suggestions.');
     say(report.textContent);
   }catch(error){
@@ -883,7 +965,7 @@ function clearJarveshMemory(){
 
 // NEW FEATURES - COMMAND ACTIVATED ONLY
 function hideFeaturePanels(){
-['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel','memoryPanel'].forEach(id=>{
+['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel','memoryPanel','roomPanel'].forEach(id=>{
 document.getElementById(id).style.display='none';
 });
 }
@@ -1239,12 +1321,564 @@ function stopColorDetection(){
   add('jarvesh','colour detector and siren stopped');
 }
 
+// ============================================================
+// CHAT ROOM + VOICE / VIDEO CALL
+// Free: FastAPI WebSocket (chat + signaling) + browser WebRTC with public STUN.
+// Maximum 2 users per room (enforced by the backend).
+// ============================================================
+const ROOM_ICE={iceServers:[
+{urls:'stun:stun.l.google.com:19302'},
+{urls:'stun:stun1.l.google.com:19302'}
+]};
+
+let roomSocket=null;
+let roomId='';
+let roomUser='';
+let roomCount=0;
+let roomIsCaller=false;
+let roomFullHit=false;
+let roomPingTimer=null;
+
+let roomPC=null;
+let roomLocalStream=null;
+let roomRemoteStream=null;
+let roomPendingCandidates=[];
+let roomPendingOffer=null;
+let roomCallState='idle'; // idle | calling | incoming | active
+let roomCallType='voice';
+
+function roomEl(id){return document.getElementById(id);}
+
+function setRoomStatus(text){
+ roomEl('roomStatus').textContent=String(text||'');
+}
+
+function roomLink(){
+ return location.origin+'/?room='+roomId;
+}
+
+function getRoomName(){
+ const field=roomEl('roomName');
+ let name=String(field.value||'').trim().slice(0,30);
+ if(!name){
+  name='Guest'+Math.floor(100+Math.random()*900);
+  field.value=name;
+ }
+ try{localStorage.setItem('jroomname',name);}catch(e){}
+ return name;
+}
+
+function openRoomPanel(){
+ showFeaturePanel('roomPanel');
+ const field=roomEl('roomName');
+ if(!field.value){
+  try{field.value=localStorage.getItem('jroomname')||'';}catch(e){}
+ }
+ refreshRoomUI();
+}
+
+function closeRoomPanel(){
+ roomEl('roomPanel').style.display='none';
+}
+
+function refreshRoomUI(){
+ const connected=!!roomSocket&&roomSocket.readyState<=1;
+ roomEl('roomSetup').style.display=connected?'none':'block';
+ roomEl('roomActive').style.display=connected?'block':'none';
+ if(connected){
+  roomEl('roomInfo').textContent='Room ID: '+roomId+' · Users in room: '+roomCount+' / 2';
+  roomEl('roomLinkBox').value=roomLink();
+ }
+ updateCallUI();
+}
+
+async function createRoom(){
+ if(roomSocket)return;
+ setRoomStatus('Creating room...');
+ try{
+  const response=await fetch('/api/room/create',{method:'POST'});
+  if(!response.ok)throw new Error('create failed');
+  const data=await response.json();
+  await connectRoom(data.room_id);
+  add('jarvesh','room created. share the room link with one friend');
+ }catch(error){
+  console.error(error);
+  setRoomStatus('Could not create the room. The backend must be running.');
+ }
+}
+
+function extractRoomId(value){
+ const text=String(value||'').trim();
+ const match=text.match(/[?&]room=([A-Za-z0-9]+)/);
+ if(match)return match[1];
+ if(/^[A-Za-z0-9]{6,32}$/.test(text))return text;
+ return '';
+}
+
+async function joinRoomFromInput(){
+ if(roomSocket)return;
+ const id=extractRoomId(roomEl('roomJoinInput').value);
+ if(!id){
+  setRoomStatus('Please paste a valid room link or room ID.');
+  return;
+ }
+ setRoomStatus('Joining room...');
+ try{
+  await connectRoom(id);
+ }catch(error){
+  console.error(error);
+  setRoomStatus('Could not join the room. The backend must be running.');
+ }
+}
+
+async function connectRoom(id){
+ const name=getRoomName();
+
+ const check=await fetch('/api/room/'+encodeURIComponent(id));
+ if(!check.ok){
+  setRoomStatus('Room not found. Check the link or ID.');
+  return;
+ }
+
+ roomId=id;
+ roomUser=name;
+ roomCount=0;
+ roomFullHit=false;
+ roomEl('roomMessages').innerHTML='';
+
+ const protocol=location.protocol==='https:'?'wss:':'ws:';
+ const ws=new WebSocket(protocol+'//'+location.host+'/ws/room/'+encodeURIComponent(id));
+ roomSocket=ws;
+
+ ws.onopen=()=>{
+  setRoomStatus('Connected. Waiting for the other person to join...');
+  refreshRoomUI();
+  clearInterval(roomPingTimer);
+  roomPingTimer=setInterval(()=>{
+   if(roomSocket&&roomSocket.readyState===1){
+    try{roomSocket.send(JSON.stringify({type:'ping'}));}catch(e){}
+   }
+  },25000);
+ };
+
+ ws.onmessage=event=>handleRoomEvent(event.data);
+
+ ws.onerror=()=>{
+  if(roomSocket===ws)setRoomStatus('Connection problem. Please try again.');
+ };
+
+ ws.onclose=()=>{
+  if(roomSocket!==ws)return;
+  const full=roomFullHit;
+  roomFullHit=false;
+  resetRoomState(full?'This room already has two users. Only 2 users are allowed.':'Disconnected from the room.');
+ };
+
+ refreshRoomUI();
+}
+
+function handleRoomEvent(raw){
+ let data;
+ try{data=JSON.parse(raw);}catch(e){return;}
+ if(!data||typeof data!=='object')return;
+
+ if(data.type==='history'){
+  roomEl('roomMessages').innerHTML='';
+  (data.messages||[]).forEach(renderRoomMessage);
+ }else if(data.type==='message'){
+  renderRoomMessage(data);
+ }else if(data.type==='presence'){
+  roomCount=Number(data.count)||0;
+  roomIsCaller=!!data.caller;
+  setRoomStatus(roomCount>=2?'Both users are connected. You can chat or start a call.':'Waiting for the other person. Share the room link.');
+  refreshRoomUI();
+ }else if(data.type==='room_full'){
+  roomFullHit=true;
+  setRoomStatus('This room already has two users. Only 2 users are allowed.');
+ }else if(data.type==='signal'){
+  handleRoomSignal(data.data||{}).catch(error=>console.error('call signal error:',error));
+ }
+}
+
+function renderRoomMessage(m){
+ const box=roomEl('roomMessages');
+ const d=document.createElement('div');
+ d.className='msg '+(m.username===roomUser?'user':'bot');
+
+ const n=document.createElement('div');
+ n.className='who';
+ n.textContent=String(m.username||'Guest')+(m.time?' · '+m.time:'');
+
+ const t=document.createElement('div');
+ t.textContent=String(m.message||'');
+
+ d.append(n,t);
+ box.appendChild(d);
+ box.scrollTop=box.scrollHeight;
+}
+
+function sendRoomMessage(event){
+ if(event)event.preventDefault();
+ const field=roomEl('roomMessageInput');
+ const text=String(field.value||'').trim();
+ if(!text)return false;
+ if(!roomSocket||roomSocket.readyState!==1){
+  setRoomStatus('Not connected to a room.');
+  return false;
+ }
+ roomSocket.send(JSON.stringify({type:'message',username:roomUser,message:text}));
+ field.value='';
+ return false;
+}
+
+function sendRoomSignal(data){
+ if(roomSocket&&roomSocket.readyState===1){
+  roomSocket.send(JSON.stringify({type:'signal',data:data}));
+ }
+}
+
+async function shareRoomLink(){
+ if(!roomId)return;
+ const url=roomLink();
+ if(navigator.share){
+  try{
+   await navigator.share({title:'JARVESH Chat Room',text:'Join my JARVESH chat room',url:url});
+   return;
+  }catch(error){
+   if(error&&error.name==='AbortError')return;
+  }
+ }
+ copyRoomLink();
+}
+
+function copyRoomLink(){
+ if(!roomId)return;
+ const url=roomLink();
+ const fallback=()=>{
+  const field=roomEl('roomLinkBox');
+  field.focus();
+  field.select();
+  try{
+   document.execCommand('copy');
+   setRoomStatus('Room link copied.');
+  }catch(e){
+   setRoomStatus('Copy the room link manually from the box.');
+  }
+ };
+ if(navigator.clipboard&&window.isSecureContext){
+  navigator.clipboard.writeText(url).then(()=>setRoomStatus('Room link copied.')).catch(fallback);
+ }else{
+  fallback();
+ }
+}
+
+// ---------- CALLS ----------
+async function getRoomMedia(type){
+ const wantVideo=type==='video';
+ try{
+  return await navigator.mediaDevices.getUserMedia({audio:true,video:wantVideo});
+ }catch(error){
+  if(wantVideo){
+   try{
+    const audioOnly=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    setRoomStatus('Camera not available. Continuing with voice only.');
+    return audioOnly;
+   }catch(e){}
+  }
+  throw error;
+ }
+}
+
+function createRoomPC(){
+ roomPC=new RTCPeerConnection(ROOM_ICE);
+ roomRemoteStream=new MediaStream();
+
+ roomEl('roomRemoteAudio').srcObject=roomRemoteStream;
+ roomEl('roomRemoteVideo').srcObject=roomRemoteStream;
+ roomEl('roomLocalVideo').srcObject=roomLocalStream;
+
+ roomLocalStream.getTracks().forEach(track=>roomPC.addTrack(track,roomLocalStream));
+
+ roomPC.ontrack=event=>{
+  roomRemoteStream.addTrack(event.track);
+  roomEl('roomRemoteAudio').play().catch(()=>{});
+  roomEl('roomRemoteVideo').play().catch(()=>{});
+  updateCallUI();
+ };
+
+ roomPC.onicecandidate=event=>{
+  if(event.candidate)sendRoomSignal({type:'candidate',candidate:event.candidate});
+ };
+
+ roomPC.onconnectionstatechange=()=>{
+  if(!roomPC)return;
+  const state=roomPC.connectionState;
+  if(state==='connected'){
+   roomCallState='active';
+   setRoomStatus('Call connected.');
+   updateCallUI();
+  }else if(state==='failed'){
+   endRoomCall(true,'Call could not connect. Your network may block direct calls.');
+  }
+ };
+}
+
+async function flushRoomCandidates(){
+ const queue=roomPendingCandidates;
+ roomPendingCandidates=[];
+ for(const candidate of queue){
+  try{await roomPC.addIceCandidate(candidate);}catch(e){console.warn('ice candidate skipped',e);}
+ }
+}
+
+async function startRoomCall(type){
+ if(!roomSocket||roomSocket.readyState!==1){
+  setRoomStatus('Join a room first.');
+  return;
+ }
+ if(roomCount<2){
+  setRoomStatus('Wait until the other person joins the room.');
+  return;
+ }
+ if(roomCallState!=='idle')return;
+
+ roomCallState='calling';
+ roomCallType=type==='video'?'video':'voice';
+ updateCallUI();
+
+ try{
+  roomLocalStream=await getRoomMedia(roomCallType);
+ }catch(error){
+  console.error(error);
+  roomCallState='idle';
+  updateCallUI();
+  setRoomStatus('Microphone or camera permission is needed for a call.');
+  return;
+ }
+
+ if(roomCallState!=='calling'){
+  roomLocalStream.getTracks().forEach(t=>t.stop());
+  roomLocalStream=null;
+  return;
+ }
+
+ roomCallType=roomLocalStream.getVideoTracks().length?'video':'voice';
+
+ try{
+  createRoomPC();
+  const offer=await roomPC.createOffer();
+  await roomPC.setLocalDescription(offer);
+  sendRoomSignal({type:'offer',sdp:offer.sdp,callType:roomCallType});
+  setRoomStatus('Calling... waiting for the other person to accept.');
+  updateCallUI();
+ }catch(error){
+  console.error(error);
+  endRoomCall(false,'Could not start the call.');
+ }
+}
+
+async function handleRoomSignal(data){
+ const kind=data.type;
+
+ if(kind==='offer'){
+  if(roomCallState==='active'||roomCallState==='incoming')return;
+  if(roomCallState==='calling'){
+   // Both users pressed call at the same time: the caller keeps calling, the other one yields.
+   if(roomIsCaller)return;
+   endRoomCall(false);
+  }
+  roomPendingOffer=data;
+  roomCallType=data.callType==='video'?'video':'voice';
+  roomCallState='incoming';
+  updateCallUI();
+  setRoomStatus('Incoming '+roomCallType+' call.');
+  return;
+ }
+
+ if(kind==='answer'){
+  if(!roomPC||roomCallState!=='calling')return;
+  await roomPC.setRemoteDescription({type:'answer',sdp:data.sdp});
+  await flushRoomCandidates();
+  roomCallState='active';
+  updateCallUI();
+  return;
+ }
+
+ if(kind==='candidate'||kind==='ice-candidate'){
+  const candidate=data.candidate;
+  if(!candidate)return;
+  if(roomPC&&roomPC.remoteDescription){
+   try{await roomPC.addIceCandidate(candidate);}catch(e){console.warn('ice candidate skipped',e);}
+  }else{
+   roomPendingCandidates.push(candidate);
+  }
+  return;
+ }
+
+ if(kind==='end'){
+  if(roomCallState!=='idle')endRoomCall(false,'The other person ended the call.');
+ }
+}
+
+async function acceptRoomCall(){
+ if(roomCallState!=='incoming'||!roomPendingOffer)return;
+ const offer=roomPendingOffer;
+ roomPendingOffer=null;
+
+ try{
+  roomLocalStream=await getRoomMedia(roomCallType);
+ }catch(error){
+  console.error(error);
+  endRoomCall(true,'Microphone or camera permission is needed to answer the call.');
+  return;
+ }
+
+ if(roomCallState!=='incoming'){
+  roomLocalStream.getTracks().forEach(t=>t.stop());
+  roomLocalStream=null;
+  return;
+ }
+
+ roomCallType=roomLocalStream.getVideoTracks().length?roomCallType:'voice';
+
+ try{
+  createRoomPC();
+  await roomPC.setRemoteDescription({type:'offer',sdp:offer.sdp});
+  await flushRoomCandidates();
+  const answer=await roomPC.createAnswer();
+  await roomPC.setLocalDescription(answer);
+  sendRoomSignal({type:'answer',sdp:answer.sdp});
+  roomCallState='active';
+  setRoomStatus('Connecting call...');
+  updateCallUI();
+ }catch(error){
+  console.error(error);
+  endRoomCall(true,'Could not answer the call.');
+ }
+}
+
+function declineRoomCall(){
+ endRoomCall(true,'Call declined.');
+}
+
+function endRoomCall(notify,message){
+ if(notify&&roomCallState!=='idle')sendRoomSignal({type:'end'});
+
+ if(roomPC){
+  roomPC.onicecandidate=null;
+  roomPC.ontrack=null;
+  roomPC.onconnectionstatechange=null;
+  try{roomPC.close();}catch(e){}
+  roomPC=null;
+ }
+
+ if(roomLocalStream){
+  roomLocalStream.getTracks().forEach(t=>t.stop());
+  roomLocalStream=null;
+ }
+
+ roomRemoteStream=null;
+ ['roomRemoteAudio','roomRemoteVideo','roomLocalVideo'].forEach(id=>{
+  const el=roomEl(id);
+  if(el)el.srcObject=null;
+ });
+
+ roomPendingCandidates=[];
+ roomPendingOffer=null;
+ roomCallState='idle';
+ updateCallUI();
+ if(message)setRoomStatus(message);
+}
+
+function toggleRoomMute(){
+ if(!roomLocalStream)return;
+ const tracks=roomLocalStream.getAudioTracks();
+ if(!tracks.length)return;
+ const enable=!tracks[0].enabled;
+ tracks.forEach(t=>{t.enabled=enable;});
+ roomEl('roomMuteBtn').textContent=enable?'MUTE':'UNMUTE';
+}
+
+function toggleRoomCamera(){
+ if(!roomLocalStream)return;
+ const tracks=roomLocalStream.getVideoTracks();
+ if(!tracks.length)return;
+ const enable=!tracks[0].enabled;
+ tracks.forEach(t=>{t.enabled=enable;});
+ roomEl('roomCamBtn').textContent=enable?'CAMERA OFF':'CAMERA ON';
+}
+
+function updateCallUI(){
+ const idle=roomCallState==='idle';
+ const inCall=roomCallState==='calling'||roomCallState==='active';
+ const connected=!!roomSocket&&roomSocket.readyState===1;
+ const hasVideo=!!roomLocalStream&&roomLocalStream.getVideoTracks().length>0;
+
+ roomEl('roomVoiceBtn').disabled=!(idle&&connected&&roomCount>=2);
+ roomEl('roomVideoBtn').disabled=!(idle&&connected&&roomCount>=2);
+ roomEl('roomMuteBtn').disabled=!inCall;
+ roomEl('roomCamBtn').disabled=!(inCall&&hasVideo);
+ roomEl('roomEndBtn').disabled=!inCall;
+
+ roomEl('roomIncoming').style.display=roomCallState==='incoming'?'block':'none';
+ roomEl('roomIncomingText').textContent='Incoming '+roomCallType+' call from the other user';
+
+ roomEl('roomCallVideos').classList.toggle('active',inCall&&roomCallType==='video'&&hasVideo);
+
+ if(!inCall){
+  roomEl('roomMuteBtn').textContent='MUTE';
+  roomEl('roomCamBtn').textContent='CAMERA OFF';
+ }
+}
+
+function resetRoomState(message){
+ endRoomCall(false);
+ clearInterval(roomPingTimer);
+ roomPingTimer=null;
+ roomSocket=null;
+ roomId='';
+ roomCount=0;
+ refreshRoomUI();
+ setRoomStatus(message);
+}
+
+function leaveRoom(){
+ if(!roomSocket){
+  setRoomStatus('You are not in a room.');
+  return;
+ }
+ endRoomCall(true);
+ const ws=roomSocket;
+ roomSocket=null;
+ try{ws.close();}catch(e){}
+ resetRoomState('You left the room.');
+ try{history.replaceState(null,'',location.pathname);}catch(e){}
+}
+
+window.addEventListener('beforeunload',()=>{
+ if(roomSocket){
+  try{roomSocket.close();}catch(e){}
+ }
+});
+
 // COMMAND SYSTEM
 async function run(c){
 c=cleanText(c);
 if(!c)return;
 
 add('you',c);
+
+if(['chat room','open chat room','create room','join room','live chat','room chat'].includes(c)){
+openRoomPanel();
+add('jarvesh','chat room is ready. create a room or join with a link. maximum 2 users per room.');
+return;
+}
+
+if(['leave room','stop chat room','close chat room'].includes(c)){
+leaveRoom();
+add('jarvesh','you left the chat room');
+return;
+}
 
 if(['colour detect','color detect','colour detector','color detector','start colour detection','start color detection'].includes(c)){
 openColorPicker();
@@ -1504,7 +2138,12 @@ const commandMap={
 'scan plant':'plant scan',
 'plant health':'plant doctor',
 'avatar':'avatar',
-'show avatar':'avatar'
+'show avatar':'avatar',
+'chat room':'chat room',
+'open chat room':'chat room',
+'create room':'chat room',
+'join room':'chat room',
+'leave room':'leave room'
 };
 
 const finalMessage=cleanText(commandMap[english]||english);
@@ -1594,6 +2233,17 @@ else startMic();
 
 // INITIAL SETUP
 scrollChat();
+
+// OPEN CHAT ROOM LINKS LIKE /?room=ROOMID
+(function(){
+const id=new URLSearchParams(location.search).get('room');
+if(id&&/^[A-Za-z0-9]{6,32}$/.test(id)){
+openRoomPanel();
+roomEl('roomJoinInput').value=id;
+setRoomStatus('Room link detected. Enter your name and press JOIN ROOM.');
+add('jarvesh','room link detected. enter your name and press join room.');
+}
+})();
 </script>
 </body>
 </html>
