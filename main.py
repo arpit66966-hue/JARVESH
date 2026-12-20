@@ -1,10 +1,8 @@
-
+import base64
 import datetime
 import secrets
 import string
-import json
 from pathlib import Path
-from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import cv2
@@ -16,9 +14,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 
+# ---------------- APP SETUP ----------------
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
 app = FastAPI(title="JARVESH")
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class Command(BaseModel):
@@ -27,14 +31,14 @@ class Command(BaseModel):
 
 # ---------------- LANGUAGE DETECTION ----------------
 
-def detect_language(text):
-    if any("\u0900" <= c <= "\u097F" for c in text):
+def detect_language(text: str) -> str:
+    if any("\u0900" <= char <= "\u097F" for char in text):
         return "hi"
 
-    hinglish_words = [
+    hinglish_words = {
         "hai", "kya", "kaise", "mera", "tum", "batao",
         "kar", "chahiye", "nahi", "haan"
-    ]
+    }
 
     words = text.lower().split()
 
@@ -46,7 +50,7 @@ def detect_language(text):
 
 # ---------------- JARVESH AI ANSWER ----------------
 
-def answer(raw):
+def answer(raw: str) -> str:
     text = raw.lower().strip()
     lang = detect_language(raw)
 
@@ -60,7 +64,7 @@ def answer(raw):
             return "Namaste! Main JARVESH hoon."
         return "Hello! I am JARVESH."
 
-    if "creator" in text or "who created you" in text:
+    if "creator" in text or "who created you" in text or "kisne banaya" in text:
         return "I was created by Arpit Shukla."
 
     if "helper" in text:
@@ -114,16 +118,37 @@ def answer(raw):
 
 
 # ---------------- CHAT ROOM SYSTEM ----------------
-
-# Rooms are stored in memory.
-# They are cleared if the server restarts.
+# Rooms are stored in server memory. They are cleared after a server restart.
+# Each room supports up to TWO connected users for one-to-one WebRTC calls.
 
 rooms = {}
+MAX_ROOM_USERS = 2
+MAX_CHAT_MESSAGES = 100
+MAX_USERNAME_LENGTH = 30
+MAX_MESSAGE_LENGTH = 1000
 
 
-def create_room_id():
+def create_room_id() -> str:
     characters = string.ascii_letters + string.digits
     return "".join(secrets.choice(characters) for _ in range(12))
+
+
+async def send_to_room(room: dict, payload: dict, exclude: WebSocket = None):
+    """Send one event to connected room members, optionally excluding sender."""
+    dead_connections = []
+
+    for connection in list(room["connections"]):
+        if connection is exclude:
+            continue
+
+        try:
+            await connection.send_json(payload)
+        except Exception:
+            dead_connections.append(connection)
+
+    for connection in dead_connections:
+        if connection in room["connections"]:
+            room["connections"].remove(connection)
 
 
 @app.post("/api/room/create")
@@ -147,44 +172,69 @@ async def create_room():
 
 @app.get("/api/room/{room_id}")
 async def get_room(room_id: str):
-    if room_id not in rooms:
+    room = rooms.get(room_id)
+
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
     return {
         "success": True,
         "room_id": room_id,
-        "messages": rooms[room_id]["messages"]
+        "messages": room["messages"]
     }
 
 
 @app.websocket("/ws/room/{room_id}")
 async def room_websocket(websocket: WebSocket, room_id: str):
-    if room_id not in rooms:
-        await websocket.close(code=1008)
+    room = rooms.get(room_id)
+
+    if room is None:
+        await websocket.close(code=1008, reason="Room not found")
         return
 
     await websocket.accept()
 
-    room = rooms[room_id]
+    # Enforce the two-person limit before adding this connection.
+    if len(room["connections"]) >= MAX_ROOM_USERS:
+        await websocket.send_json({
+            "type": "room_full",
+            "message": "This room already has two connected users."
+        })
+        await websocket.close(code=1008, reason="Room is full")
+        return
+
     room["connections"].append(websocket)
 
     try:
-        # Send previous messages to the joining user
+        # Send previous chat messages to the joining user.
         await websocket.send_json({
             "type": "history",
             "messages": room["messages"]
         })
 
+        # Tell both users how many people are connected.
+        await send_to_room(room, {
+            "type": "presence",
+            "count": len(room["connections"])
+        })
+
         while True:
             data = await websocket.receive_json()
 
-            message_type = data.get("type", "message")
+            if not isinstance(data, dict):
+                continue
 
+            message_type = str(data.get("type", "message"))
+
+            # -------- TEXT CHAT --------
             if message_type == "message":
-                username = str(data.get("username", "Guest"))[:30]
-                message = str(data.get("message", ""))[:1000]
+                username = str(data.get("username", "Guest")).strip()
+                message = str(data.get("message", "")).strip()
 
-                if not message.strip():
+                username = username[:MAX_USERNAME_LENGTH] or "Guest"
+                message = message[:MAX_MESSAGE_LENGTH]
+
+                if not message:
                     continue
 
                 message_data = {
@@ -197,39 +247,59 @@ async def room_websocket(websocket: WebSocket, room_id: str):
                 }
 
                 room["messages"].append(message_data)
+                room["messages"] = room["messages"][-MAX_CHAT_MESSAGES:]
 
-                # Keep only the latest 100 messages
-                room["messages"] = room["messages"][-100:]
+                await send_to_room(room, message_data)
 
-                for connection in list(room["connections"]):
-                    try:
-                        await connection.send_json(message_data)
-                    except Exception:
-                        pass
-
+            # -------- WEBRTC SIGNALING --------
             elif message_type == "signal":
-                # WebRTC signaling for future voice/video integration
-                signal_data = {
-                    "type": "signal",
-                    "data": data.get("data")
+                signal_data = data.get("data")
+
+                if not isinstance(signal_data, dict):
+                    continue
+
+                signal_kind = str(signal_data.get("type", ""))
+
+                # Only relay the WebRTC messages needed by the frontend.
+                allowed_signal_types = {
+                    "offer",
+                    "answer",
+                    "candidate",
+                    "ice-candidate",
+                    "end"
                 }
 
-                for connection in list(room["connections"]):
-                    if connection != websocket:
-                        try:
-                            await connection.send_json(signal_data)
-                        except Exception:
-                            pass
+                if signal_kind not in allowed_signal_types:
+                    continue
+
+                # The room is limited to two users, so this forwards the
+                # offer/answer/ICE/end event only to the other participant.
+                await send_to_room(room, {
+                    "type": "signal",
+                    "data": signal_data
+                }, exclude=websocket)
 
     except WebSocketDisconnect:
         pass
 
     except Exception:
+        # A disconnected browser or malformed message should not crash the app.
         pass
 
     finally:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
+
+        # Tell the remaining participant that the other person left.
+        await send_to_room(room, {
+            "type": "signal",
+            "data": {"type": "end"}
+        })
+
+        await send_to_room(room, {
+            "type": "presence",
+            "count": len(room["connections"])
+        })
 
 
 # ---------------- PLANT DOCTOR ----------------
@@ -269,16 +339,10 @@ async def plant_scan(file: UploadFile = File(...)):
 
     yellow_pixels = cv2.countNonZero(yellow_mask)
     brown_pixels = cv2.countNonZero(brown_mask)
-
     total_pixels = image.shape[0] * image.shape[1]
 
-    yellow_percent = round(
-        yellow_pixels / total_pixels * 100, 2
-    )
-
-    brown_percent = round(
-        brown_pixels / total_pixels * 100, 2
-    )
+    yellow_percent = round(yellow_pixels / total_pixels * 100, 2)
+    brown_percent = round(brown_pixels / total_pixels * 100, 2)
 
     report = (
         f"Yellow area detected: {yellow_percent}%. "
@@ -293,28 +357,14 @@ async def plant_scan(file: UploadFile = File(...)):
         cv2.RETR_EXTERNAL,
         cv2.CHAIN_APPROX_SIMPLE
     )
-
-    cv2.drawContours(
-        annotated,
-        contours,
-        -1,
-        (0, 255, 255),
-        2
-    )
+    cv2.drawContours(annotated, contours, -1, (0, 255, 255), 2)
 
     contours, _ = cv2.findContours(
         brown_mask,
         cv2.RETR_EXTERNAL,
         cv2.CHAIN_APPROX_SIMPLE
     )
-
-    cv2.drawContours(
-        annotated,
-        contours,
-        -1,
-        (42, 42, 165),
-        2
-    )
+    cv2.drawContours(annotated, contours, -1, (42, 42, 165), 2)
 
     success, encoded = cv2.imencode(".jpg", annotated)
 
@@ -324,16 +374,14 @@ async def plant_scan(file: UploadFile = File(...)):
             detail="Could not process image"
         )
 
-    import base64
-
-    image_base64 = base64.b64encode(
-        encoded.tobytes()
-    ).decode("utf-8")
+    image_base64 = base64.b64encode(encoded.tobytes()).decode("utf-8")
 
     return {
         "report": report,
         "yellow_percent": yellow_percent,
         "brown_percent": brown_percent,
+        # Frontend should display this as:
+        # "data:image/jpeg;base64," + data.image
         "image": image_base64
     }
 
@@ -342,14 +390,15 @@ async def plant_scan(file: UploadFile = File(...)):
 
 @app.get("/", response_class=HTMLResponse)
 async def home():
-    index_file = Path("static/index.html")
+    index_file = STATIC_DIR / "index.html"
 
     if not index_file.exists():
-        return HTMLResponse("JARVESH index.html not found")
+        return HTMLResponse(
+            "JARVESH index.html not found. Please add static/index.html.",
+            status_code=404
+        )
 
-    return HTMLResponse(
-        index_file.read_text(encoding="utf-8")
-    )
+    return HTMLResponse(index_file.read_text(encoding="utf-8"))
 
 
 # ---------------- COMMAND API ----------------
@@ -370,5 +419,6 @@ async def health():
         "app": "JARVESH",
         "ai_required": False,
         "plant_doctor": True,
-        "chat_rooms": True
+        "chat_rooms": True,
+        "chat_room_limit": MAX_ROOM_USERS
     }
