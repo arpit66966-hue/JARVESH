@@ -1,7 +1,9 @@
 import base64
 import datetime
+import json
 import secrets
 import string
+import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -12,6 +14,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSock
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 
 # ---------------- APP SETUP ----------------
@@ -120,17 +123,33 @@ def answer(raw: str) -> str:
 # ---------------- CHAT ROOM SYSTEM ----------------
 # Rooms are stored in server memory. They are cleared after a server restart.
 # Each room supports up to TWO connected users for one-to-one WebRTC calls.
+# Run the app with a single worker, because rooms live in this process memory.
 
 rooms = {}
 MAX_ROOM_USERS = 2
 MAX_CHAT_MESSAGES = 100
 MAX_USERNAME_LENGTH = 30
 MAX_MESSAGE_LENGTH = 1000
+ROOM_IDLE_SECONDS = 2 * 60 * 60  # empty rooms older than this are removed
 
 
 def create_room_id() -> str:
     characters = string.ascii_letters + string.digits
     return "".join(secrets.choice(characters) for _ in range(12))
+
+
+def cleanup_rooms():
+    """Remove rooms that have nobody connected and were idle for a long time."""
+    now = time.time()
+    stale_ids = [
+        room_id
+        for room_id, room in rooms.items()
+        if not room["connections"]
+        and now - room.get("last_active", now) > ROOM_IDLE_SECONDS
+    ]
+
+    for room_id in stale_ids:
+        rooms.pop(room_id, None)
 
 
 async def send_to_room(room: dict, payload: dict, exclude: WebSocket = None):
@@ -151,8 +170,34 @@ async def send_to_room(room: dict, payload: dict, exclude: WebSocket = None):
             room["connections"].remove(connection)
 
 
+async def send_presence(room: dict):
+    """
+    Tell every connected user how many people are in the room.
+    "caller" is True for the user who has been in the room the longest,
+    so the frontend can let only that user create the WebRTC offer.
+    """
+    count = len(room["connections"])
+    dead_connections = []
+
+    for index, connection in enumerate(list(room["connections"])):
+        try:
+            await connection.send_json({
+                "type": "presence",
+                "count": count,
+                "caller": index == 0
+            })
+        except Exception:
+            dead_connections.append(connection)
+
+    for connection in dead_connections:
+        if connection in room["connections"]:
+            room["connections"].remove(connection)
+
+
 @app.post("/api/room/create")
 async def create_room():
+    cleanup_rooms()
+
     room_id = create_room_id()
 
     while room_id in rooms:
@@ -160,7 +205,8 @@ async def create_room():
 
     rooms[room_id] = {
         "messages": [],
-        "connections": []
+        "connections": [],
+        "last_active": time.time()
     }
 
     return {
@@ -204,6 +250,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
         return
 
     room["connections"].append(websocket)
+    room["last_active"] = time.time()
 
     try:
         # Send previous chat messages to the joining user.
@@ -213,21 +260,28 @@ async def room_websocket(websocket: WebSocket, room_id: str):
         })
 
         # Tell both users how many people are connected.
-        await send_to_room(room, {
-            "type": "presence",
-            "count": len(room["connections"])
-        })
+        await send_presence(room)
 
         while True:
-            data = await websocket.receive_json()
+            raw_text = await websocket.receive_text()
+            room["last_active"] = time.time()
+
+            try:
+                data = json.loads(raw_text)
+            except (ValueError, TypeError):
+                continue
 
             if not isinstance(data, dict):
                 continue
 
             message_type = str(data.get("type", "message"))
 
+            # -------- KEEP ALIVE --------
+            if message_type == "ping":
+                await websocket.send_json({"type": "pong"})
+
             # -------- TEXT CHAT --------
-            if message_type == "message":
+            elif message_type == "message":
                 username = str(data.get("username", "Guest")).strip()
                 message = str(data.get("message", "")).strip()
 
@@ -290,30 +344,21 @@ async def room_websocket(websocket: WebSocket, room_id: str):
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
 
+        room["last_active"] = time.time()
+
         # Tell the remaining participant that the other person left.
         await send_to_room(room, {
             "type": "signal",
             "data": {"type": "end"}
         })
 
-        await send_to_room(room, {
-            "type": "presence",
-            "count": len(room["connections"])
-        })
+        await send_presence(room)
 
 
 # ---------------- PLANT DOCTOR ----------------
 
-@app.post("/api/plant-scan")
-async def plant_scan(file: UploadFile = File(...)):
-    contents = await file.read()
-
-    if len(contents) > 8 * 1024 * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail="Image must be under 8 MB"
-        )
-
+def process_plant_image(contents: bytes) -> dict:
+    """CPU-heavy image work. Runs in a worker thread so the server stays responsive."""
     image_array = np.frombuffer(contents, np.uint8)
     image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
 
@@ -384,6 +429,19 @@ async def plant_scan(file: UploadFile = File(...)):
         # "data:image/jpeg;base64," + data.image
         "image": image_base64
     }
+
+
+@app.post("/api/plant-scan")
+async def plant_scan(file: UploadFile = File(...)):
+    contents = await file.read()
+
+    if len(contents) > 8 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="Image must be under 8 MB"
+        )
+
+    return await run_in_threadpool(process_plant_image, contents)
 
 
 # ---------------- HOME PAGE ----------------
