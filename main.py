@@ -1,378 +1,374 @@
 
-from datetime import datetime
+import datetime
+import secrets
+import string
+import json
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
-import urllib.parse
-import re
-import base64
 
 import cv2
 import numpy as np
 
-BASE = Path(__file__).parent
+from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
 
 app = FastAPI(title="JARVESH")
 
-app.mount(
-    "/static",
-    StaticFiles(directory=BASE / "static"),
-    name="static"
-)
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 class Command(BaseModel):
     command: str
 
 
+# ---------------- LANGUAGE DETECTION ----------------
+
 def detect_language(text):
-    if re.search(r"[\u0900-\u097F]", text):
-        return "hindi"
+    if any("\u0900" <= c <= "\u097F" for c in text):
+        return "hi"
+
+    hinglish_words = [
+        "hai", "kya", "kaise", "mera", "tum", "batao",
+        "kar", "chahiye", "nahi", "haan"
+    ]
 
     words = text.lower().split()
-
-    hinglish_words = {
-        "hai", "hain", "ho", "kya", "kaise", "mera",
-        "meri", "tum", "tumhara", "batao", "kar",
-        "karo", "nahi", "haan", "acha", "achha",
-        "kyun", "kaun", "aur", "mein", "mujhe"
-    }
 
     if any(word in hinglish_words for word in words):
         return "hinglish"
 
-    return "english"
+    return "en"
 
+
+# ---------------- JARVESH AI ANSWER ----------------
 
 def answer(raw):
-    c = raw.strip().lower()
+    text = raw.lower().strip()
     lang = detect_language(raw)
 
-    if not c:
+    if not text:
         return "Please type something."
 
-    # Greetings
-    if c in {"hi", "hello", "hey", "namaste", "hii"}:
-        if lang == "hindi":
-            return "नमस्ते! मैं JARVESH हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?"
+    if text in ["hi", "hello", "hey", "namaste"]:
+        if lang == "hi":
+            return "नमस्ते! मैं JARVESH हूँ।"
         if lang == "hinglish":
-            return "Namaste! Main JARVESH hoon. Batao, kya help chahiye?"
-        return "Hello! I am JARVESH. How can I help you today?"
+            return "Namaste! Main JARVESH hoon."
+        return "Hello! I am JARVESH."
 
-    # Creator and helper
-    if any(x in c for x in [
-        "creator", "kisne banaya", "who created you",
-        "who made you", "who is your creator"
-    ]):
-        return "I was created by Arpit Shukla, and my helper is Vinayak Mishra."
+    if "creator" in text or "who created you" in text:
+        return "I was created by Arpit Shukla."
 
-    # Name
-    if any(x in c for x in [
-        "tumhara naam", "your name", "आपका नाम", "naam kya hai"
-    ]):
-        if lang == "hindi":
-            return "मेरा नाम JARVESH है।"
-        if lang == "hinglish":
-            return "Mera naam JARVESH hai."
+    if "helper" in text:
+        return "My helper is Vinayak Mishra."
+
+    if "your name" in text or "tumhara naam" in text:
         return "My name is JARVESH."
 
-    # How are you
-    if any(x in c for x in ["kaise ho", "how are you", "कैसे हो"]):
-        if lang == "hindi":
-            return "मैं बिल्कुल ठीक हूँ! आप कैसे हैं?"
-        if lang == "hinglish":
-            return "Main bilkul theek hoon! Tum kaise ho?"
-        return "I am doing great! How are you?"
+    if "how are you" in text or "kaise ho" in text:
+        return "I am working perfectly!"
 
-    # Time
-    if any(x in c for x in ["time", "samay", "समय बताओ"]):
-        now = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
-        if lang == "hindi":
-            return "अभी समय है " + now
-        if lang == "hinglish":
-            return "Abhi time hai " + now
-        return "The current time is " + now
+    if "time" in text or "samay" in text:
+        now = datetime.datetime.now(ZoneInfo("Asia/Kolkata"))
+        return "Current time is " + now.strftime("%I:%M %p")
 
-    # Date
-    if any(x in c for x in ["date", "tarikh", "तारीख", "आज की तारीख"]):
-        now = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d %B %Y")
-        if lang == "hindi":
-            return "आज की तारीख है " + now
-        if lang == "hinglish":
-            return "Aaj ki date hai " + now
-        return "Today's date is " + now
+    if "date" in text or "tarikh" in text:
+        now = datetime.datetime.now(ZoneInfo("Asia/Kolkata"))
+        return "Today's date is " + now.strftime("%d-%m-%Y")
 
-    # Thanks
-    if any(x in c for x in ["thank you", "thanks", "shukriya", "धन्यवाद"]):
-        if lang == "hindi":
-            return "आपका स्वागत है!"
-        if lang == "hinglish":
-            return "Koi baat nahi! Main madad ke liye yahan hoon."
-        return "You're welcome! Happy to help."
+    if "thank" in text or "shukriya" in text:
+        return "You're welcome!"
 
-    # Jokes
-    if c in {"joke", "mazak", "tell me a joke"}:
-        jokes = {
-            "hindi": "कंप्यूटर डॉक्टर के पास क्यों गया? क्योंकि उसे वायरस हो गया था!",
-            "hinglish": "Computer doctor ke paas kyun gaya? Kyunki usko virus ho gaya tha!",
-            "english": "Why did the computer go to the doctor? Because it caught a virus!"
-        }
-        return jokes[lang]
+    if "joke" in text or "jokes" in text:
+        return "Why did the computer go to the doctor? Because it had a virus!"
 
-    # Smart Memory commands
-    if c.startswith("remember ") or c.startswith("yaad rakho "):
-        memory = raw.strip().split(" ", 1)[1].strip()
-        if memory:
-            return "SAVE_MEMORY:" + memory
+    if text.startswith("remember "):
+        return "Memory feature is handled by your browser."
 
-    if c in {"show memory", "meri memory dikhao", "memory dikhao"}:
-        return "GET_MEMORY"
-
-    if c in {"clear memory", "memory clear karo"}:
-        return "CLEAR_MEMORY"
-
-    # Alarm command
-    alarm_match = re.search(
-        r"(?:set alarm|alarm lagao)\s+(.+)",
-        raw,
-        re.IGNORECASE
-    )
-    if alarm_match:
-        return "SET_ALARM:" + alarm_match.group(1).strip()
-
-    # Help
-    if c in {"help", "commands", "/commands", "command list"}:
+    if "help" in text:
         return (
-            "Commands: hello, creator, time, date, joke, "
-            "remember [text], show memory, clear memory, "
-            "set alarm [time], open youtube, open google, "
-            "open github, search [query], youtube search [query]."
+            "I can tell time and date, open websites, answer basic "
+            "questions, scan plants and help with chat rooms."
         )
 
-    # Website shortcuts
-    sites = {
-        "youtube": "https://youtube.com",
-        "google": "https://google.com",
-        "github": "https://github.com",
-        "wikipedia": "https://wikipedia.org",
-        "gmail": "https://mail.google.com",
-        "chatgpt": "https://chatgpt.com",
-        "instagram": "https://instagram.com",
-        "facebook": "https://facebook.com",
-        "discord": "https://discord.com/app",
-        "whatsapp": "https://web.whatsapp.com",
-        "minecraft": "https://minecraft.net",
-        "maps": "https://maps.google.com"
+    if "youtube" in text:
+        return "Opening YouTube: https://www.youtube.com"
+
+    if "google" in text:
+        return "Opening Google: https://www.google.com"
+
+    if "github" in text:
+        return "Opening GitHub: https://github.com"
+
+    if "good morning" in text:
+        return "Good morning!"
+
+    if "good night" in text:
+        return "Good night!"
+
+    return "I am JARVESH. Please try another command."
+
+
+# ---------------- CHAT ROOM SYSTEM ----------------
+
+# Rooms are stored in memory.
+# They are cleared if the server restarts.
+
+rooms = {}
+
+
+def create_room_id():
+    characters = string.ascii_letters + string.digits
+    return "".join(secrets.choice(characters) for _ in range(12))
+
+
+@app.post("/api/room/create")
+async def create_room():
+    room_id = create_room_id()
+
+    while room_id in rooms:
+        room_id = create_room_id()
+
+    rooms[room_id] = {
+        "messages": [],
+        "connections": []
     }
 
-    for name, url in sites.items():
-        if c in {
-            f"open {name}",
-            f"{name} kholo",
-            f"{name} open karo"
-        }:
-            return "OPEN_URL:" + url
-
-    # YouTube search
-    if c.startswith("youtube search "):
-        query = raw.strip()[15:].strip()
-        return (
-            "OPEN_URL:https://www.youtube.com/results?search_query="
-            + urllib.parse.quote_plus(query)
-        )
-
-    # Google search
-    if c.startswith("search ") or c.startswith("google "):
-        query = raw.strip().split(" ", 1)[1]
-        return (
-            "OPEN_URL:https://www.google.com/search?q="
-            + urllib.parse.quote_plus(query)
-        )
-
-    # Capabilities
-    if any(x in c for x in [
-        "what can you do", "tum kya kar sakte ho",
-        "kya kar sakte ho"
-    ]):
-        if lang == "hindi":
-            return "मैं समय, तारीख, वेबसाइट खोलने और खोजने में मदद कर सकता हूँ।"
-        if lang == "hinglish":
-            return "Main time, date, websites open aur Google/YouTube search kar sakta hoon."
-        return "I can tell the time and date, open websites, and search Google or YouTube."
-
-    if any(x in c for x in ["good morning", "good evening", "good night"]):
-        if lang == "hindi":
-            return "आपका दिन शुभ हो!"
-        if lang == "hinglish":
-            return "Aapka din achha rahe!"
-        return "Have a wonderful day!"
-
-    if lang == "hindi":
-        return "माफ कीजिए, मैं अभी इस बात को समझ नहीं पाया। 'help' लिखकर commands देखिए।"
-
-    if lang == "hinglish":
-        return "Maaf kijiye, main abhi ye baat samajh nahi paya. 'help' likhkar commands dekhiye."
-
-    return "Sorry, I don't understand that yet. Type 'help' to see my commands."
+    return {
+        "success": True,
+        "room_id": room_id,
+        "room_link": f"/?room={room_id}"
+    }
 
 
-# ==========================
-# JARVESH PLANT DOCTOR
-# ==========================
+@app.get("/api/room/{room_id}")
+async def get_room(room_id: str):
+    if room_id not in rooms:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    return {
+        "success": True,
+        "room_id": room_id,
+        "messages": rooms[room_id]["messages"]
+    }
+
+
+@app.websocket("/ws/room/{room_id}")
+async def room_websocket(websocket: WebSocket, room_id: str):
+    if room_id not in rooms:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+
+    room = rooms[room_id]
+    room["connections"].append(websocket)
+
+    try:
+        # Send previous messages to the joining user
+        await websocket.send_json({
+            "type": "history",
+            "messages": room["messages"]
+        })
+
+        while True:
+            data = await websocket.receive_json()
+
+            message_type = data.get("type", "message")
+
+            if message_type == "message":
+                username = str(data.get("username", "Guest"))[:30]
+                message = str(data.get("message", ""))[:1000]
+
+                if not message.strip():
+                    continue
+
+                message_data = {
+                    "type": "message",
+                    "username": username,
+                    "message": message,
+                    "time": datetime.datetime.now(
+                        ZoneInfo("Asia/Kolkata")
+                    ).strftime("%I:%M %p")
+                }
+
+                room["messages"].append(message_data)
+
+                # Keep only the latest 100 messages
+                room["messages"] = room["messages"][-100:]
+
+                for connection in list(room["connections"]):
+                    try:
+                        await connection.send_json(message_data)
+                    except Exception:
+                        pass
+
+            elif message_type == "signal":
+                # WebRTC signaling for future voice/video integration
+                signal_data = {
+                    "type": "signal",
+                    "data": data.get("data")
+                }
+
+                for connection in list(room["connections"]):
+                    if connection != websocket:
+                        try:
+                            await connection.send_json(signal_data)
+                        except Exception:
+                            pass
+
+    except WebSocketDisconnect:
+        pass
+
+    except Exception:
+        pass
+
+    finally:
+        if websocket in room["connections"]:
+            room["connections"].remove(websocket)
+
+
+# ---------------- PLANT DOCTOR ----------------
 
 @app.post("/api/plant-scan")
 async def plant_scan(file: UploadFile = File(...)):
+    contents = await file.read()
 
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload an image.")
+    if len(contents) > 8 * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail="Image must be under 8 MB"
+        )
 
-    raw_image = await file.read()
+    image_array = np.frombuffer(contents, np.uint8)
+    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
 
-    if len(raw_image) > 8 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Image is too large. Maximum 8 MB.")
+    if image is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image"
+        )
 
-    image_array = np.frombuffer(raw_image, np.uint8)
-    img = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if img is None:
-        raise HTTPException(status_code=400, detail="Invalid image.")
-
-    h, w = img.shape[:2]
-    max_dimension = 1200
-
-    if max(h, w) > max_dimension:
-        scale = max_dimension / max(h, w)
-        img = cv2.resize(img, (int(w * scale), int(h * scale)))
-
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
     yellow_mask = cv2.inRange(
         hsv,
-        np.array([15, 35, 40]),
+        np.array([15, 40, 40]),
         np.array([40, 255, 255])
     )
 
     brown_mask = cv2.inRange(
         hsv,
         np.array([5, 40, 20]),
-        np.array([25, 255, 180])
+        np.array([20, 255, 180])
     )
 
-    masks = [
-        ("YELLOW AREA", yellow_mask, (0, 255, 255)),
-        ("BROWN / SPOTS", brown_mask, (0, 0, 255))
-    ]
+    yellow_pixels = cv2.countNonZero(yellow_mask)
+    brown_pixels = cv2.countNonZero(brown_mask)
 
-    annotated = img.copy()
-    observations = []
-    total_marked = 0
-    kernel = np.ones((5, 5), np.uint8)
+    total_pixels = image.shape[0] * image.shape[1]
 
-    for label, mask, color in masks:
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    yellow_percent = round(
+        yellow_pixels / total_pixels * 100, 2
+    )
 
-        contours, _ = cv2.findContours(
-            mask,
-            cv2.RETR_EXTERNAL,
-            cv2.CHAIN_APPROX_SIMPLE
-        )
+    brown_percent = round(
+        brown_pixels / total_pixels * 100, 2
+    )
 
-        count = 0
+    report = (
+        f"Yellow area detected: {yellow_percent}%. "
+        f"Brown area detected: {brown_percent}%. "
+        "These are visual observations, not a confirmed diagnosis."
+    )
 
-        for contour in contours:
-            if cv2.contourArea(contour) < 250:
-                continue
+    annotated = image.copy()
 
-            x, y, cw, ch = cv2.boundingRect(contour)
+    contours, _ = cv2.findContours(
+        yellow_mask,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE
+    )
 
-            cv2.rectangle(
-                annotated,
-                (x, y),
-                (x + cw, y + ch),
-                color,
-                3
-            )
+    cv2.drawContours(
+        annotated,
+        contours,
+        -1,
+        (0, 255, 255),
+        2
+    )
 
-            cv2.putText(
-                annotated,
-                label,
-                (x, max(y - 10, 25)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                color,
-                2,
-                cv2.LINE_AA
-            )
+    contours, _ = cv2.findContours(
+        brown_mask,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE
+    )
 
-            count += 1
+    cv2.drawContours(
+        annotated,
+        contours,
+        -1,
+        (42, 42, 165),
+        2
+    )
 
-        if count:
-            observations.append(f"{label}: {count} area(s)")
-            total_marked += count
-
-    if total_marked == 0:
-        observations.append(
-            "No large yellow or brown color regions were detected."
-        )
-
-    report = {
-        "title": "JARVESH Plant Doctor Report",
-        "date": datetime.now(ZoneInfo("Asia/Kolkata")).strftime(
-            "%d-%m-%Y %I:%M %p"
-        ),
-        "observations": observations,
-        "note": (
-            "This is a color-based visual scan, not a confirmed disease diagnosis. "
-            "Yellow or brown colors may be natural or caused by lighting."
-        ),
-        "care_tips": [
-            "Check soil moisture before watering.",
-            "Ensure the pot has drainage.",
-            "Inspect the underside of leaves for pests.",
-            "Observe whether discoloration spreads."
-        ]
-    }
-
-    success, buffer = cv2.imencode(".jpg", annotated)
+    success, encoded = cv2.imencode(".jpg", annotated)
 
     if not success:
         raise HTTPException(
             status_code=500,
-            detail="Could not create scan image."
+            detail="Could not process image"
         )
 
-    marked_image = base64.b64encode(buffer).decode("utf-8")
+    import base64
+
+    image_base64 = base64.b64encode(
+        encoded.tobytes()
+    ).decode("utf-8")
 
     return {
         "report": report,
-        "marked_image": "data:image/jpeg;base64," + marked_image
+        "yellow_percent": yellow_percent,
+        "brown_percent": brown_percent,
+        "image": image_base64
     }
 
 
-# ==========================
-# WEBSITE ROUTES
-# ==========================
+# ---------------- HOME PAGE ----------------
 
 @app.get("/", response_class=HTMLResponse)
-def home():
-    return (
-        BASE / "static" / "index.html"
-    ).read_text(encoding="utf-8")
+async def home():
+    index_file = Path("static/index.html")
 
+    if not index_file.exists():
+        return HTMLResponse("JARVESH index.html not found")
+
+    return HTMLResponse(
+        index_file.read_text(encoding="utf-8")
+    )
+
+
+# ---------------- COMMAND API ----------------
 
 @app.post("/api/command")
-def command_api(payload: Command):
-    return {"reply": answer(payload.command)}
+async def command_api(data: Command):
+    return {
+        "reply": answer(data.command)
+    }
 
+
+# ---------------- HEALTH CHECK ----------------
 
 @app.get("/health")
-def health():
+async def health():
     return {
         "status": "online",
         "app": "JARVESH",
         "ai_required": False,
-        "plant_doctor": True
+        "plant_doctor": True,
+        "chat_rooms": True
     }
