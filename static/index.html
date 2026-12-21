@@ -116,6 +116,25 @@ aside small{display:block;color:#9ab0c9}
 .call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
 @media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
 
+
+
+/* JARVESH IG - PRIVATE CHAT */
+#igPanel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:62vh;overflow:auto}
+#igPanel h3{color:#36b7ff;margin:3px 0 10px}
+#igPanel input,#igPanel textarea{width:100%;padding:10px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:6px 0}
+.ig-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.ig-row>*{flex:1}
+.ig-card{background:#14243a;border:1px solid #29415e;border-radius:9px;padding:10px;margin:7px 0}
+.ig-user{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ig-user button{flex-shrink:0}
+.ig-chat-list{max-height:140px;overflow:auto}
+.ig-messages{height:190px;overflow:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:9px;margin:8px 0}
+.ig-message{max-width:85%;padding:8px 10px;border-radius:10px;margin:6px 0;background:#1b2b40;overflow-wrap:anywhere}
+.ig-message.mine{margin-left:auto;background:#075985}
+.ig-small{font-size:11px;color:#9ab0c9}
+#igPanel .ig-hidden{display:none}
+@media(max-width:700px){#igPanel{max-height:58vh}.ig-messages{height:160px}}
+
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
@@ -329,6 +348,57 @@ This is not a complete ISL translator.
 </div>
 
 
+
+<div class="feature-panel" id="igPanel">
+  <h3>JARVESH IG · PRIVATE CHAT</h3>
+  <div class="panelStatus" id="igStatus">Login or create your JARVESH IG account.</div>
+
+  <div id="igAuth">
+    <input id="igUsername" maxlength="30" autocomplete="username" placeholder="Username (3-30 characters)">
+    <input id="igPassword" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)">
+    <input id="igDisplayName" maxlength="50" placeholder="Display name (signup only)">
+    <div class="feature-actions">
+      <button class="btn green" onclick="igSignup()">CREATE ACCOUNT</button>
+      <button class="btn" onclick="igLogin()">LOGIN</button>
+    </div>
+    <p class="ig-small">Use a unique username. Never use your main social-media password.</p>
+  </div>
+
+  <div id="igMain" class="ig-hidden">
+    <div class="ig-card">
+      <div class="ig-user">
+        <div><strong id="igMyName">My profile</strong><div class="ig-small" id="igMyUsername"></div></div>
+        <button class="btn red" onclick="igLogout()">LOGOUT</button>
+      </div>
+      <input id="igEditName" maxlength="50" placeholder="Display name">
+      <textarea id="igEditBio" maxlength="250" rows="2" placeholder="Write a short bio"></textarea>
+      <button class="btn" onclick="igSaveProfile()">SAVE PROFILE</button>
+    </div>
+
+    <div class="ig-card">
+      <strong>Find people</strong>
+      <div class="ig-row">
+        <input id="igSearchInput" maxlength="50" placeholder="Search username or name">
+        <button class="btn" onclick="igSearch()">SEARCH</button>
+      </div>
+      <div id="igSearchResults"></div>
+    </div>
+
+    <div class="ig-card">
+      <strong>Chats</strong>
+      <div id="igConversations" class="ig-chat-list"><span class="ig-small">No conversations yet.</span></div>
+      <div class="ig-small" id="igChatWith">Select a person to start chatting.</div>
+      <div class="ig-messages" id="igMessages"></div>
+      <form class="room-bar" id="igMessageForm" onsubmit="return igSendMessage(event)">
+        <input id="igMessageInput" maxlength="1000" placeholder="Write a private message..." autocomplete="off">
+        <button class="btn">SEND</button>
+      </form>
+      <div class="ig-small">Messages refresh automatically while this panel is open.</div>
+    </div>
+  </div>
+  <div class="feature-actions"><button class="btn red" onclick="hideFeaturePanels()">CLOSE IG</button></div>
+</div>
+
 <div class="plant-panel" id="plantPanel">
 <h3>JARVESH PLANT DOCTOR</h3>
 <p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
@@ -417,7 +487,8 @@ const cmds=[
 ['PLANT DOCTOR','plant doctor'],
 ['PLANT SCAN','plant scan'],
 ['SMART MEMORY','smart memory'],
-['CHAT ROOM','chat room']
+['CHAT ROOM','chat room'],
+['IG PRIVATE CHAT','ig']
 ];
 
 cmds.forEach(([label,cmd])=>{
@@ -965,7 +1036,7 @@ function clearJarveshMemory(){
 
 // NEW FEATURES - COMMAND ACTIVATED ONLY
 function hideFeaturePanels(){
-['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel','memoryPanel','roomPanel'].forEach(id=>{
+['objectPanel','imagePanel','studyPanel','avatarPanel','plantPanel','memoryPanel','roomPanel','igPanel'].forEach(id=>{
 document.getElementById(id).style.display='none';
 });
 }
@@ -1863,6 +1934,11 @@ window.addEventListener('beforeunload',()=>{
 
 // COMMAND SYSTEM
 async function run(c){
+if(['ig','instagram','open ig','open instagram','ig chat'].includes(c)){
+  openJarveshIG();
+  return;
+}
+
 c=cleanText(c);
 if(!c)return;
 
@@ -2034,6 +2110,208 @@ input.value='';
 run(c);
 }
 };
+
+
+// JARVESH IG FRONTEND
+const IG_TOKEN_KEY='jarvesh_ig_token';
+let igToken=localStorage.getItem(IG_TOKEN_KEY)||'';
+let igCurrentUser=null;
+let igSelectedUsername='';
+let igRefreshTimer=null;
+
+function igHeaders(json=true){
+  const h={};
+  if(json)h['Content-Type']='application/json';
+  if(igToken)h['Authorization']='Bearer '+igToken;
+  return h;
+}
+async function igRequest(url,options={}){
+  const headers={...igHeaders(options.body!==undefined),...(options.headers||{})};
+  const response=await fetch(url,{...options,headers});
+  let data={};
+  try{data=await response.json();}catch(e){}
+  if(!response.ok)throw new Error(data.detail||data.message||'Request failed');
+  return data;
+}
+function igStatus(message){const el=document.getElementById('igStatus');if(el)el.textContent=String(message||'');}
+function openJarveshIG(){
+  showFeaturePanel('igPanel');
+  toggleCommandCenter(true);
+  igStatus('Opening JARVESH IG...');
+  igRestoreSession();
+}
+async function igRestoreSession(){
+  if(!igToken){igShowAuth();igStatus('Login or create your JARVESH IG account.');return;}
+  try{
+    const data=await igRequest('/api/ig/me');
+    igCurrentUser=data.user||data;
+    igShowMain();
+    await igLoadConversations();
+    igStatus('Logged in. You can search people and send private messages.');
+    igStartRefresh();
+  }catch(e){
+    igToken='';localStorage.removeItem(IG_TOKEN_KEY);
+    igCurrentUser=null;igShowAuth();igStatus('Please login again: '+e.message);
+  }
+}
+function igShowAuth(){
+  document.getElementById('igAuth').classList.remove('ig-hidden');
+  document.getElementById('igMain').classList.add('ig-hidden');
+  igStopRefresh();
+}
+function igShowMain(){
+  document.getElementById('igAuth').classList.add('ig-hidden');
+  document.getElementById('igMain').classList.remove('ig-hidden');
+  const u=igCurrentUser||{};
+  document.getElementById('igMyName').textContent=u.display_name||u.username||'My profile';
+  document.getElementById('igMyUsername').textContent='@'+(u.username||'');
+  document.getElementById('igEditName').value=u.display_name||'';
+  document.getElementById('igEditBio').value=u.bio||'';
+}
+async function igSignup(){
+  const username=document.getElementById('igUsername').value.trim();
+  const password=document.getElementById('igPassword').value;
+  const display_name=document.getElementById('igDisplayName').value.trim();
+  try{
+    igStatus('Creating account...');
+    const data=await igRequest('/api/ig/signup',{method:'POST',body:JSON.stringify({username,password,display_name})});
+    igAcceptAuth(data);
+    igStatus('Account created successfully.');
+  }catch(e){igStatus(e.message);}
+}
+async function igLogin(){
+  const username=document.getElementById('igUsername').value.trim();
+  const password=document.getElementById('igPassword').value;
+  try{
+    igStatus('Logging in...');
+    const data=await igRequest('/api/ig/login',{method:'POST',body:JSON.stringify({username,password})});
+    igAcceptAuth(data);
+    igStatus('Login successful.');
+  }catch(e){igStatus(e.message);}
+}
+function igAcceptAuth(data){
+  igToken=data.token||data.access_token||'';
+  if(!igToken)throw new Error('Server did not return a login token.');
+  localStorage.setItem(IG_TOKEN_KEY,igToken);
+  igCurrentUser=data.user||data.profile||null;
+  if(igCurrentUser){igShowMain();igLoadConversations();igStartRefresh();}
+  else igRestoreSession();
+}
+async function igLogout(){
+  try{await igRequest('/api/ig/logout',{method:'POST'});}catch(e){}
+  igToken='';igCurrentUser=null;igSelectedUsername='';
+  localStorage.removeItem(IG_TOKEN_KEY);
+  document.getElementById('igMessages').innerHTML='';
+  document.getElementById('igConversations').innerHTML='';
+  igShowAuth();igStatus('You have logged out.');
+}
+async function igSaveProfile(){
+  const display_name=document.getElementById('igEditName').value.trim();
+  const bio=document.getElementById('igEditBio').value.trim();
+  try{
+    const data=await igRequest('/api/ig/profile',{method:'PUT',body:JSON.stringify({display_name,bio})});
+    igCurrentUser=data.user||data;
+    igShowMain();igStatus('Profile updated.');
+  }catch(e){igStatus(e.message);}
+}
+async function igSearch(){
+  const q=document.getElementById('igSearchInput').value.trim();
+  if(!q){igStatus('Enter a username or display name to search.');return;}
+  try{
+    const data=await igRequest('/api/ig/search?q='+encodeURIComponent(q));
+    const users=data.users||data.results||[];
+    const root=document.getElementById('igSearchResults');root.innerHTML='';
+    if(!users.length){root.textContent='No users found.';return;}
+    users.forEach(u=>{
+      const row=document.createElement('div');row.className='ig-card ig-user';
+      const info=document.createElement('div');
+      const name=document.createElement('strong');name.textContent=u.display_name||u.username;
+      const handle=document.createElement('div');handle.className='ig-small';handle.textContent='@'+u.username;
+      info.append(name,handle);
+      const actions=document.createElement('div');actions.className='ig-row';
+      const profile=document.createElement('button');profile.className='btn';profile.textContent='PROFILE';profile.onclick=()=>igOpenProfile(u.username);
+      const message=document.createElement('button');message.className='btn green';message.textContent='MESSAGE';message.onclick=()=>igSelectChat(u.username);
+      actions.append(profile,message);row.append(info,actions);root.append(row);
+    });
+  }catch(e){igStatus(e.message);}
+}
+async function igOpenProfile(username){
+  try{
+    const data=await igRequest('/api/ig/profile/'+encodeURIComponent(username));
+    const u=data.user||data;
+    igStatus('@'+u.username+' · '+(u.display_name||'')+' · Followers: '+(u.followers_count??u.followers??0)+' · Following: '+(u.following_count??u.following??0)+' · '+(u.bio||'No bio'));
+  }catch(e){igStatus(e.message);}
+}
+async function igFollow(username,follow=true){
+  try{
+    await igRequest('/api/ig/follow/'+encodeURIComponent(username),{method:follow?'POST':'DELETE'});
+    igStatus((follow?'Following ':'Unfollowed ')+username);
+    await igSearch();
+  }catch(e){igStatus(e.message);}
+}
+async function igSelectChat(username){
+  igSelectedUsername=username;
+  document.getElementById('igChatWith').textContent='Chat with @'+username;
+  document.getElementById('igMessageInput').focus();
+  await igLoadMessages();
+}
+async function igLoadConversations(){
+  try{
+    const data=await igRequest('/api/ig/conversations');
+    const users=data.conversations||data.users||[];
+    const root=document.getElementById('igConversations');root.innerHTML='';
+    if(!users.length){root.textContent='No conversations yet. Search a user to start.';return;}
+    users.forEach(u=>{
+      const username=typeof u==='string'?u:(u.username||u.other_username);
+      if(!username)return;
+      const b=document.createElement('button');b.className='btn';b.textContent='@'+username;
+      b.onclick=()=>igSelectChat(username);root.append(b);
+    });
+  }catch(e){igStatus(e.message);}
+}
+async function igLoadMessages(){
+  if(!igSelectedUsername)return;
+  try{
+    const data=await igRequest('/api/ig/messages/'+encodeURIComponent(igSelectedUsername));
+    const messages=data.messages||[];
+    const root=document.getElementById('igMessages');root.innerHTML='';
+    messages.forEach(m=>{
+      const item=document.createElement('div');
+      const mine=(m.sender_username||m.sender||'')===(igCurrentUser?.username||'');
+      item.className='ig-message'+(mine?' mine':'');
+      item.textContent=(mine?'You':'@'+(m.sender_username||m.sender||igSelectedUsername))+': '+(m.content||m.message||'');
+      root.append(item);
+    });
+    root.scrollTop=root.scrollHeight;
+  }catch(e){igStatus(e.message);}
+}
+async function igSendMessage(event){
+  if(event)event.preventDefault();
+  const field=document.getElementById('igMessageInput');
+  const content=field.value.trim();
+  if(!igSelectedUsername){igStatus('Select a person before sending a message.');return false;}
+  if(!content)return false;
+  try{
+    await igRequest('/api/ig/messages',{method:'POST',body:JSON.stringify({recipient:igSelectedUsername,content})});
+    field.value='';
+    await igLoadMessages();
+    await igLoadConversations();
+  }catch(e){igStatus(e.message);}
+  return false;
+}
+function igStartRefresh(){
+  igStopRefresh();
+  igRefreshTimer=setInterval(()=>{
+    if(document.getElementById('igPanel').style.display!=='none'&&igToken){
+      igLoadConversations();
+      if(igSelectedUsername)igLoadMessages();
+    }
+  },4000);
+}
+function igStopRefresh(){
+  if(igRefreshTimer){clearInterval(igRefreshTimer);igRefreshTimer=null;}
+}
+
 
 // HINDI TO ENGLISH TRANSLATION
 async function translateToEnglish(text){
