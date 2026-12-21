@@ -5,14 +5,13 @@ import time
 import base64
 import secrets
 import hashlib
-import sqlite3
-import asyncio
 from datetime import datetime
-from pathlib import Path
 from typing import Optional
 
 import cv2
 import numpy as np
+import psycopg2
+from psycopg2.extras import RealDictCursor
 from fastapi import FastAPI, HTTPException, UploadFile, File, WebSocket, WebSocketDisconnect, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -23,13 +22,12 @@ from pydantic import BaseModel, Field
 # - Plant Doctor image scan API
 # - Instagram-style accounts, profiles, follows and private chat
 # - Two-person chat rooms with WebSocket signaling for WebRTC
+# - Data stored in Postgres (Neon) via DATABASE_URL, so it survives redeploys
 # ============================================================
 
 app = FastAPI(title="JARVESH AI", version="2.0")
 
-BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = Path(os.getenv("JARVESH_DB_PATH", str(BASE_DIR / "jarvesh_ig.db")))
-DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.]{3,30}$")
 MAX_MESSAGE_LENGTH = 1000
@@ -39,53 +37,87 @@ SESSION_DAYS = 30
 
 # ---------------- DATABASE ----------------
 
+class DB:
+    """Small wrapper so the route code can use execute().fetchone() like before."""
+
+    def __init__(self):
+        self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+
+    def execute(self, sql, params=()):
+        cur = self.conn.cursor()
+        cur.execute(sql, params)
+        return cur
+
+    def commit(self):
+        self.conn.commit()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type:
+                self.conn.rollback()
+            else:
+                self.conn.commit()
+        finally:
+            self.conn.close()
+
+
 def db_connect():
-    con = sqlite3.connect(DB_PATH, timeout=20)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    return DB()
 
 
 def init_db():
-    with db_connect() as con:
-        con.executescript("""
+    con = db_connect()
+    try:
+        con.execute("""
         CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            id SERIAL PRIMARY KEY,
+            username TEXT NOT NULL,
             display_name TEXT NOT NULL DEFAULT '',
             bio TEXT NOT NULL DEFAULT '',
-            password_salt BLOB NOT NULL,
-            password_hash BLOB NOT NULL,
-            created_at INTEGER NOT NULL
-        );
-
+            password_salt BYTEA NOT NULL,
+            password_hash BYTEA NOT NULL,
+            created_at BIGINT NOT NULL
+        )
+        """)
+        con.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower
+        ON users (LOWER(username))
+        """)
+        con.execute("""
         CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            expires_at INTEGER NOT NULL,
-            created_at INTEGER NOT NULL
-        );
-
+            expires_at BIGINT NOT NULL,
+            created_at BIGINT NOT NULL
+        )
+        """)
+        con.execute("""
         CREATE TABLE IF NOT EXISTS follows (
             follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             following_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            created_at INTEGER NOT NULL,
+            created_at BIGINT NOT NULL,
             PRIMARY KEY (follower_id, following_id),
             CHECK (follower_id != following_id)
-        );
-
+        )
+        """)
+        con.execute("""
         CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             content TEXT NOT NULL,
-            created_at INTEGER NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_messages_pair
-        ON messages(sender_id, recipient_id, id);
+            created_at BIGINT NOT NULL
+        )
         """)
-        con.commit()
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_messages_pair
+        ON messages(sender_id, recipient_id, id)
+        """)
+    finally:
+        con.__exit__(None, None, None)
 
 
 init_db()
@@ -106,11 +138,11 @@ def public_user(row, con=None):
     }
     if con is not None:
         data["followers_count"] = con.execute(
-            "SELECT COUNT(*) FROM follows WHERE following_id=?", (row["id"],)
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS c FROM follows WHERE following_id=%s", (row["id"],)
+        ).fetchone()["c"]
         data["following_count"] = con.execute(
-            "SELECT COUNT(*) FROM follows WHERE follower_id=?", (row["id"],)
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS c FROM follows WHERE follower_id=%s", (row["id"],)
+        ).fetchone()["c"]
     return data
 
 
@@ -138,10 +170,9 @@ def create_session(user_id: int):
     expires = created + SESSION_DAYS * 24 * 60 * 60
     with db_connect() as con:
         con.execute(
-            "INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)",
+            "INSERT INTO sessions(token_hash,user_id,expires_at,created_at) VALUES(%s,%s,%s,%s)",
             (token_digest(token), user_id, expires, created),
         )
-        con.commit()
     return token
 
 
@@ -157,7 +188,7 @@ def get_current_user(authorization: Optional[str]):
         row = con.execute("""
             SELECT u.* FROM sessions s
             JOIN users u ON u.id=s.user_id
-            WHERE s.token_hash=? AND s.expires_at>?
+            WHERE s.token_hash=%s AND s.expires_at>%s
         """, (token_digest(token), now_ts())).fetchone()
 
     if not row:
@@ -385,17 +416,17 @@ async def ig_signup(payload: SignupRequest):
     try:
         with db_connect() as con:
             cur = con.execute(
-                "INSERT INTO users(username,display_name,bio,password_salt,password_hash,created_at) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO users(username,display_name,bio,password_salt,password_hash,created_at) "
+                "VALUES(%s,%s,%s,%s,%s,%s) RETURNING id",
                 (username, display_name, "", salt, password_hash, now_ts()),
             )
-            user_id = cur.lastrowid
-            con.commit()
-    except sqlite3.IntegrityError:
+            user_id = cur.fetchone()["id"]
+    except psycopg2.IntegrityError:
         raise HTTPException(status_code=409, detail="That username is already taken.")
 
     token = create_session(user_id)
     with db_connect() as con:
-        user = con.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        user = con.execute("SELECT * FROM users WHERE id=%s", (user_id,)).fetchone()
         return {"token": token, "user": public_user(user, con)}
 
 
@@ -404,7 +435,7 @@ async def ig_login(payload: LoginRequest):
     username = payload.username.strip()
     with db_connect() as con:
         user = con.execute(
-            "SELECT * FROM users WHERE username=? COLLATE NOCASE", (username,)
+            "SELECT * FROM users WHERE LOWER(username)=LOWER(%s)", (username,)
         ).fetchone()
 
     if not user:
@@ -416,7 +447,7 @@ async def ig_login(payload: LoginRequest):
 
     token = create_session(user["id"])
     with db_connect() as con:
-        fresh = con.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
+        fresh = con.execute("SELECT * FROM users WHERE id=%s", (user["id"],)).fetchone()
         return {"token": token, "user": public_user(fresh, con)}
 
 
@@ -426,8 +457,7 @@ async def ig_logout(authorization: Optional[str] = Header(default=None)):
     token = parts[1].strip() if len(parts) == 2 and parts[0].lower() == "bearer" else ""
     if token:
         with db_connect() as con:
-            con.execute("DELETE FROM sessions WHERE token_hash=?", (token_digest(token),))
-            con.commit()
+            con.execute("DELETE FROM sessions WHERE token_hash=%s", (token_digest(token),))
     return {"ok": True}
 
 
@@ -435,7 +465,7 @@ async def ig_logout(authorization: Optional[str] = Header(default=None)):
 async def ig_me(authorization: Optional[str] = Header(default=None)):
     current = get_current_user(authorization)
     with db_connect() as con:
-        user = con.execute("SELECT * FROM users WHERE id=?", (current["id"],)).fetchone()
+        user = con.execute("SELECT * FROM users WHERE id=%s", (current["id"],)).fetchone()
         return {"user": public_user(user, con)}
 
 
@@ -451,11 +481,10 @@ async def ig_update_profile(payload: ProfileRequest, authorization: Optional[str
     bio = payload.bio.strip()
     with db_connect() as con:
         con.execute(
-            "UPDATE users SET display_name=?,bio=? WHERE id=?",
+            "UPDATE users SET display_name=%s,bio=%s WHERE id=%s",
             (display_name, bio, current["id"]),
         )
-        con.commit()
-        user = con.execute("SELECT * FROM users WHERE id=?", (current["id"],)).fetchone()
+        user = con.execute("SELECT * FROM users WHERE id=%s", (current["id"],)).fetchone()
         return {"user": public_user(user, con)}
 
 
@@ -470,13 +499,12 @@ async def ig_search(q: str = "", authorization: Optional[str] = Header(default=N
     if len(q) > 50:
         raise HTTPException(status_code=400, detail="Search text is too long.")
 
-    pattern = "%" + q.replace("%", "\\%").replace("_", "\\_") + "%"
+    pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     with db_connect() as con:
         rows = con.execute("""
             SELECT * FROM users
-            WHERE id != ? AND (username LIKE ? ESCAPE '\\' COLLATE NOCASE
-                OR display_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
-            ORDER BY username COLLATE NOCASE LIMIT 30
+            WHERE id != %s AND (username ILIKE %s OR display_name ILIKE %s)
+            ORDER BY LOWER(username) LIMIT 30
         """, (current["id"], pattern, pattern)).fetchall()
         return {"users": [public_user(row, con) for row in rows]}
 
@@ -486,13 +514,13 @@ async def ig_public_profile(username: str, authorization: Optional[str] = Header
     current = get_current_user(authorization)
     with db_connect() as con:
         user = con.execute(
-            "SELECT * FROM users WHERE username=? COLLATE NOCASE", (username,)
+            "SELECT * FROM users WHERE LOWER(username)=LOWER(%s)", (username,)
         ).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="User not found.")
         result = public_user(user, con)
         result["is_following"] = bool(con.execute(
-            "SELECT 1 FROM follows WHERE follower_id=? AND following_id=?",
+            "SELECT 1 FROM follows WHERE follower_id=%s AND following_id=%s",
             (current["id"], user["id"]),
         ).fetchone())
         return {"user": result}
@@ -503,17 +531,17 @@ async def ig_follow(username: str, authorization: Optional[str] = Header(default
     current = get_current_user(authorization)
     with db_connect() as con:
         target = con.execute(
-            "SELECT id FROM users WHERE username=? COLLATE NOCASE", (username,)
+            "SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (username,)
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="User not found.")
         if target["id"] == current["id"]:
             raise HTTPException(status_code=400, detail="You cannot follow yourself.")
         con.execute(
-            "INSERT OR IGNORE INTO follows(follower_id,following_id,created_at) VALUES(?,?,?)",
+            "INSERT INTO follows(follower_id,following_id,created_at) VALUES(%s,%s,%s) "
+            "ON CONFLICT DO NOTHING",
             (current["id"], target["id"], now_ts()),
         )
-        con.commit()
     return {"ok": True, "following": True}
 
 
@@ -522,15 +550,14 @@ async def ig_unfollow(username: str, authorization: Optional[str] = Header(defau
     current = get_current_user(authorization)
     with db_connect() as con:
         target = con.execute(
-            "SELECT id FROM users WHERE username=? COLLATE NOCASE", (username,)
+            "SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (username,)
         ).fetchone()
         if not target:
             raise HTTPException(status_code=404, detail="User not found.")
         con.execute(
-            "DELETE FROM follows WHERE follower_id=? AND following_id=?",
+            "DELETE FROM follows WHERE follower_id=%s AND following_id=%s",
             (current["id"], target["id"]),
         )
-        con.commit()
     return {"ok": True, "following": False}
 
 
@@ -538,12 +565,12 @@ async def ig_unfollow(username: str, authorization: Optional[str] = Header(defau
 async def ig_followers(username: str, authorization: Optional[str] = Header(default=None)):
     get_current_user(authorization)
     with db_connect() as con:
-        user = con.execute("SELECT id FROM users WHERE username=? COLLATE NOCASE", (username,)).fetchone()
+        user = con.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (username,)).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="User not found.")
         rows = con.execute("""
             SELECT u.* FROM follows f JOIN users u ON u.id=f.follower_id
-            WHERE f.following_id=? ORDER BY f.created_at DESC
+            WHERE f.following_id=%s ORDER BY f.created_at DESC
         """, (user["id"],)).fetchall()
         return {"users": [public_user(row) for row in rows]}
 
@@ -552,12 +579,12 @@ async def ig_followers(username: str, authorization: Optional[str] = Header(defa
 async def ig_following(username: str, authorization: Optional[str] = Header(default=None)):
     get_current_user(authorization)
     with db_connect() as con:
-        user = con.execute("SELECT id FROM users WHERE username=? COLLATE NOCASE", (username,)).fetchone()
+        user = con.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (username,)).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="User not found.")
         rows = con.execute("""
             SELECT u.* FROM follows f JOIN users u ON u.id=f.following_id
-            WHERE f.follower_id=? ORDER BY f.created_at DESC
+            WHERE f.follower_id=%s ORDER BY f.created_at DESC
         """, (user["id"],)).fetchall()
         return {"users": [public_user(row) for row in rows]}
 
@@ -571,10 +598,10 @@ async def ig_conversations(authorization: Optional[str] = Header(default=None)):
         rows = con.execute("""
             SELECT DISTINCT u.* FROM messages m
             JOIN users u ON u.id=CASE
-                WHEN m.sender_id=? THEN m.recipient_id
+                WHEN m.sender_id=%s THEN m.recipient_id
                 ELSE m.sender_id END
-            WHERE m.sender_id=? OR m.recipient_id=?
-            ORDER BY u.username COLLATE NOCASE
+            WHERE m.sender_id=%s OR m.recipient_id=%s
+            ORDER BY u.username
         """, (current["id"], current["id"], current["id"])).fetchall()
         return {"conversations": [public_user(row) for row in rows]}
 
@@ -584,7 +611,7 @@ async def ig_get_messages(username: str, authorization: Optional[str] = Header(d
     current = get_current_user(authorization)
     with db_connect() as con:
         other = con.execute(
-            "SELECT id FROM users WHERE username=? COLLATE NOCASE", (username,)
+            "SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (username,)
         ).fetchone()
         if not other:
             raise HTTPException(status_code=404, detail="User not found.")
@@ -595,8 +622,8 @@ async def ig_get_messages(username: str, authorization: Optional[str] = Header(d
             FROM messages m
             JOIN users s ON s.id=m.sender_id
             JOIN users r ON r.id=m.recipient_id
-            WHERE (m.sender_id=? AND m.recipient_id=?)
-               OR (m.sender_id=? AND m.recipient_id=?)
+            WHERE (m.sender_id=%s AND m.recipient_id=%s)
+               OR (m.sender_id=%s AND m.recipient_id=%s)
             ORDER BY m.id ASC LIMIT 300
         """, (current["id"], other["id"], other["id"], current["id"])).fetchall()
 
@@ -624,18 +651,18 @@ async def ig_send_message(payload: MessageRequest, authorization: Optional[str] 
 
     with db_connect() as con:
         recipient = con.execute(
-            "SELECT id FROM users WHERE username=? COLLATE NOCASE", (recipient_name,)
+            "SELECT id FROM users WHERE LOWER(username)=LOWER(%s)", (recipient_name,)
         ).fetchone()
         if not recipient:
             raise HTTPException(status_code=404, detail="Recipient not found.")
         if recipient["id"] == current["id"]:
             raise HTTPException(status_code=400, detail="You cannot message yourself.")
         cur = con.execute(
-            "INSERT INTO messages(sender_id,recipient_id,content,created_at) VALUES(?,?,?,?)",
+            "INSERT INTO messages(sender_id,recipient_id,content,created_at) VALUES(%s,%s,%s,%s) RETURNING id",
             (current["id"], recipient["id"], content, now_ts()),
         )
-        con.commit()
-        return {"ok": True, "message_id": cur.lastrowid}
+        message_id = cur.fetchone()["id"]
+        return {"ok": True, "message_id": message_id}
 
 
 # ---------------- TWO-PERSON CHAT ROOMS + WEBSOCKET ----------------
@@ -775,5 +802,5 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 @app.on_event("startup")
 async def startup_message():
     print("JARVESH backend started.")
-    print(f"SQLite database: {DB_PATH}")
+    print("Database: Postgres (DATABASE_URL)")
     print("API ready: /api/command, /api/plant-scan, /api/ig, /api/room")
