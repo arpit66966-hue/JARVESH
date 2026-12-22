@@ -68,7 +68,10 @@ def answer(raw: str) -> str:
         return "Hello! I am JARVESH."
 
     if "creator" in text or "who created you" in text or "kisne banaya" in text:
-        return "I was created by Arpit Shukla."
+        return (
+            "I was created by Arpit Shukla. "
+            "My helper is Vinayak Mishra."
+        )
 
     if "helper" in text:
         return "My helper is Vinayak Mishra."
