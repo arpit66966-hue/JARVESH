@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVESH - Games</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #0b0f1a; color: #e6f1ff;
+    display: flex; justify-content: center; padding: 16px;
+  }
+  .wrap { width: 100%; max-width: 520px; text-align: center; }
+  h1 { font-size: 1.5rem; margin: 8px 0 16px; color: #00e5ff; }
+  .card { background: #121829; border: 1px solid #1f2a44; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  button {
+    background: #00e5ff; color: #06121f; border: 0; border-radius: 10px;
+    padding: 10px 14px; font-weight: 600; cursor: pointer; font-size: .9rem;
+  }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button.ghost { background: transparent; color: #00e5ff; border: 1px solid #00e5ff; }
+  input.inp, #codeInput {
+    background: #0b0f1a; color: #e6f1ff; border: 1px solid #1f2a44; border-radius: 10px;
+    padding: 10px; font-size: 1rem; width: 150px; text-align: center; letter-spacing: 2px;
+  }
+  input.inp { width: 160px; letter-spacing: normal; }
+  #codeInput { text-transform: uppercase; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .gcard { background: #121829; border: 1px solid #1f2a44; border-radius: 14px; padding: 12px; }
+  .gemoji { font-size: 1.8rem; }
+  .gname { margin: 4px 0 10px; font-size: .95rem; font-weight: 600; }
+  .gcard .row { margin: 0; gap: 6px; }
+  .gcard button { padding: 8px 10px; font-size: .8rem; }
+  .err { color: #ff6b6b; min-height: 1.2em; }
+  .top { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #1f2a44; font-size: .85rem; }
+  #status { font-size: 1.05rem; margin: 12px 0 6px; min-height: 1.5em; }
+  #toast { color: #ffd166; min-height: 1.2em; font-size: .9rem; }
+  .invite { word-break: break-all; font-size: .8rem; color: #8ba3c7; margin: 8px 0; }
+
+  .board { display: grid; gap: 6px; margin: 10px auto; width: 100%; }
+  .board:empty { display: none; }
+  .board.tictactoe { grid-template-columns: repeat(3, 1fr); max-width: 300px; }
+  .board.connect4 { grid-template-columns: repeat(7, 1fr); max-width: 380px; background: #16324a; padding: 8px; border-radius: 12px; }
+  .board.chess { grid-template-columns: repeat(8, 1fr); max-width: min(92vw, 420px); gap: 0; border-radius: 6px; overflow: hidden; }
+
+  .cell {
+    aspect-ratio: 1; background: #0b0f1a; border: 1px solid #1f2a44; border-radius: 12px;
+    font-size: 2.2rem; font-weight: 700; color: #e6f1ff; padding: 0;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .cell.X { color: #00e5ff; }
+  .cell.O { color: #ff4d8d; }
+  .cell.win { background: #16324a; border-color: #00e5ff; }
+  .cell.c4 { border-radius: 50%; font-size: 1.6rem; }
+  .cell:disabled { cursor: default; }
+
+  .sq { aspect-ratio: 1; border: 0; border-radius: 0; padding: 0; cursor: pointer;
+        font-size: clamp(20px, 6vw, 32px); display: flex; align-items: center; justify-content: center; }
+  .sq.light { background: #d9e4f2; color: #000; }
+  .sq.dark { background: #4a6a8a; color: #000; }
+  .sq.white { color: #fff; text-shadow: 0 0 2px #000; }
+  .sq.last { box-shadow: inset 0 0 0 3px #ffd166; }
+  .sq.sel { box-shadow: inset 0 0 0 3px #00e5ff; }
+
+  .rps { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .rpsbtn.picked { outline: 2px solid #00e5ff; }
+  .mask { font-size: 2rem; letter-spacing: 6px; margin: 14px 0; font-family: monospace; }
+  .letters { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; max-width: 360px; margin: 10px auto; }
+  .letters button { padding: 6px 0; font-size: .85rem; }
+  .hist { list-style: none; padding: 0; margin: 10px 0; font-size: .9rem; color: #8ba3c7; }
+  .info { color: #8ba3c7; font-size: .9rem; }
+  .hidden { display: none !important; }
+  a { color: #00e5ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎮 JARVESH Games</h1>
+
+  <section id="menu">
+    <div class="card">
+      <div class="row">
+        <input id="codeInput" maxlength="5" placeholder="CODE">
+        <button id="joinBtn" class="ghost">Room Join karein</button>
+      </div>
+      <p id="menuError" class="err"></p>
+    </div>
+    <div id="gameGrid" class="grid"></div>
+  </section>
+
+  <section id="room" class="hidden">
+    <div class="card">
+      <div class="top">
+        <span class="badge" id="roomTitle">Game</span>
+        <span class="badge">Room: <b id="roomCode">-----</b></span>
+        <span class="badge">You: <b id="mySlot">-</b></span>
+      </div>
+      <div id="inviteWrap" class="hidden">
+        <div id="inviteBox" class="invite"></div>
+        <button id="copyBtn" class="ghost">Invite Link Copy karein</button>
+      </div>
+      <div id="status">Connect ho raha hai...</div>
+      <div id="toast"></div>
+      <div id="board" class="board"></div>
+      <div id="extra"></div>
+      <div class="row">
+        <button id="againBtn" class="hidden">Play Again</button>
+        <button id="leaveBtn" class="ghost">Menu</button>
+      </div>
+    </div>
+  </section>
+
+  <p><a href="/">← JARVESH par wapas jayein</a></p>
+</div>
+<script src="/static/games.js"></script>
+</body>
+</html>
