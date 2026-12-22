@@ -417,7 +417,8 @@ const cmds=[
 ['PLANT DOCTOR','plant doctor'],
 ['PLANT SCAN','plant scan'],
 ['SMART MEMORY','smart memory'],
-['CHAT ROOM','chat room']
+['CHAT ROOM','chat room'],
+['GAMES','games']
 ];
 
 cmds.forEach(([label,cmd])=>{
@@ -1868,6 +1869,12 @@ if(!c)return;
 
 add('you',c);
 
+if(['games','game','open games','play games','mini games','games list'].includes(c)){
+add('jarvesh','Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, Chess, Hangman, Number Guess. Solo ya Multiplayer dono available hain. Games khulne par naye tab mein open honge.');
+window.open('/games','_blank','noopener');
+return;
+}
+
 if(['chat room','open chat room','create room','join room','live chat','room chat'].includes(c)){
 openRoomPanel();
 add('jarvesh','chat room is ready. create a room or join with a link. maximum 2 users per room.');
@@ -2143,7 +2150,10 @@ const commandMap={
 'open chat room':'chat room',
 'create room':'chat room',
 'join room':'chat room',
-'leave room':'leave room'
+'leave room':'leave room',
+'games':'games',
+'open games':'games',
+'play games':'games'
 };
 
 const finalMessage=cleanText(commandMap[english]||english);
