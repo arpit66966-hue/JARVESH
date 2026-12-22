@@ -12,6 +12,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSock
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from games import router as games_router
 
 
 # ---------------- APP SETUP ----------------
@@ -20,6 +21,8 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(title="JARVESH")
+
+app.include_router(games_router)
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -92,6 +95,13 @@ def answer(raw: str) -> str:
 
     if text.startswith("remember "):
         return "Memory feature is handled by your browser."
+
+    if "games" in text or "game" in text:
+        return (
+            "Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, "
+            "Chess, Hangman, Number Guess. Open them here: /games "
+            "(Solo ya Multiplayer dono available hain)."
+        )
 
     if "help" in text:
         return (
