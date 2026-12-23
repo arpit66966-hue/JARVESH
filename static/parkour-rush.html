@@ -30,7 +30,7 @@ button.ghost{background:transparent;border:1px solid #36b7ff;color:#7dd3fc}
 .code{font-size:2.2rem;font-weight:800;letter-spacing:6px;color:#ffd166;margin:6px 0}
 .invite{font-size:.75rem;color:#8ba3c7;word-break:break-all;margin-bottom:8px}
 ul{list-style:none;padding:0;margin:6px 0;text-align:left}
-li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;border:1px solid #1f2a44;border-radius:9px;margin:5px 0}
+li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;border:1px solid #1f2a44;border-radius:9px;margin:5px 0;font-size:.9rem}
 .dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
 .tag{margin-left:auto;font-size:.7rem;color:#ffd166;font-weight:700}
 .status{color:#7dd3fc;font-size:.95rem;min-height:1.3em;margin:8px 0}
@@ -52,4 +52,980 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 .toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#101b2bee;border:1px solid #36b7ff;color:#ffd166;padding:9px 14px;border-radius:10px;font-size:.9rem;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1}
 .touch{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
-.touch button{pointer-events:auto;width:84px;
+.touch button{pointer-events:auto;width:84px;height:84px;border-radius:50%;background:#0b1523cc;border:2px solid #36b7ff;color:#7dd3fc;font-size:1.3rem;font-weight:800;padding:0;touch-action:manipulation}
+.touch button.jumpbtn{width:110px;height:110px;background:#176b4dcc;border-color:#39ff88;color:#fff}
+@media(min-width:900px){.touch{opacity:.55}}
+</style>
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+
+<div id="hud" class="hud hidden">
+  <div class="hud-top">
+    <div class="stat">TIME<b id="timer">0.00</b></div>
+    <div class="stat">ROOM<b id="hudCode">-----</b></div>
+    <div style="display:flex;gap:6px">
+      <button id="soundBtn" class="chipbtn" title="Sound on/off">🔊</button>
+      <button id="quitBtn" class="chipbtn" title="Race chhodein">✕</button>
+    </div>
+  </div>
+  <div class="progress">
+    <div id="progFill"></div>
+    <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+  </div>
+  <div id="hudInfo" class="chips"></div>
+  <div id="banner" class="banner"></div>
+  <div class="touch">
+    <button data-k="L">◀</button>
+    <button data-k="J" class="jumpbtn">JUMP</button>
+    <button data-k="R">▶</button>
+  </div>
+</div>
+
+<div id="countdown" class="countdown hidden"><div id="cdNum">3</div></div>
+<div id="toast" class="toast"></div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>PARKOUR RUSH</h1>
+    <div class="sub">3D parkour race · Solo ya Multiplayer (2 se 10 players)</div>
+    <input id="name" maxlength="20" placeholder="Aapka naam" autocomplete="off">
+    <div class="card">
+      <h3>🤖 Computer ke against (Solo)</h3>
+      <div class="row">
+        <select id="diffSel">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+        <button id="soloBtn" class="green">SOLO START</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>👥 Multiplayer (Room)</h3>
+      <button id="createBtn" class="green" style="width:100%">ROOM BANAYEIN</button>
+      <div class="row" style="margin-top:8px">
+        <input id="joinCode" maxlength="5" placeholder="ROOM CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;text-align:center">
+        <button id="joinBtn" class="ghost">JOIN</button>
+      </div>
+    </div>
+    <p id="menuErr" class="err"></p>
+    <div class="links"><a href="/games">← Games</a> · <a href="/">JARVESH</a></div>
+  </div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <div class="panel">
+    <div class="sub" id="lobbyMode">Connect ho raha hai...</div>
+    <div class="code" id="lobbyCode">-----</div>
+    <div id="inviteWrap">
+      <div class="invite" id="inviteBox"></div>
+      <button id="copyBtn" class="ghost">INVITE LINK COPY</button>
+    </div>
+    <div class="card">
+      <h3>Players</h3>
+      <ul id="plist"></ul>
+    </div>
+    <p class="status" id="lobbyStatus"></p>
+    <div class="row"><button id="startBtn" class="green">RACE START</button></div>
+    <p class="sub" id="waitMsg"></p>
+    <div class="row"><button id="leaveLobby" class="red">MENU</button></div>
+    <p class="sub">Controls: ← → (ya A / D) lane badlein · ↑ / W / Space jump · Mobile par neeche ke buttons</p>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel">
+    <h1 id="resultTitle">Result</h1>
+    <div class="sub" id="resultSub"></div>
+    <div class="card">
+      <h3>Ranking</h3>
+      <ul id="resultList"></ul>
+    </div>
+    <div class="row">
+      <button id="againBtn" class="green">PLAY AGAIN</button>
+      <button id="resultMenu" class="ghost">MENU</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+const $ = id => document.getElementById(id);
+
+const TRACK = 100;
+const CHECKPOINTS = [25, 50, 75];
+const LANE_W = 2.2;
+const GRAVITY = 20;
+const JUMP_V = 8.5;
+const BASE_SPEED = 9;
+const STUMBLE_TIME = 0.8;
+const STUMBLE_MUL = 0.35;
+const SEND_EVERY = 0.1;
+
+const laneX = l => (l - 1) * LANE_W;
+
+// ---------- State ----------
+let ws = null;
+let roomCode = '';
+let myPid = null;
+let myMode = 'multi';
+let isHost = false;
+let serverState = null;
+let lastStatus = 'menu';
+let raceRunning = false;
+let raceStartPerf = 0;
+let raceEndPerf = 0;
+let progressTimer = 0;
+let shake = 0;
+let lastCd = null;
+let soundOn = true;
+let animPhase = 0;
+let lastFrame = performance.now();
+let bannerTimer = null;
+let toastTimer = null;
+let resultTimer = null;
+let soloTimer = null;
+
+let obstacles = [];
+let trackGroup = null;
+let renderer = null;
+let scene = null;
+let camera = null;
+let myRunner = null;
+let others = {};
+let me = freshLocal();
+
+function freshLocal() {
+  return {
+    z: 0, prevZ: 0, lane: 1, targetLane: 1, x: 0, y: 0, vy: 0,
+    onGround: true, stumble: 0, jumpQ: false,
+    cp: [false, false, false], finished: false
+  };
+}
+
+// ---------- Seeded random (same track for everyone in one room) ----------
+function seedFrom(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return (h >>> 0) || 1;
+}
+
+function mulberry(a) {
+  return function () {
+    a |= 0;
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = t + Math.imul(t ^ (t >>> 7), 61 | t) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Sound (Web Audio, no files) ----------
+let audioCtx = null;
+
+function ac() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function tone(freq, dur, type, vol, slideTo, delay) {
+  const c = ac();
+  if (!c || !soundOn) return;
+  const t = c.currentTime + (delay || 0);
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol || 0.15, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(c.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function sfxJump() { tone(420, 0.22, 'sine', 0.18, 900); }
+function sfxStumble() { tone(160, 0.35, 'square', 0.15, 60); }
+function sfxCheckpoint() { tone(660, 0.12, 'square', 0.12); tone(880, 0.2, 'sine', 0.14, null, 0.12); }
+function sfxBeep(go) { tone(go ? 1320 : 880, go ? 0.4 : 0.12, 'square', 0.12); }
+function sfxLane() { tone(540, 0.06, 'square', 0.06); }
+function sfxFanfare() {
+  [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.18, null, i * 0.12));
+}
+
+// ---------- 3D setup ----------
+function initGL() {
+  if (typeof THREE === 'undefined') {
+    $('menuErr').textContent = '3D library load nahi hui. Internet check karein.';
+    return false;
+  }
+
+  renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(innerWidth, innerHeight);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1a2e);
+  scene.fog = new THREE.Fog(0x0b1a2e, 35, 110);
+
+  camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 300);
+
+  scene.add(new THREE.AmbientLight(0x9fbfff, 0.7));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.position.set(4, 12, -6);
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 140),
+    new THREE.MeshLambertMaterial({ color: 0x1b2a44 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.z = 50;
+  scene.add(ground);
+
+  [-1.1, 1.1].forEach(x => {
+    const s = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.02, 140),
+      new THREE.MeshBasicMaterial({ color: 0x36b7ff })
+    );
+    s.position.set(x, 0.01, 50);
+    scene.add(s);
+  });
+
+  [-4.6, 4.6].forEach(x => {
+    const r = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.6, 140),
+      new THREE.MeshLambertMaterial({ color: 0x168bd0, emissive: 0x0a3350 })
+    );
+    r.position.set(x, 0.3, 50);
+    scene.add(r);
+  });
+
+  trackGroup = new THREE.Group();
+  scene.add(trackGroup);
+
+  myRunner = makeRunner('#00e5ff');
+  scene.add(myRunner.group);
+
+  return true;
+}
+
+function makeRunner(color) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.85, 0.4),
+    new THREE.MeshLambertMaterial({ color: color })
+  );
+  body.position.y = 1.25;
+  group.add(body);
+
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.46, 0.46),
+    new THREE.MeshLambertMaterial({ color: 0xffe0bd })
+  );
+  head.position.y = 1.92;
+  group.add(head);
+
+  const legs = [-0.18, 0.18].map(x => {
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.85, 0);
+    const leg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.85, 0.24),
+      new THREE.MeshLambertMaterial({ color: 0x1f2a44 })
+    );
+    leg.position.y = -0.42;
+    hip.add(leg);
+    group.add(hip);
+    return hip;
+  });
+
+  return { group: group, legs: legs };
+}
+
+function poseRunner(r, phase, running, airborne) {
+  r.legs.forEach((h, i) => {
+    if (airborne) h.rotation.x = 0.6;
+    else if (running) h.rotation.x = Math.sin(phase + i * Math.PI) * 0.7;
+    else h.rotation.x = 0;
+  });
+}
+
+function gate(z, color) {
+  const mat = new THREE.MeshLambertMaterial({ color: color, emissive: color, emissiveIntensity: 0.25 });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.4, 0.4), mat);
+  beam.position.set(0, 4, z);
+  trackGroup.add(beam);
+  [-5.1, 5.1].forEach(x => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4, 0.4), mat);
+    p.position.set(x, 2, z);
+    trackGroup.add(p);
+  });
+}
+
+// ---------- Track (obstacles generated from room code) ----------
+function buildTrack(seedStr) {
+  obstacles = [];
+  const rnd = mulberry(seedFrom(seedStr || 'preview'));
+  let z = 14;
+  while (z < 92) {
+    const r = rnd();
+    if (r < 0.5) {
+      obstacles.push({ type: 'lane', lane: Math.floor(rnd() * 3), z: z, done: false });
+    } else {
+      obstacles.push({ type: 'low', lane: 1, z: z, done: false });
+    }
+    z += 7 + rnd() * 5;
+  }
+
+  if (!trackGroup) return;
+
+  while (trackGroup.children.length) trackGroup.remove(trackGroup.children[0]);
+
+  obstacles.forEach(o => {
+    let m;
+    if (o.type === 'lane') {
+      m = new THREE.Mesh(
+        new THREE.BoxGeometry(2, 1.6, 0.5),
+        new THREE.MeshLambertMaterial({ color: 0xff4d8d, emissive: 0x330010 })
+      );
+      m.position.set(laneX(o.lane), 0.8, o.z);
+    } else {
+      m = new THREE.Mesh(
+        new THREE.BoxGeometry(6.6, 0.9, 0.5),
+        new THREE.MeshLambertMaterial({ color: 0xff8c42, emissive: 0x331a00 })
+      );
+      m.position.set(0, 0.45, o.z);
+    }
+    trackGroup.add(m);
+  });
+
+  CHECKPOINTS.forEach(c => gate(c, 0xffd166));
+  gate(TRACK, 0x39ff88);
+}
+
+// ---------- Local physics (smooth controls) ----------
+function resetRace() {
+  raceRunning = false;
+  me = freshLocal();
+  raceStartPerf = 0;
+  raceEndPerf = 0;
+  progressTimer = 0;
+  shake = 0;
+  lastCd = null;
+}
+
+function stumbleNow() {
+  me.stumble = STUMBLE_TIME;
+  shake = 0.35;
+  banner('STUMBLE!');
+  sfxStumble();
+}
+
+function stepLocal(dt) {
+  me.prevZ = me.z;
+  const mul = me.stumble > 0 ? STUMBLE_MUL : 1;
+  me.z = Math.min(TRACK, me.z + BASE_SPEED * mul * dt);
+  if (me.stumble > 0) me.stumble = Math.max(0, me.stumble - dt);
+
+  if (me.jumpQ && me.onGround) {
+    me.vy = JUMP_V;
+    me.onGround = false;
+    sfxJump();
+  }
+  me.jumpQ = false;
+
+  if (!me.onGround) {
+    me.vy -= GRAVITY * dt;
+    me.y += me.vy * dt;
+    if (me.y <= 0) {
+      me.y = 0;
+      me.vy = 0;
+      me.onGround = true;
+    }
+  }
+
+  const tx = laneX(me.targetLane);
+  me.x += (tx - me.x) * Math.min(1, dt * 12);
+
+  for (const o of obstacles) {
+    if (o.done || !(me.prevZ < o.z && me.z >= o.z)) continue;
+    o.done = true;
+    const hit = o.type === 'low'
+      ? me.y < 0.95
+      : (Math.abs(me.x - laneX(o.lane)) < 1.0 && me.y < 1.6);
+    if (hit) stumbleNow();
+  }
+
+  CHECKPOINTS.forEach((c, i) => {
+    if (!me.cp[i] && me.z >= c) {
+      me.cp[i] = true;
+      banner('CHECKPOINT ' + (i + 1) + '/' + CHECKPOINTS.length);
+      sfxCheckpoint();
+    }
+  });
+
+  if (me.z >= TRACK && !me.finished) {
+    me.finished = true;
+    raceEndPerf = performance.now();
+    sendProgress(TRACK);
+    banner('FINISH!');
+    sfxFanfare();
+  }
+}
+
+function moveLane(d) {
+  if (!raceRunning || me.finished) return;
+  me.targetLane = Math.max(0, Math.min(2, me.targetLane + d));
+  sfxLane();
+}
+
+function jump() {
+  if (!raceRunning || me.finished) return;
+  if (me.onGround) me.jumpQ = true;
+}
+
+// ---------- Other players ----------
+function removeAllOthers() {
+  Object.keys(others).forEach(pid => {
+    scene.remove(others[pid].group);
+    delete others[pid];
+  });
+}
+
+function updateOthers(st, dt) {
+  const seen = {};
+  st.players.forEach((p, idx) => {
+    if (p.pid === myPid) return;
+    seen[p.pid] = true;
+
+    let o = others[p.pid];
+    if (!o) {
+      const r = makeRunner(p.color);
+      o = { group: r.group, legs: r.legs, phase: 0 };
+      o.group.position.set(((idx % 5) - 2) * 1.1, 0, p.distance);
+      scene.add(o.group);
+      others[p.pid] = o;
+    }
+
+    o.group.position.x = ((idx % 5) - 2) * 1.1;
+    o.group.position.z += (p.distance - o.group.position.z) * Math.min(1, dt * 10);
+    const running = st.status === 'racing' && !p.finished;
+    if (running) o.phase += dt * 12;
+    poseRunner(o, o.phase, running, false);
+  });
+
+  Object.keys(others).forEach(pid => {
+    if (!seen[pid]) {
+      scene.remove(others[pid].group);
+      delete others[pid];
+    }
+  });
+}
+
+// ---------- Render loop ----------
+function updateMe() {
+  if (!myRunner) return;
+  myRunner.group.position.set(me.x, me.y, me.z);
+  const running = raceRunning && !me.finished;
+  poseRunner(myRunner, animPhase * 12, running, !me.onGround);
+}
+
+function updateCamera(dt) {
+  shake = Math.max(0, shake - dt);
+  const sh = shake > 0 ? (Math.random() - 0.5) * 0.3 : 0;
+  camera.position.set(me.x * 0.6 + sh, 4.2 + me.y * 0.4, me.z - 7.5);
+  camera.lookAt(me.x * 0.4, 1.4 + me.y * 0.3, me.z + 5);
+}
+
+function updateHud() {
+  if (raceStartPerf) {
+    const end = raceEndPerf || performance.now();
+    $('timer').textContent = ((end - raceStartPerf) / 1000).toFixed(2);
+  }
+  $('progFill').style.width = Math.min(100, me.z) + '%';
+}
+
+function updateHudInfo() {
+  const box = $('hudInfo');
+  box.innerHTML = '';
+  if (!serverState) return;
+
+  const list = serverState.players.slice().sort((a, b) => b.distance - a.distance);
+  list.forEach(p => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.style.borderLeftColor = p.color;
+    chip.textContent = p.name + (p.pid === myPid ? ' (aap)' : '') + ' ' + Math.round(p.distance) + '%';
+    box.appendChild(chip);
+  });
+}
+
+function updateCountdown() {
+  const el = $('countdown');
+  if (serverState && serverState.status === 'countdown' && serverState.start_ms) {
+    const rem = Math.ceil((serverState.start_ms - Date.now()) / 1000);
+    const label = rem > 0 ? String(rem) : 'GO!';
+    if (lastCd !== label) {
+      lastCd = label;
+      $('cdNum').textContent = label;
+      $('cdNum').style.animation = 'none';
+      void $('cdNum').offsetWidth;
+      $('cdNum').style.animation = '';
+      sfxBeep(rem <= 0);
+    }
+    el.classList.remove('hidden');
+  } else {
+    el.classList.add('hidden');
+    lastCd = null;
+  }
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  animPhase += dt;
+
+  if (raceRunning && !me.finished) {
+    stepLocal(dt);
+    progressTimer += dt;
+    if (progressTimer >= SEND_EVERY) {
+      progressTimer = 0;
+      sendProgress(me.z);
+    }
+  }
+
+  if (serverState) updateOthers(serverState, dt);
+  updateMe();
+  updateCamera(dt);
+  updateHud();
+  updateCountdown();
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ---------- Screens ----------
+function show(screen) {
+  $('menu').classList.toggle('hidden', screen !== 'menu');
+  $('lobby').classList.toggle('hidden', screen !== 'lobby');
+  $('hud').classList.toggle('hidden', screen !== 'race' && screen !== 'result');
+  $('result').classList.toggle('hidden', screen !== 'result');
+}
+
+function banner(text) {
+  const el = $('banner');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => el.classList.remove('show'), 1100);
+}
+
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function fmt(ms) {
+  const s = ms / 1000;
+  const m = Math.floor(s / 60);
+  return m + ':' + (s - m * 60).toFixed(2).padStart(5, '0');
+}
+
+function getName() {
+  let name = String($('name').value || '').trim().slice(0, 20);
+  if (!name) name = 'Player' + Math.floor(100 + Math.random() * 900);
+  $('name').value = name;
+  try { localStorage.setItem('pr_name', name); } catch (e) {}
+  return name;
+}
+
+function renderLobby() {
+  const st = serverState;
+  if (!st) return;
+
+  const humans = st.players.filter(p => !p.bot).length;
+  $('lobbyCode').textContent = roomCode;
+  $('lobbyMode').textContent = myMode === 'solo'
+    ? 'SOLO · Computer ke against · ' + st.difficulty
+    : 'Multiplayer · ' + humans + ' / 10 players';
+
+  $('inviteWrap').classList.toggle('hidden', myMode === 'solo');
+
+  const list = $('plist');
+  list.innerHTML = '';
+  st.players.forEach(p => {
+    const li = document.createElement('li');
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = p.color;
+    const name = document.createElement('span');
+    name.textContent = p.name + (p.pid === myPid ? ' (aap)' : '');
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = p.is_host ? 'HOST' : (p.bot ? 'BOT' : '');
+    li.append(dot, name, tag);
+    list.appendChild(li);
+  });
+
+  const startBtn = $('startBtn');
+  if (myMode === 'solo') {
+    startBtn.classList.add('hidden');
+    $('waitMsg').textContent = 'Race apne aap shuru hogi...';
+  } else {
+    startBtn.classList.remove('hidden');
+    startBtn.disabled = !isHost || humans < 2;
+    if (!isHost) $('waitMsg').textContent = 'Host race start karega.';
+    else if (humans < 2) $('waitMsg').textContent = 'Kam se kam 2 players chahiye. Invite link bhejein.';
+    else $('waitMsg').textContent = 'Sab taiyar hain. RACE START dabayein.';
+  }
+}
+
+function renderResult() {
+  const st = serverState;
+  if (!st) return;
+
+  const byPid = {};
+  st.players.forEach(p => { byPid[p.pid] = p; });
+
+  const winner = byPid[st.winner];
+  const mine = byPid[myPid];
+  const myRank = st.ranking.indexOf(myPid) + 1;
+
+  $('resultTitle').textContent = st.winner === myPid ? '🎉 Aap jeet gaye!' : '🏁 Race khatam';
+  let sub = winner ? 'Winner: ' + winner.name : '';
+  if (mine && myRank > 0) {
+    sub += (sub ? ' · ' : '') + 'Aapka rank: ' + myRank;
+    if (mine.finish_ms != null) sub += ' · Time ' + fmt(mine.finish_ms);
+  }
+  $('resultSub').textContent = sub;
+
+  const list = $('resultList');
+  list.innerHTML = '';
+  st.ranking.forEach((pid, i) => {
+    const p = byPid[pid];
+    if (!p) return;
+    const li = document.createElement('li');
+    const rank = document.createElement('span');
+    rank.textContent = '#' + (i + 1);
+    rank.style.fontWeight = '800';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = p.color;
+    const name = document.createElement('span');
+    name.textContent = p.name + (p.pid === myPid ? ' (aap)' : '');
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = p.finish_ms != null ? fmt(p.finish_ms) : Math.round(p.distance) + '%';
+    li.append(rank, dot, name, tag);
+    list.appendChild(li);
+  });
+
+  const again = $('againBtn');
+  again.disabled = !isHost;
+  again.textContent = isHost ? 'PLAY AGAIN' : 'HOST KA INTEZAAR';
+}
+
+// ---------- Status changes from server ----------
+function onStatusChange(from, to) {
+  if (soloTimer && to !== 'lobby') {
+    clearTimeout(soloTimer);
+    soloTimer = null;
+  }
+
+  if (to === 'lobby') {
+    clearTimeout(resultTimer);
+    resetRace();
+    removeAllOthers();
+    buildTrack(roomCode);
+    show('lobby');
+  } else if (to === 'countdown') {
+    clearTimeout(resultTimer);
+    resetRace();
+    removeAllOthers();
+    buildTrack(roomCode);
+    show('race');
+  } else if (to === 'racing') {
+    raceRunning = true;
+    raceStartPerf = performance.now();
+    raceEndPerf = 0;
+  } else if (to === 'finished') {
+    raceRunning = false;
+    if (!raceEndPerf) raceEndPerf = performance.now();
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(() => {
+      if (serverState && serverState.status === 'finished') {
+        renderResult();
+        show('result');
+      }
+    }, 1500);
+  }
+}
+
+function onState(st) {
+  serverState = st;
+  isHost = st.host === myPid;
+
+  const prev = lastStatus;
+  lastStatus = st.status;
+  if (prev !== st.status) onStatusChange(prev, st.status);
+
+  if (st.status === 'lobby') {
+    renderLobby();
+    if (myMode === 'solo' && isHost && !soloTimer) {
+      soloTimer = setTimeout(() => {
+        soloTimer = null;
+        if (serverState && serverState.status === 'lobby') wsSend({ type: 'start' });
+      }, 800);
+    }
+  }
+
+  updateHudInfo();
+}
+
+// ---------- Socket ----------
+function wsSend(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function sendProgress(d) {
+  wsSend({ type: 'progress', distance: d });
+}
+
+function closeSocket() {
+  if (ws) {
+    const s = ws;
+    ws = null;
+    try { s.close(); } catch (e) {}
+  }
+}
+
+function goMenu(err) {
+  closeSocket();
+  roomCode = '';
+  myPid = null;
+  serverState = null;
+  lastStatus = 'menu';
+  clearTimeout(soloTimer);
+  soloTimer = null;
+  clearTimeout(resultTimer);
+  resetRace();
+  removeAllOthers();
+  show('menu');
+  $('menuErr').textContent = err || '';
+  try { history.replaceState(null, '', '/parkour'); } catch (e) {}
+}
+
+function handle(m) {
+  if (m.type === 'joined') {
+    myPid = m.pid;
+    myMode = m.mode;
+    isHost = !!m.is_host;
+    $('inviteBox').textContent = location.origin + '/parkour?room=' + roomCode;
+    $('hudCode').textContent = myMode === 'solo' ? 'SOLO' : roomCode;
+    try { history.replaceState(null, '', '/parkour?room=' + roomCode); } catch (e) {}
+  } else if (m.type === 'state') {
+    onState(m);
+  } else if (m.type === 'notice') {
+    toast(m.message);
+  } else if (m.type === 'error') {
+    goMenu(m.message);
+  }
+}
+
+function connect(code, name) {
+  closeSocket();
+  roomCode = code;
+  $('menuErr').textContent = '';
+  $('hudCode').textContent = code;
+  $('lobbyCode').textContent = code;
+
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const sock = new WebSocket(
+    proto + location.host + '/ws/parkour/' + encodeURIComponent(code) +
+    '?name=' + encodeURIComponent(name)
+  );
+  ws = sock;
+
+  sock.onmessage = e => {
+    if (ws !== sock) return;
+    let m;
+    try { m = JSON.parse(e.data); } catch (err) { return; }
+    handle(m);
+  };
+
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    if (roomCode) {
+      toast('Connection toot gaya');
+      goMenu('Connection toot gaya. Dobara try karein.');
+    }
+  };
+
+  show('lobby');
+  $('lobbyMode').textContent = 'Connect ho raha hai...';
+}
+
+async function createRoomReq(mode, difficulty) {
+  const res = await fetch('/api/parkour/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: mode, difficulty: difficulty })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || 'Room nahi ban paya.');
+  return data.code;
+}
+
+// ---------- Input ----------
+function isRaceActive() {
+  return raceRunning && !$('hud').classList.contains('hidden');
+}
+
+window.addEventListener('keydown', e => {
+  if (!isRaceActive()) return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); moveLane(-1); }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); moveLane(1); }
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); jump(); }
+});
+
+document.querySelectorAll('.touch button').forEach(btn => {
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!isRaceActive()) return;
+    const k = btn.dataset.k;
+    if (k === 'L') moveLane(-1);
+    else if (k === 'R') moveLane(1);
+    else if (k === 'J') jump();
+  });
+});
+
+let touchX = 0, touchY = 0;
+window.addEventListener('touchstart', e => {
+  if (e.target.closest && e.target.closest('button, input, select')) return;
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+}, { passive: true });
+
+window.addEventListener('touchend', e => {
+  if (!isRaceActive()) return;
+  if (e.target.closest && e.target.closest('button, input, select')) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchX;
+  const dy = t.clientY - touchY;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+  else if (dy < -40 && Math.abs(dy) > Math.abs(dx)) jump();
+}, { passive: true });
+
+// ---------- Buttons ----------
+$('soloBtn').onclick = async () => {
+  $('menuErr').textContent = '';
+  try {
+    const code = await createRoomReq('solo', $('diffSel').value);
+    connect(code, getName());
+  } catch (e) {
+    $('menuErr').textContent = e.message;
+  }
+};
+
+$('createBtn').onclick = async () => {
+  $('menuErr').textContent = '';
+  try {
+    const code = await createRoomReq('multi', 'medium');
+    connect(code, getName());
+  } catch (e) {
+    $('menuErr').textContent = e.message;
+  }
+};
+
+$('joinBtn').onclick = () => {
+  const code = $('joinCode').value.trim().toUpperCase();
+  if (code.length !== 5) {
+    $('menuErr').textContent = '5 character ka Room Code daalein.';
+    return;
+  }
+  connect(code, getName());
+};
+
+$('joinCode').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('joinBtn').click();
+});
+
+$('startBtn').onclick = () => wsSend({ type: 'start' });
+$('againBtn').onclick = () => {
+  if (isHost) wsSend({ type: 'restart' });
+};
+
+function leaveToMenu() { goMenu(''); }
+$('leaveLobby').onclick = leaveToMenu;
+$('resultMenu').onclick = leaveToMenu;
+$('quitBtn').onclick = leaveToMenu;
+
+$('copyBtn').onclick = () => {
+  const text = $('inviteBox').textContent;
+  const done = () => {
+    $('copyBtn').textContent = 'Copy ho gaya ✓';
+    setTimeout(() => ($('copyBtn').textContent = 'INVITE LINK COPY'), 1500);
+  };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    ta.remove();
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(fallback);
+  } else {
+    fallback();
+  }
+};
+
+$('soundBtn').onclick = () => {
+  soundOn = !soundOn;
+  $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+};
+
+window.addEventListener('resize', () => {
+  if (!renderer) return;
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ---------- Boot ----------
+try { $('name').value = localStorage.getItem('pr_name') || ''; } catch (e) {}
+
+if (initGL()) {
+  buildTrack('preview');
+  requestAnimationFrame(frame);
+
+  const urlRoom = new URLSearchParams(location.search).get('room');
+  if (urlRoom && /^[A-Za-z0-9]{5}$/.test(urlRoom)) {
+    connect(urlRoom.toUpperCase(), getName());
+  } else {
+    show('menu');
+  }
+}
+
+})();
+</script>
+</body>
+</html>
