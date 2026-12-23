@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+=<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -418,7 +418,8 @@ const cmds=[
 ['PLANT SCAN','plant scan'],
 ['SMART MEMORY','smart memory'],
 ['CHAT ROOM','chat room'],
-['GAMES','games']
+['GAMES','games'],
+['PARKOUR RUSH','parkour rush']
 ];
 
 cmds.forEach(([label,cmd])=>{
@@ -1875,6 +1876,12 @@ window.open('/games','_blank','noopener');
 return;
 }
 
+if(['parkour rush','parkour','parkour game','play parkour','open parkour'].includes(c)){
+add('jarvesh','Parkour Rush khul raha hai. Solo ya room choose karein. Naye tab mein open hoga.');
+window.open('/parkour','_blank','noopener');
+return;
+}
+
 if(['chat room','open chat room','create room','join room','live chat','room chat'].includes(c)){
 openRoomPanel();
 add('jarvesh','chat room is ready. create a room or join with a link. maximum 2 users per room.');
@@ -2153,7 +2160,10 @@ const commandMap={
 'leave room':'leave room',
 'games':'games',
 'open games':'games',
-'play games':'games'
+'play games':'games',
+'parkour rush':'parkour rush',
+'open parkour rush':'parkour rush',
+'parkour':'parkour rush'
 };
 
 const finalMessage=cleanText(commandMap[english]||english);
