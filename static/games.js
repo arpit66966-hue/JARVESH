@@ -47,6 +47,20 @@
       card.appendChild(row);
       grid.appendChild(card);
     });
+    addParkourCard(grid);
+  }
+
+  // PARKOUR RUSH card: ye apne alag page (/parkour) par le jaata hai
+  function addParkourCard(grid) {
+    const card = mk("div", "gcard");
+    card.appendChild(mk("div", "gemoji", "🏃"));
+    card.appendChild(mk("div", "gname", "Parkour Rush"));
+    const row = mk("div", "row");
+    const open = mk("button", "", "Play (Solo / Room)");
+    open.onclick = () => { window.location.href = "/parkour"; };
+    row.appendChild(open);
+    card.appendChild(row);
+    grid.appendChild(card);
   }
 
   async function createRoom(game, mode) {
