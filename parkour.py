@@ -1,4 +1,4 @@
-import asyncio
+=import asyncio
 import math
 import random
 import secrets
@@ -13,13 +13,15 @@ from pydantic import BaseModel
 router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent
 
-TRACK_LENGTH = 100.0
-CHECKPOINTS = [25.0, 50.0, 75.0]
+# ---------- Track settings (bada map) ----------
+TRACK_LENGTH = 240.0
+CHECKPOINTS = [60.0, 120.0, 180.0]
+
 MAX_HUMANS = 10
 COUNTDOWN_SECONDS = 3
 TICK_SECONDS = 0.1
-MAX_HUMAN_SPEED = 16.0  # units per second, anti-cheat cap for human progress
-BOT_SPEEDS = {"easy": 4.6, "medium": 6.2, "hard": 7.8}
+MAX_HUMAN_SPEED = 18.0  # units per second, anti-cheat cap for human progress
+BOT_SPEEDS = {"easy": 9.0, "medium": 11.0, "hard": 13.5}
 BOT_NAMES = ["Bot Alpha", "Bot Beta", "Bot Gamma"]
 COLORS = [
     "#00e5ff", "#ff4d8d", "#ffd166", "#39ff88", "#b388ff",
