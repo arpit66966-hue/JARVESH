@@ -365,6 +365,14 @@ def games_page():
     return FileResponse(BASE_DIR / "static" / "games.html")
 
 
+@router.get("/parkour")
+def parkour_page():
+    path = BASE_DIR / "static" / "parkour-rush.html"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="parkour-rush.html not found")
+    return FileResponse(path)
+
+
 @router.get("/api/games")
 def list_games():
     return available_games()
