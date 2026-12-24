@@ -6,7 +6,7 @@
 <title>JARVESH - Parkour Rush</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#050b14;color:#e6f1ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#050b14;color:#e6f1ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none !important}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,11,20,.7);backdrop-filter:blur(3px);z-index:10;overflow-y:auto}
@@ -34,27 +34,32 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 .dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
 .tag{margin-left:auto;font-size:.7rem;color:#ffd166;font-weight:700}
 .status{color:#7dd3fc;font-size:.95rem;min-height:1.3em;margin:8px 0}
+
 .hud{position:fixed;inset:0;pointer-events:none;z-index:5}
 .hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .stat{background:#0b1523cc;border:1px solid #29415e;border-radius:10px;padding:6px 10px;text-align:center;font-size:.7rem;color:#9ab0c9}
 .stat b{display:block;font-size:1.15rem;color:#ffd166;letter-spacing:1px}
 .chipbtn{pointer-events:auto;background:#0b1523cc;border:1px solid #29415e;padding:8px 10px;font-size:1rem}
-.progress{position:absolute;top:82px;left:10px;right:10px;height:10px;background:#0b1523cc;border:1px solid #29415e;border-radius:6px;overflow:visible}
+.progress{position:absolute;top:82px;left:10px;right:10px;height:10px;background:#0b1523cc;border:1px solid #29415e;border-radius:6px}
 #progFill{height:100%;width:0;background:linear-gradient(90deg,#00e5ff,#39ff88);border-radius:6px}
-.progress i{position:absolute;top:-4px;width:2px;height:18px;background:#ffd166}
+.ticks i{position:absolute;top:-4px;width:2px;height:18px;background:#ffd166;margin-left:-1px}
 .chips{position:absolute;top:104px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px}
 .chip{background:#0b1523cc;border:1px solid #29415e;border-left:4px solid #36b7ff;border-radius:7px;padding:3px 8px;font-size:.75rem}
-.banner{position:absolute;top:34%;left:0;right:0;text-align:center;font-size:2rem;font-weight:900;letter-spacing:3px;color:#ffd166;text-shadow:0 0 18px #000,0 0 6px #ff8c42;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
+.banner{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:2rem;font-weight:900;letter-spacing:3px;color:#ffd166;text-shadow:0 0 18px #000,0 0 6px #ff8c42;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .banner.show{opacity:1;transform:scale(1)}
 .countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:8}
 #cdNum{font-size:7rem;font-weight:900;color:#36b7ff;text-shadow:0 0 30px #168bd0;animation:pop .5s ease-out}
 @keyframes pop{from{transform:scale(1.6);opacity:.2}to{transform:scale(1);opacity:1}}
 .toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#101b2bee;border:1px solid #36b7ff;color:#ffd166;padding:9px 14px;border-radius:10px;font-size:.9rem;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1}
-.touch{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
-.touch button{pointer-events:auto;width:84px;height:84px;border-radius:50%;background:#0b1523cc;border:2px solid #36b7ff;color:#7dd3fc;font-size:1.3rem;font-weight:800;padding:0;touch-action:manipulation}
-.touch button.jumpbtn{width:110px;height:110px;background:#176b4dcc;border-color:#39ff88;color:#fff}
-@media(min-width:900px){.touch{opacity:.55}}
+
+.joy{position:absolute;left:16px;bottom:16px;width:150px;height:150px;border-radius:50%;background:#0b1523aa;border:2px solid #36b7ff;pointer-events:auto;touch-action:none}
+.joy::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#36b7ff}
+.joyKnob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:#36b7ff99;border:2px solid #7dd3fc;box-shadow:0 0 14px #36b7ff66}
+.jumpBtn{position:absolute;right:16px;bottom:16px;width:126px;height:126px;border-radius:50%;background:#176b4dcc;border:2px solid #39ff88;color:#fff;font-size:1.1rem;font-weight:800;letter-spacing:2px;pointer-events:auto;touch-action:none;padding:0;box-shadow:0 0 18px #39ff8855}
+.jumpBtn:active{transform:scale(.95)}
+@media(max-height:520px){.joy{width:120px;height:120px}.joyKnob{width:50px;height:50px;margin:-25px 0 0 -25px}.jumpBtn{width:100px;height:100px}}
+@media(min-width:900px){.joy,.jumpBtn{opacity:.75}}
 </style>
 </head>
 <body>
@@ -72,15 +77,13 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
   </div>
   <div class="progress">
     <div id="progFill"></div>
-    <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+    <div id="ticks" class="ticks"></div>
   </div>
   <div id="hudInfo" class="chips"></div>
   <div id="banner" class="banner"></div>
-  <div class="touch">
-    <button data-k="L">◀</button>
-    <button data-k="J" class="jumpbtn">JUMP</button>
-    <button data-k="R">▶</button>
-  </div>
+
+  <div id="joy" class="joy"><div id="joyKnob" class="joyKnob"></div></div>
+  <button id="jumpBtn" class="jumpBtn">JUMP</button>
 </div>
 
 <div id="countdown" class="countdown hidden"><div id="cdNum">3</div></div>
@@ -89,7 +92,7 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 <div id="menu" class="overlay">
   <div class="panel">
     <h1>PARKOUR RUSH</h1>
-    <div class="sub">3D parkour race · Solo ya Multiplayer (2 se 10 players)</div>
+    <div class="sub">3D minecart race · Solo ya Multiplayer (2 se 10 players)</div>
     <input id="name" maxlength="20" placeholder="Aapka naam" autocomplete="off">
     <div class="card">
       <h3>🤖 Computer ke against (Solo)</h3>
@@ -131,7 +134,7 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
     <div class="row"><button id="startBtn" class="green">RACE START</button></div>
     <p class="sub" id="waitMsg"></p>
     <div class="row"><button id="leaveLobby" class="red">MENU</button></div>
-    <p class="sub">Controls: ← → (ya A / D) lane badlein · ↑ / W / Space jump · Mobile par neeche ke buttons</p>
+    <p class="sub">Keyboard: ← → (ya A / D) lane · ↑ / W / Space jump · Mobile: left joystick se lane, right JUMP button</p>
   </div>
 </div>
 
@@ -157,17 +160,19 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 
 const $ = id => document.getElementById(id);
 
-const TRACK = 100;
-const CHECKPOINTS = [25, 50, 75];
-const LANE_W = 2.2;
+// Track length and checkpoints come from the server (state.track).
+let TRACK = 100;
+let CPS = [25, 50, 75];
+
+const LANE_W = 2.4;
+const laneX = l => (l - 1) * LANE_W;
 const GRAVITY = 20;
 const JUMP_V = 8.5;
-const BASE_SPEED = 9;
+const BASE_SPEED = 12;
 const STUMBLE_TIME = 0.8;
 const STUMBLE_MUL = 0.35;
 const SEND_EVERY = 0.1;
-
-const laneX = l => (l - 1) * LANE_W;
+const FIRST_OBS_Z = 16;
 
 // ---------- State ----------
 let ws = null;
@@ -192,19 +197,20 @@ let resultTimer = null;
 let soloTimer = null;
 
 let obstacles = [];
-let trackGroup = null;
+let worldGroup = null;
+let obstacleGroup = null;
 let renderer = null;
 let scene = null;
 let camera = null;
-let myRunner = null;
+let myCart = null;
 let others = {};
 let me = freshLocal();
 
 function freshLocal() {
   return {
-    z: 0, prevZ: 0, lane: 1, targetLane: 1, x: 0, y: 0, vy: 0,
+    z: 0, prevZ: 0, targetLane: 1, x: 0, y: 0, vy: 0,
     onGround: true, stumble: 0, jumpQ: false,
-    cp: [false, false, false], finished: false
+    cp: CPS.map(() => false), finished: false, tilt: 0
   };
 }
 
@@ -230,6 +236,7 @@ function mulberry(a) {
 
 // ---------- Sound (Web Audio, no files) ----------
 let audioCtx = null;
+let rumbleOsc = null;
 
 function ac() {
   if (!audioCtx) {
@@ -261,9 +268,33 @@ function sfxJump() { tone(420, 0.22, 'sine', 0.18, 900); }
 function sfxStumble() { tone(160, 0.35, 'square', 0.15, 60); }
 function sfxCheckpoint() { tone(660, 0.12, 'square', 0.12); tone(880, 0.2, 'sine', 0.14, null, 0.12); }
 function sfxBeep(go) { tone(go ? 1320 : 880, go ? 0.4 : 0.12, 'square', 0.12); }
-function sfxLane() { tone(540, 0.06, 'square', 0.06); }
+function sfxLane() { tone(900, 0.05, 'square', 0.08); tone(500, 0.07, 'triangle', 0.06, null, 0.04); }
 function sfxFanfare() {
   [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.18, null, i * 0.12));
+}
+
+function startRumble() {
+  const c = ac();
+  if (!c || !soundOn || rumbleOsc) return;
+  const o = c.createOscillator();
+  const f = c.createBiquadFilter();
+  const g = c.createGain();
+  o.type = 'sawtooth';
+  o.frequency.value = 58;
+  f.type = 'lowpass';
+  f.frequency.value = 180;
+  g.gain.value = 0.035;
+  o.connect(f);
+  f.connect(g);
+  g.connect(c.destination);
+  o.start();
+  rumbleOsc = o;
+}
+
+function stopRumble() {
+  if (!rumbleOsc) return;
+  try { rumbleOsc.stop(); } catch (e) {}
+  rumbleOsc = null;
 }
 
 // ---------- 3D setup ----------
@@ -278,142 +309,220 @@ function initGL() {
   renderer.setSize(innerWidth, innerHeight);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1a2e);
-  scene.fog = new THREE.Fog(0x0b1a2e, 35, 110);
+  scene.background = new THREE.Color(0x07142a);
+  scene.fog = new THREE.Fog(0x07142a, 45, 160);
 
-  camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 300);
+  camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 400);
 
-  scene.add(new THREE.AmbientLight(0x9fbfff, 0.7));
+  scene.add(new THREE.AmbientLight(0x8fb3ff, 0.6));
   const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-  sun.position.set(4, 12, -6);
+  sun.position.set(5, 14, -4);
   scene.add(sun);
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 140),
-    new THREE.MeshLambertMaterial({ color: 0x1b2a44 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.z = 50;
-  scene.add(ground);
-
-  [-1.1, 1.1].forEach(x => {
-    const s = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.02, 140),
-      new THREE.MeshBasicMaterial({ color: 0x36b7ff })
-    );
-    s.position.set(x, 0.01, 50);
-    scene.add(s);
-  });
-
-  [-4.6, 4.6].forEach(x => {
-    const r = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.6, 140),
-      new THREE.MeshLambertMaterial({ color: 0x168bd0, emissive: 0x0a3350 })
-    );
-    r.position.set(x, 0.3, 50);
-    scene.add(r);
-  });
-
-  trackGroup = new THREE.Group();
-  scene.add(trackGroup);
-
-  myRunner = makeRunner('#00e5ff');
-  scene.add(myRunner.group);
+  myCart = makeCart('#00e5ff', true);
+  scene.add(myCart.group);
 
   return true;
 }
 
-function makeRunner(color) {
+function makeCart(color, isMe) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.85, 0.4),
-    new THREE.MeshLambertMaterial({ color: color })
-  );
-  body.position.y = 1.25;
+  const lam = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0x000000 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 1.9), lam(color));
+  body.position.set(0, 0.55, 0);
   group.add(body);
 
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.46, 0.46),
-    new THREE.MeshLambertMaterial({ color: 0xffe0bd })
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 2.02), lam(0x4a4f66));
+  rim.position.set(0, 0.86, 0);
+  group.add(rim);
+
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.7), lam(0x0d1424));
+  inside.position.set(0, 0.78, 0);
+  group.add(inside);
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 1.8), lam(0x2a2f44));
+  chassis.position.set(0, 0.25, 0);
+  group.add(chassis);
+
+  const wheelMat = lam(0x111111);
+  [-0.6, 0.6].forEach(x => [-0.7, 0.7].forEach(z => {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), wheelMat);
+    w.position.set(x, 0.14, z);
+    group.add(w);
+  }));
+
+  const rider = new THREE.Group();
+  rider.position.set(0, 0.78, 0);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.4), lam(color));
+  torso.position.set(0, 0.45, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lam(0xffe0bd));
+  head.position.set(0, 1.0, 0);
+  rider.add(torso, head);
+  group.add(rider);
+
+  const cart = { group: group, rider: rider, phase: 0, label: null };
+
+  if (isMe) {
+    const lamp = new THREE.PointLight(0xffe9b0, 0.9, 14);
+    lamp.position.set(0, 1.4, 1.4);
+    group.add(lamp);
+  }
+
+  return cart;
+}
+
+function makeLabel(text, color) {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(5,11,20,0.75)';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 60);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 30px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(text).slice(0, 14), 128, 34);
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const s = new THREE.Sprite(mat);
+  s.scale.set(2.8, 0.7, 1);
+  s.position.set(0, 3.0, 0);
+  return s;
+}
+
+function addGate(z, color, isFinish) {
+  const mat = new THREE.MeshLambertMaterial({ color: color, emissive: color, emissiveIntensity: 0.3 });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 0.35), mat);
+  beam.position.set(0, 4.2, z);
+  worldGroup.add(beam);
+  [-3.8, 3.8].forEach(x => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 0.35), mat);
+    p.position.set(x, 2.1, z);
+    worldGroup.add(p);
+  });
+  if (isFinish) {
+    const top = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.6, 0.5), mat);
+    top.position.set(0, 5.0, z);
+    worldGroup.add(top);
+  }
+}
+
+// Long track: floor, lanes, side pillars, rails, sleepers, gates
+function buildWorld() {
+  if (worldGroup) scene.remove(worldGroup);
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  const startZ = -12;
+  const len = TRACK + 40;
+  const midZ = startZ + len / 2;
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, len),
+    new THREE.MeshLambertMaterial({ color: 0x16233d })
   );
-  head.position.y = 1.92;
-  group.add(head);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0, midZ);
+  worldGroup.add(floor);
 
-  const legs = [-0.18, 0.18].map(x => {
-    const hip = new THREE.Group();
-    hip.position.set(x, 0.85, 0);
-    const leg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.85, 0.24),
-      new THREE.MeshLambertMaterial({ color: 0x1f2a44 })
-    );
-    leg.position.y = -0.42;
-    hip.add(leg);
-    group.add(hip);
-    return hip;
+  const sepMat = new THREE.MeshBasicMaterial({ color: 0x2b4a78 });
+  [-1.2, 1.2, -3.6, 3.6].forEach(x => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, len), sepMat);
+    m.position.set(x, 0.01, midZ);
+    worldGroup.add(m);
   });
 
-  return { group: group, legs: legs };
-}
+  const pillarBase = new THREE.MeshLambertMaterial({ color: 0x1d3556 });
+  const geoPillar = new THREE.BoxGeometry(0.6, 4, 0.6);
+  const geoTop = new THREE.BoxGeometry(0.8, 0.3, 0.8);
+  let idx = 0;
+  for (let z = startZ; z < startZ + len; z += 6) {
+    [-7.5, 7.5].forEach((x, side) => {
+      const p = new THREE.Mesh(geoPillar, pillarBase);
+      p.position.set(x, 2, z);
+      worldGroup.add(p);
+      const col = ((idx + side) % 2) ? 0x168bd0 : 0xff4d8d;
+      const top = new THREE.Mesh(geoTop, new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 }));
+      top.position.set(x, 4.15, z);
+      worldGroup.add(top);
+    });
+    idx++;
+  }
 
-function poseRunner(r, phase, running, airborne) {
-  r.legs.forEach((h, i) => {
-    if (airborne) h.rotation.x = 0.6;
-    else if (running) h.rotation.x = Math.sin(phase + i * Math.PI) * 0.7;
-    else h.rotation.x = 0;
+  const railMat = new THREE.MeshLambertMaterial({ color: 0xb9c6d8, emissive: 0x203040 });
+  const railGeo = new THREE.BoxGeometry(0.12, 0.12, len);
+  [-2.4, 0, 2.4].forEach(lx => {
+    [-0.45, 0.45].forEach(o => {
+      const r = new THREE.Mesh(railGeo, railMat);
+      r.position.set(lx + o, 0.06, midZ);
+      worldGroup.add(r);
+    });
   });
+
+  const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x5a3d2b });
+  const sleeperGeo = new THREE.BoxGeometry(3.6, 0.06, 0.3);
+  for (let z = startZ; z < startZ + len; z += 1.5) {
+    const s = new THREE.Mesh(sleeperGeo, sleeperMat);
+    s.position.set(0, 0.03, z);
+    worldGroup.add(s);
+  }
+
+  CPS.forEach(c => addGate(c, 0xffd166, false));
+  addGate(TRACK, 0x39ff88, true);
+
+  obstacleGroup = new THREE.Group();
+  worldGroup.add(obstacleGroup);
 }
 
-function gate(z, color) {
-  const mat = new THREE.MeshLambertMaterial({ color: color, emissive: color, emissiveIntensity: 0.25 });
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.4, 0.4), mat);
-  beam.position.set(0, 4, z);
-  trackGroup.add(beam);
-  [-5.1, 5.1].forEach(x => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4, 0.4), mat);
-    p.position.set(x, 2, z);
-    trackGroup.add(p);
-  });
-}
-
-// ---------- Track (obstacles generated from room code) ----------
+// Obstacles: 'wall' (switch lane) and 'bar' (jump over). Seeded by room code.
 function buildTrack(seedStr) {
   obstacles = [];
   const rnd = mulberry(seedFrom(seedStr || 'preview'));
-  let z = 14;
-  while (z < 92) {
-    const r = rnd();
-    if (r < 0.5) {
-      obstacles.push({ type: 'lane', lane: Math.floor(rnd() * 3), z: z, done: false });
-    } else {
-      obstacles.push({ type: 'low', lane: 1, z: z, done: false });
+  let z = FIRST_OBS_Z;
+  while (z < TRACK - 12) {
+    const nearGate = CPS.some(c => Math.abs(c - z) < 3) || Math.abs(TRACK - z) < 3;
+    if (!nearGate) {
+      if (rnd() < 0.55) obstacles.push({ type: 'wall', lane: Math.floor(rnd() * 3), z: z, done: false });
+      else obstacles.push({ type: 'bar', lane: 1, z: z, done: false });
     }
-    z += 7 + rnd() * 5;
+    z += 8 + rnd() * 5;
   }
 
-  if (!trackGroup) return;
-
-  while (trackGroup.children.length) trackGroup.remove(trackGroup.children[0]);
+  if (!obstacleGroup) return;
+  while (obstacleGroup.children.length) obstacleGroup.remove(obstacleGroup.children[0]);
 
   obstacles.forEach(o => {
     let m;
-    if (o.type === 'lane') {
+    if (o.type === 'wall') {
       m = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 1.6, 0.5),
+        new THREE.BoxGeometry(2.0, 2.2, 0.8),
         new THREE.MeshLambertMaterial({ color: 0xff4d8d, emissive: 0x330010 })
       );
-      m.position.set(laneX(o.lane), 0.8, o.z);
+      m.position.set(laneX(o.lane), 1.1, o.z);
     } else {
       m = new THREE.Mesh(
-        new THREE.BoxGeometry(6.6, 0.9, 0.5),
+        new THREE.BoxGeometry(7.2, 0.9, 0.5),
         new THREE.MeshLambertMaterial({ color: 0xff8c42, emissive: 0x331a00 })
       );
       m.position.set(0, 0.45, o.z);
     }
-    trackGroup.add(m);
+    obstacleGroup.add(m);
   });
+}
 
-  CHECKPOINTS.forEach(c => gate(c, 0xffd166));
-  gate(TRACK, 0x39ff88);
+function renderTicks() {
+  const box = $('ticks');
+  box.innerHTML = '';
+  CPS.forEach(c => {
+    const i = document.createElement('i');
+    i.style.left = (c / TRACK * 100) + '%';
+    box.appendChild(i);
+  });
 }
 
 // ---------- Local physics (smooth controls) ----------
@@ -459,20 +568,21 @@ function stepLocal(dt) {
 
   const tx = laneX(me.targetLane);
   me.x += (tx - me.x) * Math.min(1, dt * 12);
+  me.tilt += (-(tx - me.x) * 0.08 - me.tilt) * Math.min(1, dt * 8);
 
   for (const o of obstacles) {
     if (o.done || !(me.prevZ < o.z && me.z >= o.z)) continue;
     o.done = true;
-    const hit = o.type === 'low'
+    const hit = o.type === 'bar'
       ? me.y < 0.95
-      : (Math.abs(me.x - laneX(o.lane)) < 1.0 && me.y < 1.6);
+      : (Math.abs(me.x - laneX(o.lane)) < 1.1 && me.y < 2.0);
     if (hit) stumbleNow();
   }
 
-  CHECKPOINTS.forEach((c, i) => {
+  CPS.forEach((c, i) => {
     if (!me.cp[i] && me.z >= c) {
       me.cp[i] = true;
-      banner('CHECKPOINT ' + (i + 1) + '/' + CHECKPOINTS.length);
+      banner('CHECKPOINT ' + (i + 1) + '/' + CPS.length);
       sfxCheckpoint();
     }
   });
@@ -513,18 +623,20 @@ function updateOthers(st, dt) {
 
     let o = others[p.pid];
     if (!o) {
-      const r = makeRunner(p.color);
-      o = { group: r.group, legs: r.legs, phase: 0 };
-      o.group.position.set(((idx % 5) - 2) * 1.1, 0, p.distance);
+      o = makeCart(p.color, false);
+      o.label = makeLabel(p.name, p.color);
+      o.group.add(o.label);
+      o.group.position.set(laneX(idx % 3), 0, p.distance);
       scene.add(o.group);
       others[p.pid] = o;
     }
 
-    o.group.position.x = ((idx % 5) - 2) * 1.1;
+    o.group.position.x = laneX(idx % 3);
     o.group.position.z += (p.distance - o.group.position.z) * Math.min(1, dt * 10);
+
     const running = st.status === 'racing' && !p.finished;
-    if (running) o.phase += dt * 12;
-    poseRunner(o, o.phase, running, false);
+    if (running) o.phase += dt * 10;
+    o.rider.position.y = running ? Math.sin(o.phase) * 0.03 : 0;
   });
 
   Object.keys(others).forEach(pid => {
@@ -536,18 +648,22 @@ function updateOthers(st, dt) {
 }
 
 // ---------- Render loop ----------
-function updateMe() {
-  if (!myRunner) return;
-  myRunner.group.position.set(me.x, me.y, me.z);
+function updateMe(dt) {
+  if (!myCart) return;
+  myCart.group.position.set(me.x, me.y, me.z);
+  myCart.group.rotation.z = me.tilt;
+
   const running = raceRunning && !me.finished;
-  poseRunner(myRunner, animPhase * 12, running, !me.onGround);
+  if (running) myCart.phase += dt * 10;
+  myCart.rider.position.y = running && me.onGround ? Math.sin(myCart.phase) * 0.03 : 0;
+  myCart.rider.rotation.x = me.onGround ? 0 : -0.35;
 }
 
 function updateCamera(dt) {
   shake = Math.max(0, shake - dt);
   const sh = shake > 0 ? (Math.random() - 0.5) * 0.3 : 0;
-  camera.position.set(me.x * 0.6 + sh, 4.2 + me.y * 0.4, me.z - 7.5);
-  camera.lookAt(me.x * 0.4, 1.4 + me.y * 0.3, me.z + 5);
+  camera.position.set(me.x * 0.5 + sh, 4.2 + me.y * 0.35, me.z - 9);
+  camera.lookAt(me.x * 0.35, 1.3 + me.y * 0.3, me.z + 7);
 }
 
 function updateHud() {
@@ -555,7 +671,7 @@ function updateHud() {
     const end = raceEndPerf || performance.now();
     $('timer').textContent = ((end - raceStartPerf) / 1000).toFixed(2);
   }
-  $('progFill').style.width = Math.min(100, me.z) + '%';
+  $('progFill').style.width = Math.min(100, me.z / TRACK * 100) + '%';
 }
 
 function updateHudInfo() {
@@ -568,7 +684,7 @@ function updateHudInfo() {
     const chip = document.createElement('span');
     chip.className = 'chip';
     chip.style.borderLeftColor = p.color;
-    chip.textContent = p.name + (p.pid === myPid ? ' (aap)' : '') + ' ' + Math.round(p.distance) + '%';
+    chip.textContent = p.name + (p.pid === myPid ? ' (aap)' : '') + ' ' + Math.round(p.distance / TRACK * 100) + '%';
     box.appendChild(chip);
   });
 }
@@ -608,7 +724,7 @@ function frame(now) {
   }
 
   if (serverState) updateOthers(serverState, dt);
-  updateMe();
+  updateMe(dt);
   updateCamera(dt);
   updateHud();
   updateCountdown();
@@ -731,7 +847,7 @@ function renderResult() {
     name.textContent = p.name + (p.pid === myPid ? ' (aap)' : '');
     const tag = document.createElement('span');
     tag.className = 'tag';
-    tag.textContent = p.finish_ms != null ? fmt(p.finish_ms) : Math.round(p.distance) + '%';
+    tag.textContent = p.finish_ms != null ? fmt(p.finish_ms) : Math.round(p.distance / TRACK * 100) + '%';
     li.append(rank, dot, name, tag);
     list.appendChild(li);
   });
@@ -750,22 +866,25 @@ function onStatusChange(from, to) {
 
   if (to === 'lobby') {
     clearTimeout(resultTimer);
+    stopRumble();
     resetRace();
     removeAllOthers();
-    buildTrack(roomCode);
+    buildTrack(roomCode || 'preview');
     show('lobby');
   } else if (to === 'countdown') {
     clearTimeout(resultTimer);
     resetRace();
     removeAllOthers();
-    buildTrack(roomCode);
+    buildTrack(roomCode || 'preview');
     show('race');
   } else if (to === 'racing') {
     raceRunning = true;
     raceStartPerf = performance.now();
     raceEndPerf = 0;
+    startRumble();
   } else if (to === 'finished') {
     raceRunning = false;
+    stopRumble();
     if (!raceEndPerf) raceEndPerf = performance.now();
     clearTimeout(resultTimer);
     resultTimer = setTimeout(() => {
@@ -780,6 +899,15 @@ function onStatusChange(from, to) {
 function onState(st) {
   serverState = st;
   isHost = st.host === myPid;
+
+  // Track size server se aata hai. Badalne par world dobara banega.
+  if (st.track && (st.track.length !== TRACK || JSON.stringify(st.track.checkpoints) !== JSON.stringify(CPS))) {
+    TRACK = st.track.length;
+    CPS = st.track.checkpoints.slice();
+    buildWorld();
+    buildTrack(roomCode || 'preview');
+    renderTicks();
+  }
 
   const prev = lastStatus;
   lastStatus = st.status;
@@ -824,6 +952,7 @@ function goMenu(err) {
   clearTimeout(soloTimer);
   soloTimer = null;
   clearTimeout(resultTimer);
+  stopRumble();
   resetRace();
   removeAllOthers();
   show('menu');
@@ -905,33 +1034,90 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); jump(); }
 });
 
-document.querySelectorAll('.touch button').forEach(btn => {
-  btn.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (!isRaceActive()) return;
-    const k = btn.dataset.k;
-    if (k === 'L') moveLane(-1);
-    else if (k === 'R') moveLane(1);
-    else if (k === 'J') jump();
-  });
+// Joystick (left): left/right = lane change, up = jump
+const joy = $('joy');
+const knob = $('joyKnob');
+let joyId = null;
+let joyCX = 0, joyCY = 0, joyR = 60;
+let joyLatchX = false, joyLatchUp = false;
+
+function joyStart(e) {
+  if (!isRaceActive()) return;
+  e.preventDefault();
+  joyId = e.pointerId;
+  joy.setPointerCapture(e.pointerId);
+  const r = joy.getBoundingClientRect();
+  joyCX = r.left + r.width / 2;
+  joyCY = r.top + r.height / 2;
+  joyR = r.width / 2 - 32;
+  joyMove(e);
+}
+
+function joyMove(e) {
+  if (e.pointerId !== joyId) return;
+  let dx = e.clientX - joyCX;
+  let dy = e.clientY - joyCY;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > joyR) { dx = dx / d * joyR; dy = dy / d * joyR; }
+  knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+
+  const nx = dx / joyR;
+  const ny = dy / joyR;
+
+  if (!joyLatchX) {
+    if (nx > 0.5) { moveLane(1); joyLatchX = true; }
+    else if (nx < -0.5) { moveLane(-1); joyLatchX = true; }
+  } else if (Math.abs(nx) < 0.2) {
+    joyLatchX = false;
+  }
+
+  if (!joyLatchUp) {
+    if (ny < -0.6) { jump(); joyLatchUp = true; }
+  } else if (ny > -0.2) {
+    joyLatchUp = false;
+  }
+}
+
+function joyEnd(e) {
+  if (e.pointerId !== joyId) return;
+  joyId = null;
+  joyLatchX = false;
+  joyLatchUp = false;
+  knob.style.transform = 'translate(0px,0px)';
+}
+
+joy.addEventListener('pointerdown', joyStart);
+joy.addEventListener('pointermove', joyMove);
+joy.addEventListener('pointerup', joyEnd);
+joy.addEventListener('pointercancel', joyEnd);
+
+// Jump button (right)
+const jumpBtn = $('jumpBtn');
+jumpBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (isRaceActive()) jump();
 });
 
+// Swipe fallback: joystick ya jump button par touch ho to swipe ignore karein
+const NO_SWIPE = 'button, input, select, #joy, #jumpBtn';
 let touchX = 0, touchY = 0;
 window.addEventListener('touchstart', e => {
-  if (e.target.closest && e.target.closest('button, input, select')) return;
+  if (e.target.closest && e.target.closest(NO_SWIPE)) return;
   touchX = e.touches[0].clientX;
   touchY = e.touches[0].clientY;
 }, { passive: true });
 
 window.addEventListener('touchend', e => {
   if (!isRaceActive()) return;
-  if (e.target.closest && e.target.closest('button, input, select')) return;
+  if (e.target.closest && e.target.closest(NO_SWIPE)) return;
   const t = e.changedTouches[0];
   const dx = t.clientX - touchX;
   const dy = t.clientY - touchY;
   if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
   else if (dy < -40 && Math.abs(dy) > Math.abs(dx)) jump();
 }, { passive: true });
+
+window.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Buttons ----------
 $('soloBtn').onclick = async () => {
@@ -1001,6 +1187,8 @@ $('copyBtn').onclick = () => {
 $('soundBtn').onclick = () => {
   soundOn = !soundOn;
   $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+  if (!soundOn) stopRumble();
+  else if (raceRunning) startRumble();
 };
 
 window.addEventListener('resize', () => {
@@ -1014,7 +1202,9 @@ window.addEventListener('resize', () => {
 try { $('name').value = localStorage.getItem('pr_name') || ''; } catch (e) {}
 
 if (initGL()) {
+  buildWorld();
   buildTrack('preview');
+  renderTicks();
   requestAnimationFrame(frame);
 
   const urlRoom = new URLSearchParams(location.search).get('room');
