@@ -220,9 +220,7 @@ let remainingSec = 300;
 let durationSec = 300;
 let progressTimer = 0;
 let shake = 0;
-let lastCd = null;
 let soundOn = true;
-let animPhase = 0;
 let lastFrame = performance.now();
 let bannerTimer = null;
 let toastTimer = null;
@@ -243,7 +241,7 @@ function freshLocal() {
     z: 0, prevZ: 0, targetLane: 1, x: 0, y: 0, vy: 0,
     onGround: true, stumble: 0, jumpQ: false,
     score: 0, maxScoreZ: 0, cpIndex: 0, deaths: 0,
-    cpGates: new Set(), tilt: 0
+    tilt: 0
   };
 }
 
@@ -313,7 +311,6 @@ function tone(freq, dur, type, vol, slideTo, delay) {
 function sfxJump() { tone(420, 0.2, 'sine', 0.16, 900); }
 function sfxStumble() { tone(160, 0.35, 'square', 0.15, 60); }
 function sfxCheckpoint() { tone(660, 0.12, 'square', 0.12); tone(880, 0.2, 'sine', 0.14, null, 0.12); }
-function sfxBeep(go) { tone(go ? 1320 : 880, go ? 0.4 : 0.12, 'square', 0.12); }
 function sfxLane() { tone(900, 0.05, 'square', 0.08); }
 function startRumble() {
   const c = ac();
@@ -524,7 +521,6 @@ function stepLocal(dt) {
     }
   }
 
-  // Score increases endlessly; checkpoint every 100 points
   if (me.z > me.maxScoreZ) {
     const deltaPts = Math.floor((me.z - me.maxScoreZ) / 2);
     if (deltaPts > 0) {
@@ -551,15 +547,15 @@ function jump() {
 }
 
 // ---------- Multiplayer Carts ----------
-let others = {};
 function removeAllOthers() {
   Object.keys(others).forEach(pid => { scene.remove(others[pid].group); delete others[pid]; });
 }
 function updateOthers(st, dt) {
+  if (!st || !Array.isArray(st.players)) return;
   const seen = {};
   st.players.forEach((p, idx) => {
-    if (p.id === myPid || p.pid === myPid) return;
     const pid = p.id || p.pid;
+    if (!pid || pid === myPid) return;
     seen[pid] = true;
     let o = others[pid];
     if (!o) {
@@ -814,16 +810,17 @@ window.addEventListener('pointermove', e => {
   const maxR = 44, dist = Math.hypot(dx, dy);
   const k = dist > maxR ? maxR / dist : 1;
   knob.style.transform = 'translate(' + (dx * k) + 'px,' + (dy * k) + 'px)';
-  if (laneCooldown <= 0) {
-    if (dx < -24) { moveLane(-1); laneCooldown = 0.25; }
-    else if (dx > 24) { moveLane(1); laneCooldown = 0.25; }
+  if (laneCooldown <= 0 && Math.abs(dx) > 24) {
+    moveLane(dx < 0 ? -1 : 1);
+    laneCooldown = 0.25;
   }
 });
-const endJoy = e => {
-  if (e.pointerId === joyId) { joyId = null; knob.style.transform = 'translate(0,0)'; }
-};
-window.addEventListener('pointerup', endJoy);
-window.addEventListener('pointercancel', endJoy);
+window.addEventListener('pointerup', e => {
+  if (e.pointerId === joyId) {
+    joyId = null;
+    knob.style.transform = 'translate(0,0)';
+  }
+});
 $('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
 
 function frame(now) {
@@ -835,10 +832,14 @@ function frame(now) {
     remainingSec = Math.max(0, remainingSec - dt);
     stepLocal(dt);
     progressTimer += dt;
-    if (progressTimer >= SEND_EVERY) { progressTimer = 0; sendProgress(me.z); }
+    if (progressTimer >= SEND_EVERY) {
+      progressTimer = 0;
+      sendProgress(me.z);
+    }
   }
-  if (serverState) updateOthers(serverState, dt);
+
   updateMe(dt);
+  if (serverState) updateOthers(serverState, dt);
   updateCamera(dt);
   updateHud();
   renderer.render(scene, camera);
@@ -852,10 +853,13 @@ window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const qRoom = new URLSearchParams(location.search).get('room');
 if (initGL()) {
   renderTicks();
-  if (qRoom) { $('joinCode').value = qRoom.toUpperCase(); connectWs(qRoom.toUpperCase(), 'multi'); }
+  const roomParam = new URLSearchParams(location.search).get('room');
+  if (roomParam) {
+    $('joinCode').value = roomParam.toUpperCase();
+    connectWs(roomParam, 'multi');
+  }
   requestAnimationFrame(frame);
 }
 })();
