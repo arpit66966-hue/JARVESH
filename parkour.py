@@ -13,9 +13,13 @@ from pydantic import BaseModel
 router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent
 
-# ---------- Track settings (bada map) ----------
-TRACK_LENGTH = 240.0
-CHECKPOINTS = [60.0, 120.0, 180.0]
+# ---------- Maps (choice) ----------
+MAPS = {
+    "city": {"name": "City Rush", "length": 240.0},
+    "desert": {"name": "Desert Dash", "length": 180.0},
+    "space": {"name": "Space Track", "length": 300.0},
+}
+DEFAULT_MAP = "city"
 
 MAX_HUMANS = 10
 COUNTDOWN_SECONDS = 3
@@ -29,12 +33,18 @@ COLORS = [
 ]
 MODES = {"solo", "multi"}
 
-rooms = {}  # {"ABC12": {"mode", "difficulty", "status", "host", "players", ...}}
+rooms = {}  # {"ABC12": {"mode", "difficulty", "map_id", "length", "cps", "status", ...}}
 
 
 class CreateBody(BaseModel):
     mode: str = "multi"
     difficulty: str = "medium"
+    map_id: str = DEFAULT_MAP
+
+
+def checkpoints_for(length):
+    """Track ke 25%, 50%, 75% par checkpoints."""
+    return [round(length * 0.25, 2), round(length * 0.5, 2), round(length * 0.75, 2)]
 
 
 # ---------- Helpers ----------
@@ -99,7 +109,12 @@ def build_state(room):
         "ranking": room["ranking"],
         "winner": room["ranking"][0] if room["ranking"] else None,
         "start_ms": room["start_ms"],
-        "track": {"length": TRACK_LENGTH, "checkpoints": CHECKPOINTS},
+        "track": {
+            "id": room["map_id"],
+            "name": MAPS[room["map_id"]]["name"],
+            "length": room["length"],
+            "checkpoints": room["cps"],
+        },
     }
 
 
@@ -136,10 +151,11 @@ def check_progress(room, pid):
     if not p or p["finished"]:
         return
 
-    while p["checkpoint"] < len(CHECKPOINTS) and p["distance"] >= CHECKPOINTS[p["checkpoint"]]:
+    cps = room["cps"]
+    while p["checkpoint"] < len(cps) and p["distance"] >= cps[p["checkpoint"]]:
         p["checkpoint"] += 1
 
-    if p["distance"] >= TRACK_LENGTH:
+    if p["distance"] >= room["length"]:
         p["finished"] = True
         p["finish_ms"] = int((time.monotonic() - room["race_t0"]) * 1000)
         finish_race(room)
@@ -171,7 +187,7 @@ async def race_loop(code, room):
                 break
             if p["bot"] and not p["finished"]:
                 step = p["speed"] * dt * random.uniform(0.9, 1.1)
-                p["distance"] = min(TRACK_LENGTH, p["distance"] + step)
+                p["distance"] = min(room["length"], p["distance"] + step)
                 check_progress(room, pid)
 
         await broadcast_state(room)
@@ -220,17 +236,31 @@ def parkour_page():
     return FileResponse(BASE_DIR / "static" / "parkour-rush.html")
 
 
+@router.get("/api/parkour/maps")
+def list_maps():
+    return [
+        {"id": mid, "name": m["name"], "length": m["length"]}
+        for mid, m in MAPS.items()
+    ]
+
+
 @router.post("/api/parkour/create")
 def create_parkour_room(body: CreateBody):
     if body.mode not in MODES:
         raise HTTPException(status_code=400, detail="Mode galat hai.")
     if body.difficulty not in BOT_SPEEDS:
         raise HTTPException(status_code=400, detail="Difficulty galat hai.")
+    if body.map_id not in MAPS:
+        raise HTTPException(status_code=400, detail="Map galat hai.")
 
+    length = MAPS[body.map_id]["length"]
     code = new_code()
     room = {
         "mode": body.mode,
         "difficulty": body.difficulty,
+        "map_id": body.map_id,
+        "length": length,
+        "cps": checkpoints_for(length),
         "status": "lobby",
         "host": None,
         "players": {},
@@ -245,7 +275,12 @@ def create_parkour_room(body: CreateBody):
             add_player(room, name, bot=True)
 
     rooms[code] = room
-    return {"code": code, "mode": body.mode, "difficulty": body.difficulty}
+    return {
+        "code": code,
+        "mode": body.mode,
+        "difficulty": body.difficulty,
+        "map_id": body.map_id,
+    }
 
 
 @router.websocket("/ws/parkour/{code}")
@@ -286,6 +321,7 @@ async def parkour_socket(ws: WebSocket, code: str, name: str = "Player"):
         "code": code,
         "mode": room["mode"],
         "difficulty": room["difficulty"],
+        "map_id": room["map_id"],
         "is_host": room["host"] == pid,
     })
     await broadcast_state(room)
@@ -330,7 +366,7 @@ async def parkour_socket(ws: WebSocket, code: str, name: str = "Player"):
                 p["last_t"] = t
 
                 limit = p["distance"] + MAX_HUMAN_SPEED * dt + 1.0
-                p["distance"] = min(max(p["distance"], min(float(raw), limit)), TRACK_LENGTH)
+                p["distance"] = min(max(p["distance"], min(float(raw), limit)), room["length"])
                 check_progress(room, pid)
 
             elif kind == "restart":
