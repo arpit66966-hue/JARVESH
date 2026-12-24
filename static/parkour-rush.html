@@ -10,16 +10,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#050b14;color:#e6f1ff;
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .hidden{display:none !important}
 .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,11,20,.7);backdrop-filter:blur(3px);z-index:10;overflow-y:auto}
-.panel{width:100%;max-width:440px;background:#101b2b;border:1px solid #29415e;border-radius:16px;padding:18px;text-align:center;box-shadow:0 10px 40px #000a}
+.panel{width:100%;max-width:460px;background:#101b2b;border:1px solid #29415e;border-radius:16px;padding:18px;text-align:center;box-shadow:0 10px 40px #000a}
 h1{margin:4px 0 2px;font-size:1.8rem;letter-spacing:3px;color:#36b7ff;text-shadow:0 0 14px #168bd0aa}
 .sub{color:#9ab0c9;font-size:.85rem;margin:6px 0 12px}
 .card{background:#0b1523;border:1px solid #29415e;border-radius:12px;padding:12px;margin:10px 0}
 .card h3{margin:0 0 8px;font-size:.95rem;color:#7dd3fc}
-input,select{background:#091321;color:#fff;border:1px solid #35506f;border-radius:9px;padding:11px;font-size:1rem}
+input,select{background:#091321;color:#fff;border:1px solid #35506f;border-radius:9px;padding:10px;font-size:.95rem}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0;align-items:center}
 .row input,.row select{flex:1;min-width:120px}
 #name{width:100%;margin-bottom:4px}
-button{background:#168bd0;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:.95rem}
+button{background:#168bd0;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:.92rem}
 button:disabled{opacity:.4;cursor:not-allowed}
 button.green{background:#176b4d}
 button.red{background:#a83245}
@@ -36,14 +36,15 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 .status{color:#7dd3fc;font-size:.95rem;min-height:1.3em;margin:8px 0}
 
 .hud{position:fixed;inset:0;pointer-events:none;z-index:5}
-.hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.stat-group{display:flex;gap:6px;flex-wrap:wrap}
 .stat{background:#0b1523cc;border:1px solid #29415e;border-radius:10px;padding:6px 10px;text-align:center;font-size:.7rem;color:#9ab0c9}
-.stat b{display:block;font-size:1.15rem;color:#ffd166;letter-spacing:1px}
+.stat b{display:block;font-size:1.08rem;color:#ffd166;letter-spacing:1px;font-variant-numeric:tabular-nums}
 .chipbtn{pointer-events:auto;background:#0b1523cc;border:1px solid #29415e;padding:8px 10px;font-size:1rem}
-.progress{position:absolute;top:82px;left:10px;right:10px;height:10px;background:#0b1523cc;border:1px solid #29415e;border-radius:6px}
+.progress{position:absolute;top:76px;left:10px;right:10px;height:10px;background:#0b1523cc;border:1px solid #29415e;border-radius:6px}
 #progFill{height:100%;width:0;background:linear-gradient(90deg,#00e5ff,#39ff88);border-radius:6px}
 .ticks i{position:absolute;top:-4px;width:2px;height:18px;background:#ffd166;margin-left:-1px}
-.chips{position:absolute;top:104px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px}
+.chips{position:absolute;top:96px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px}
 .chip{background:#0b1523cc;border:1px solid #29415e;border-left:4px solid #36b7ff;border-radius:7px;padding:3px 8px;font-size:.75rem}
 .banner{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:2rem;font-weight:900;letter-spacing:3px;color:#ffd166;text-shadow:0 0 18px #000,0 0 6px #ff8c42;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s}
 .banner.show{opacity:1;transform:scale(1)}
@@ -68,9 +69,15 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 
 <div id="hud" class="hud hidden">
   <div class="hud-top">
-    <div class="stat">TIME<b id="timer">0.00</b></div>
-    <div class="stat">ROOM<b id="hudCode">-----</b></div>
+    <div class="stat-group">
+      <div class="stat">TIME LEFT<b id="timer">05:00</b></div>
+      <div class="stat">SCORE<b id="hudScore">0</b></div>
+      <div class="stat">CP (100)<b id="hudCp">0</b></div>
+      <div class="stat">DEATHS<b id="hudDeaths">0</b></div>
+      <div class="stat">ROOM<b id="hudCode">------</b></div>
+    </div>
     <div style="display:flex;gap:6px">
+      <button id="respawnBtn" class="chipbtn" title="Respawn (R)">↺</button>
       <button id="soundBtn" class="chipbtn" title="Sound on/off">🔊</button>
       <button id="quitBtn" class="chipbtn" title="Race chhodein">✕</button>
     </div>
@@ -92,11 +99,34 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 <div id="menu" class="overlay">
   <div class="panel">
     <h1>PARKOUR RUSH</h1>
-    <div class="sub">3D minecart race · Solo ya Multiplayer (2 se 10 players)</div>
+    <div class="sub">Endless 3D minecart run · Koi finish line nahi · Solo ya Multiplayer (2-10)</div>
     <input id="name" maxlength="20" placeholder="Aapka naam" autocomplete="off">
+
     <div class="card">
-      <h3>🤖 Computer ke against (Solo)</h3>
+      <h3>⏱️ Game Duration (1 min – 10 hr)</h3>
       <div class="row">
+        <select id="durPreset">
+          <option value="60">1 Minute</option>
+          <option value="300" selected>5 Minutes</option>
+          <option value="900">15 Minutes</option>
+          <option value="1800">30 Minutes</option>
+          <option value="3600">1 Hour</option>
+          <option value="10800">3 Hours</option>
+          <option value="36000">10 Hours</option>
+          <option value="custom">Custom (sec)</option>
+        </select>
+        <input id="durSec" type="number" min="60" max="36000" value="300" style="max-width:120px">
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🤖 Solo Endless Run</h3>
+      <div class="row">
+        <select id="mapSel">
+          <option value="city">City</option>
+          <option value="desert">Desert</option>
+          <option value="space">Space</option>
+        </select>
         <select id="diffSel">
           <option value="easy">Easy</option>
           <option value="medium" selected>Medium</option>
@@ -105,11 +135,12 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
         <button id="soloBtn" class="green">SOLO START</button>
       </div>
     </div>
+
     <div class="card">
       <h3>👥 Multiplayer (Room)</h3>
       <button id="createBtn" class="green" style="width:100%">ROOM BANAYEIN</button>
       <div class="row" style="margin-top:8px">
-        <input id="joinCode" maxlength="5" placeholder="ROOM CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;text-align:center">
+        <input id="joinCode" maxlength="6" placeholder="ROOM CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:3px;text-align:center">
         <button id="joinBtn" class="ghost">JOIN</button>
       </div>
     </div>
@@ -121,7 +152,7 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 <div id="lobby" class="overlay hidden">
   <div class="panel">
     <div class="sub" id="lobbyMode">Connect ho raha hai...</div>
-    <div class="code" id="lobbyCode">-----</div>
+    <div class="code" id="lobbyCode">------</div>
     <div id="inviteWrap">
       <div class="invite" id="inviteBox"></div>
       <button id="copyBtn" class="ghost">INVITE LINK COPY</button>
@@ -134,13 +165,13 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
     <div class="row"><button id="startBtn" class="green">RACE START</button></div>
     <p class="sub" id="waitMsg"></p>
     <div class="row"><button id="leaveLobby" class="red">MENU</button></div>
-    <p class="sub">Keyboard: ← → (ya A / D) lane · ↑ / W / Space jump · Mobile: left joystick se lane, right JUMP button</p>
+    <p class="sub">PC: ←/→ or A/D lane · ↑/W/Space jump · R respawn · Mobile: Joystick + JUMP</p>
   </div>
 </div>
 
 <div id="result" class="overlay hidden">
   <div class="panel">
-    <h1 id="resultTitle">Result</h1>
+    <h1 id="resultTitle">Session Complete</h1>
     <div class="sub" id="resultSub"></div>
     <div class="card">
       <h3>Ranking</h3>
@@ -160,10 +191,10 @@ li{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#091321;b
 
 const $ = id => document.getElementById(id);
 
-// Track length and checkpoints come from the server (state.track).
-let TRACK = 100;
-let CPS = [25, 50, 75];
-
+const CHECKPOINT_STEP = 100;
+const MIN_DUR = 60;
+const MAX_DUR = 36000;
+const SEGMENT_LEN = 260;
 const LANE_W = 2.4;
 const laneX = l => (l - 1) * LANE_W;
 const GRAVITY = 20;
@@ -171,10 +202,12 @@ const JUMP_V = 8.5;
 const BASE_SPEED = 12;
 const STUMBLE_TIME = 0.8;
 const STUMBLE_MUL = 0.35;
-const SEND_EVERY = 0.1;
-const FIRST_OBS_Z = 16;
+const SEND_EVERY = 0.12;
 
-// ---------- State ----------
+let CPS = [100, 200, 300];
+let builtUntilZ = -999;
+let nextObsZ = 16;
+
 let ws = null;
 let roomCode = '';
 let myPid = null;
@@ -183,8 +216,8 @@ let isHost = false;
 let serverState = null;
 let lastStatus = 'menu';
 let raceRunning = false;
-let raceStartPerf = 0;
-let raceEndPerf = 0;
+let remainingSec = 300;
+let durationSec = 300;
 let progressTimer = 0;
 let shake = 0;
 let lastCd = null;
@@ -193,7 +226,6 @@ let animPhase = 0;
 let lastFrame = performance.now();
 let bannerTimer = null;
 let toastTimer = null;
-let resultTimer = null;
 let soloTimer = null;
 
 let obstacles = [];
@@ -210,11 +242,27 @@ function freshLocal() {
   return {
     z: 0, prevZ: 0, targetLane: 1, x: 0, y: 0, vy: 0,
     onGround: true, stumble: 0, jumpQ: false,
-    cp: CPS.map(() => false), finished: false, tilt: 0
+    score: 0, maxScoreZ: 0, cpIndex: 0, deaths: 0,
+    cpGates: new Set(), tilt: 0
   };
 }
 
-// ---------- Seeded random (same track for everyone in one room) ----------
+function clampDuration(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 300;
+  return Math.max(MIN_DUR, Math.min(MAX_DUR, Math.floor(n)));
+}
+
+function fmtDuration(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0
+    ? String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(r).padStart(2,'0')
+    : String(m).padStart(2,'0') + ':' + String(r).padStart(2,'0');
+}
+
 function seedFrom(str) {
   let h = 1779033703 ^ str.length;
   for (let i = 0; i < str.length; i++) {
@@ -233,11 +281,11 @@ function mulberry(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+const rnd = mulberry(seedFrom('jarvesh-endless'));
 
-// ---------- Sound (Web Audio, no files) ----------
+// ---------- Audio ----------
 let audioCtx = null;
 let rumbleOsc = null;
-
 function ac() {
   if (!audioCtx) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -246,7 +294,6 @@ function ac() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
-
 function tone(freq, dur, type, vol, slideTo, delay) {
   const c = ac();
   if (!c || !soundOn) return;
@@ -256,102 +303,65 @@ function tone(freq, dur, type, vol, slideTo, delay) {
   o.type = type || 'sine';
   o.frequency.setValueAtTime(freq, t);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-  g.gain.setValueAtTime(vol || 0.15, t);
+  g.gain.setValueAtTime(vol || 0.14, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g);
   g.connect(c.destination);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
-
-function sfxJump() { tone(420, 0.22, 'sine', 0.18, 900); }
+function sfxJump() { tone(420, 0.2, 'sine', 0.16, 900); }
 function sfxStumble() { tone(160, 0.35, 'square', 0.15, 60); }
 function sfxCheckpoint() { tone(660, 0.12, 'square', 0.12); tone(880, 0.2, 'sine', 0.14, null, 0.12); }
 function sfxBeep(go) { tone(go ? 1320 : 880, go ? 0.4 : 0.12, 'square', 0.12); }
-function sfxLane() { tone(900, 0.05, 'square', 0.08); tone(500, 0.07, 'triangle', 0.06, null, 0.04); }
-function sfxFanfare() {
-  [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.18, null, i * 0.12));
-}
-
+function sfxLane() { tone(900, 0.05, 'square', 0.08); }
 function startRumble() {
   const c = ac();
   if (!c || !soundOn || rumbleOsc) return;
   const o = c.createOscillator();
   const f = c.createBiquadFilter();
   const g = c.createGain();
-  o.type = 'sawtooth';
-  o.frequency.value = 58;
-  f.type = 'lowpass';
-  f.frequency.value = 180;
-  g.gain.value = 0.035;
-  o.connect(f);
-  f.connect(g);
-  g.connect(c.destination);
-  o.start();
-  rumbleOsc = o;
+  o.type = 'sawtooth'; o.frequency.value = 58; f.type = 'lowpass'; f.frequency.value = 180; g.gain.value = 0.03;
+  o.connect(f); f.connect(g); g.connect(c.destination); o.start(); rumbleOsc = o;
 }
-
 function stopRumble() {
   if (!rumbleOsc) return;
   try { rumbleOsc.stop(); } catch (e) {}
   rumbleOsc = null;
 }
 
-// ---------- 3D setup ----------
+// ---------- 3D Scene ----------
 function initGL() {
   if (typeof THREE === 'undefined') {
-    $('menuErr').textContent = '3D library load nahi hui. Internet check karein.';
+    $('menuErr').textContent = '3D library load nahi hui.';
     return false;
   }
-
   renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(innerWidth, innerHeight);
-
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x07142a);
   scene.fog = new THREE.Fog(0x07142a, 45, 160);
-
-  camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 400);
-
-  scene.add(new THREE.AmbientLight(0x8fb3ff, 0.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 450);
+  scene.add(new THREE.AmbientLight(0x8fb3ff, 0.65));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.85);
   sun.position.set(5, 14, -4);
   scene.add(sun);
-
   myCart = makeCart('#00e5ff', true);
   scene.add(myCart.group);
-
+  resetEndlessWorld();
   return true;
 }
 
 function makeCart(color, isMe) {
   const group = new THREE.Group();
   const lam = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0x000000 });
-
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 1.9), lam(color));
   body.position.set(0, 0.55, 0);
   group.add(body);
-
   const rim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 2.02), lam(0x4a4f66));
   rim.position.set(0, 0.86, 0);
   group.add(rim);
-
-  const inside = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.7), lam(0x0d1424));
-  inside.position.set(0, 0.78, 0);
-  group.add(inside);
-
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 1.8), lam(0x2a2f44));
-  chassis.position.set(0, 0.25, 0);
-  group.add(chassis);
-
-  const wheelMat = lam(0x111111);
-  [-0.6, 0.6].forEach(x => [-0.7, 0.7].forEach(z => {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), wheelMat);
-    w.position.set(x, 0.14, z);
-    group.add(w);
-  }));
-
   const rider = new THREE.Group();
   rider.position.set(0, 0.78, 0);
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.4), lam(color));
@@ -360,43 +370,30 @@ function makeCart(color, isMe) {
   head.position.set(0, 1.0, 0);
   rider.add(torso, head);
   group.add(rider);
-
-  const cart = { group: group, rider: rider, phase: 0, label: null };
-
   if (isMe) {
     const lamp = new THREE.PointLight(0xffe9b0, 0.9, 14);
     lamp.position.set(0, 1.4, 1.4);
     group.add(lamp);
   }
-
-  return cart;
+  return { group, rider, phase: 0 };
 }
 
 function makeLabel(text, color) {
   const cv = document.createElement('canvas');
-  cv.width = 256;
-  cv.height = 64;
+  cv.width = 256; cv.height = 64;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = 'rgba(5,11,20,0.75)';
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 60);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 30px Arial';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(5,11,20,0.75)'; ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.strokeRect(2, 2, 252, 60);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 30px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(String(text).slice(0, 14), 128, 34);
   const tex = new THREE.CanvasTexture(cv);
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-  const s = new THREE.Sprite(mat);
-  s.scale.set(2.8, 0.7, 1);
-  s.position.set(0, 3.0, 0);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  s.scale.set(2.8, 0.7, 1); s.position.set(0, 3.0, 0);
   return s;
 }
 
-function addGate(z, color, isFinish) {
-  const mat = new THREE.MeshLambertMaterial({ color: color, emissive: color, emissiveIntensity: 0.3 });
+function addCheckpointGate(z) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.35 });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 0.35), mat);
   beam.position.set(0, 4.2, z);
   worldGroup.add(beam);
@@ -405,114 +402,58 @@ function addGate(z, color, isFinish) {
     p.position.set(x, 2.1, z);
     worldGroup.add(p);
   });
-  if (isFinish) {
-    const top = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.6, 0.5), mat);
-    top.position.set(0, 5.0, z);
-    worldGroup.add(top);
-  }
 }
 
-// Long track: floor, lanes, side pillars, rails, sleepers, gates
-function buildWorld() {
+function resetEndlessWorld() {
   if (worldGroup) scene.remove(worldGroup);
   worldGroup = new THREE.Group();
+  obstacleGroup = new THREE.Group();
+  worldGroup.add(obstacleGroup);
   scene.add(worldGroup);
+  obstacles = [];
+  builtUntilZ = -20;
+  nextObsZ = 16;
+  extendEndlessWorld(420);
+}
 
-  const startZ = -12;
-  const len = TRACK + 40;
-  const midZ = startZ + len / 2;
+function extendEndlessWorld(targetZ) {
+  while (builtUntilZ < targetZ) {
+    const startZ = builtUntilZ;
+    const len = SEGMENT_LEN;
+    const midZ = startZ + len / 2;
 
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, len),
-    new THREE.MeshLambertMaterial({ color: 0x16233d })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0, midZ);
-  worldGroup.add(floor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, len), new THREE.MeshLambertMaterial({ color: 0x16233d }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, midZ);
+    worldGroup.add(floor);
 
-  const sepMat = new THREE.MeshBasicMaterial({ color: 0x2b4a78 });
-  [-1.2, 1.2, -3.6, 3.6].forEach(x => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, len), sepMat);
-    m.position.set(x, 0.01, midZ);
-    worldGroup.add(m);
-  });
-
-  const pillarBase = new THREE.MeshLambertMaterial({ color: 0x1d3556 });
-  const geoPillar = new THREE.BoxGeometry(0.6, 4, 0.6);
-  const geoTop = new THREE.BoxGeometry(0.8, 0.3, 0.8);
-  let idx = 0;
-  for (let z = startZ; z < startZ + len; z += 6) {
-    [-7.5, 7.5].forEach((x, side) => {
-      const p = new THREE.Mesh(geoPillar, pillarBase);
-      p.position.set(x, 2, z);
-      worldGroup.add(p);
-      const col = ((idx + side) % 2) ? 0x168bd0 : 0xff4d8d;
-      const top = new THREE.Mesh(geoTop, new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.6 }));
-      top.position.set(x, 4.15, z);
-      worldGroup.add(top);
-    });
-    idx++;
-  }
-
-  const railMat = new THREE.MeshLambertMaterial({ color: 0xb9c6d8, emissive: 0x203040 });
-  const railGeo = new THREE.BoxGeometry(0.12, 0.12, len);
-  [-2.4, 0, 2.4].forEach(lx => {
-    [-0.45, 0.45].forEach(o => {
+    const railMat = new THREE.MeshLambertMaterial({ color: 0xb9c6d8, emissive: 0x203040 });
+    const railGeo = new THREE.BoxGeometry(0.12, 0.12, len);
+    [-2.4, 0, 2.4].forEach(lx => [-0.45, 0.45].forEach(o => {
       const r = new THREE.Mesh(railGeo, railMat);
       r.position.set(lx + o, 0.06, midZ);
       worldGroup.add(r);
-    });
-  });
+    }));
 
-  const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x5a3d2b });
-  const sleeperGeo = new THREE.BoxGeometry(3.6, 0.06, 0.3);
-  for (let z = startZ; z < startZ + len; z += 1.5) {
-    const s = new THREE.Mesh(sleeperGeo, sleeperMat);
-    s.position.set(0, 0.03, z);
-    worldGroup.add(s);
-  }
-
-  CPS.forEach(c => addGate(c, 0xffd166, false));
-  addGate(TRACK, 0x39ff88, true);
-
-  obstacleGroup = new THREE.Group();
-  worldGroup.add(obstacleGroup);
-}
-
-// Obstacles: 'wall' (switch lane) and 'bar' (jump over). Seeded by room code.
-function buildTrack(seedStr) {
-  obstacles = [];
-  const rnd = mulberry(seedFrom(seedStr || 'preview'));
-  let z = FIRST_OBS_Z;
-  while (z < TRACK - 12) {
-    const nearGate = CPS.some(c => Math.abs(c - z) < 3) || Math.abs(TRACK - z) < 3;
-    if (!nearGate) {
-      if (rnd() < 0.55) obstacles.push({ type: 'wall', lane: Math.floor(rnd() * 3), z: z, done: false });
-      else obstacles.push({ type: 'bar', lane: 1, z: z, done: false });
+    for (let z = startZ; z < startZ + len; z += 12) {
+      if (z > 0 && z % 100 === 0) addCheckpointGate(z);
     }
-    z += 8 + rnd() * 5;
-  }
 
-  if (!obstacleGroup) return;
-  while (obstacleGroup.children.length) obstacleGroup.remove(obstacleGroup.children[0]);
+    while (nextObsZ < startZ + len - 8) {
+      const type = rnd() < 0.55 ? 'wall' : 'bar';
+      const lane = Math.floor(rnd() * 3);
+      const obs = { type, lane, z: nextObsZ, done: false };
+      obstacles.push(obs);
 
-  obstacles.forEach(o => {
-    let m;
-    if (o.type === 'wall') {
-      m = new THREE.Mesh(
-        new THREE.BoxGeometry(2.0, 2.2, 0.8),
-        new THREE.MeshLambertMaterial({ color: 0xff4d8d, emissive: 0x330010 })
-      );
-      m.position.set(laneX(o.lane), 1.1, o.z);
-    } else {
-      m = new THREE.Mesh(
-        new THREE.BoxGeometry(7.2, 0.9, 0.5),
-        new THREE.MeshLambertMaterial({ color: 0xff8c42, emissive: 0x331a00 })
-      );
-      m.position.set(0, 0.45, o.z);
+      const m = type === 'wall'
+        ? new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.2, 0.8), new THREE.MeshLambertMaterial({ color: 0xff4d8d, emissive: 0x330010 }))
+        : new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.9, 0.5), new THREE.MeshLambertMaterial({ color: 0xff8c42, emissive: 0x331a00 }));
+      m.position.set(type === 'wall' ? laneX(lane) : 0, type === 'wall' ? 1.1 : 0.45, nextObsZ);
+      obstacleGroup.add(m);
+      nextObsZ += 8 + rnd() * 5;
     }
-    obstacleGroup.add(m);
-  });
+
+    builtUntilZ += len;
+  }
 }
 
 function renderTicks() {
@@ -520,50 +461,48 @@ function renderTicks() {
   box.innerHTML = '';
   CPS.forEach(c => {
     const i = document.createElement('i');
-    i.style.left = (c / TRACK * 100) + '%';
+    i.style.left = Math.min(98, (c % 500) / 5) + '%';
     box.appendChild(i);
   });
 }
 
-// ---------- Local physics (smooth controls) ----------
-function resetRace() {
-  raceRunning = false;
-  me = freshLocal();
-  raceStartPerf = 0;
-  raceEndPerf = 0;
-  progressTimer = 0;
-  shake = 0;
-  lastCd = null;
-}
-
-function stumbleNow() {
-  me.stumble = STUMBLE_TIME;
-  shake = 0.35;
-  banner('STUMBLE!');
-  sfxStumble();
+// ---------- Respawn & Checkpoint (100 pts) ----------
+function respawnAtStart(reason) {
+  const restored = me.cpIndex * CHECKPOINT_STEP;
+  me.deaths += 1;
+  me.score = restored;
+  me.z = 0;
+  me.prevZ = 0;
+  me.x = 0;
+  me.y = 0;
+  me.vy = 0;
+  me.targetLane = 1;
+  me.onGround = true;
+  me.stumble = 0;
+  me.maxScoreZ = restored * 2;
+  obstacles.forEach(o => { o.done = false; });
+  banner('RESPAWN • ' + restored + ' PTS');
+  toast((reason || 'Respawned') + ' • Score restored: ' + restored);
+  wsSend({ type: 'death' });
 }
 
 function stepLocal(dt) {
   me.prevZ = me.z;
   const mul = me.stumble > 0 ? STUMBLE_MUL : 1;
-  me.z = Math.min(TRACK, me.z + BASE_SPEED * mul * dt);
+  me.z += BASE_SPEED * mul * dt;
+  extendEndlessWorld(me.z + 320);
+
   if (me.stumble > 0) me.stumble = Math.max(0, me.stumble - dt);
 
   if (me.jumpQ && me.onGround) {
-    me.vy = JUMP_V;
-    me.onGround = false;
-    sfxJump();
+    me.vy = JUMP_V; me.onGround = false; sfxJump();
   }
   me.jumpQ = false;
 
   if (!me.onGround) {
     me.vy -= GRAVITY * dt;
     me.y += me.vy * dt;
-    if (me.y <= 0) {
-      me.y = 0;
-      me.vy = 0;
-      me.onGround = true;
-    }
+    if (me.y <= 0) { me.y = 0; me.vy = 0; me.onGround = true; }
   }
 
   const tx = laneX(me.targetLane);
@@ -576,86 +515,77 @@ function stepLocal(dt) {
     const hit = o.type === 'bar'
       ? me.y < 0.95
       : (Math.abs(me.x - laneX(o.lane)) < 1.1 && me.y < 2.0);
-    if (hit) stumbleNow();
+    if (hit) {
+      me.stumble = STUMBLE_TIME;
+      shake = 0.35;
+      sfxStumble();
+      respawnAtStart('Hit obstacle');
+      return;
+    }
   }
 
-  CPS.forEach((c, i) => {
-    if (!me.cp[i] && me.z >= c) {
-      me.cp[i] = true;
-      banner('CHECKPOINT ' + (i + 1) + '/' + CPS.length);
-      sfxCheckpoint();
+  // Score increases endlessly; checkpoint every 100 points
+  if (me.z > me.maxScoreZ) {
+    const deltaPts = Math.floor((me.z - me.maxScoreZ) / 2);
+    if (deltaPts > 0) {
+      me.score += deltaPts;
+      me.maxScoreZ += deltaPts * 2;
+      const newCp = Math.floor(me.score / CHECKPOINT_STEP);
+      if (newCp > me.cpIndex) {
+        me.cpIndex = newCp;
+        banner('CHECKPOINT ' + (newCp * CHECKPOINT_STEP));
+        sfxCheckpoint();
+      }
     }
-  });
-
-  if (me.z >= TRACK && !me.finished) {
-    me.finished = true;
-    raceEndPerf = performance.now();
-    sendProgress(TRACK);
-    banner('FINISH!');
-    sfxFanfare();
   }
 }
 
 function moveLane(d) {
-  if (!raceRunning || me.finished) return;
+  if (!raceRunning) return;
   me.targetLane = Math.max(0, Math.min(2, me.targetLane + d));
   sfxLane();
 }
-
 function jump() {
-  if (!raceRunning || me.finished) return;
+  if (!raceRunning) return;
   if (me.onGround) me.jumpQ = true;
 }
 
-// ---------- Other players ----------
+// ---------- Multiplayer Carts ----------
+let others = {};
 function removeAllOthers() {
-  Object.keys(others).forEach(pid => {
-    scene.remove(others[pid].group);
-    delete others[pid];
-  });
+  Object.keys(others).forEach(pid => { scene.remove(others[pid].group); delete others[pid]; });
 }
-
 function updateOthers(st, dt) {
   const seen = {};
   st.players.forEach((p, idx) => {
-    if (p.pid === myPid) return;
-    seen[p.pid] = true;
-
-    let o = others[p.pid];
+    if (p.id === myPid || p.pid === myPid) return;
+    const pid = p.id || p.pid;
+    seen[pid] = true;
+    let o = others[pid];
     if (!o) {
-      o = makeCart(p.color, false);
-      o.label = makeLabel(p.name, p.color);
+      const col = p.color || '#f59e0b';
+      o = makeCart(col, false);
+      o.label = makeLabel(p.name || 'Peer', col);
       o.group.add(o.label);
-      o.group.position.set(laneX(idx % 3), 0, p.distance);
+      o.group.position.set(laneX(idx % 3), 0, (p.distance || 0) * 2);
       scene.add(o.group);
-      others[p.pid] = o;
+      others[pid] = o;
     }
-
     o.group.position.x = laneX(idx % 3);
-    o.group.position.z += (p.distance - o.group.position.z) * Math.min(1, dt * 10);
-
-    const running = st.status === 'racing' && !p.finished;
-    if (running) o.phase += dt * 10;
-    o.rider.position.y = running ? Math.sin(o.phase) * 0.03 : 0;
+    const targetZ = (p.distance || 0) * 2;
+    o.group.position.z += (targetZ - o.group.position.z) * Math.min(1, dt * 10);
+    o.phase += dt * 10;
+    o.rider.position.y = Math.sin(o.phase) * 0.03;
   });
-
-  Object.keys(others).forEach(pid => {
-    if (!seen[pid]) {
-      scene.remove(others[pid].group);
-      delete others[pid];
-    }
-  });
+  Object.keys(others).forEach(pid => { if (!seen[pid]) { scene.remove(others[pid].group); delete others[pid]; } });
 }
 
-// ---------- Render loop ----------
 function updateMe(dt) {
   if (!myCart) return;
   myCart.group.position.set(me.x, me.y, me.z);
   myCart.group.rotation.z = me.tilt;
-
-  const running = raceRunning && !me.finished;
-  if (running) myCart.phase += dt * 10;
-  myCart.rider.position.y = running && me.onGround ? Math.sin(myCart.phase) * 0.03 : 0;
+  if (raceRunning) myCart.phase += dt * 10;
+  myCart.rider.position.y = raceRunning && me.onGround ? Math.sin(myCart.phase) * 0.03 : 0;
   myCart.rider.rotation.x = me.onGround ? 0 : -0.35;
 }
 
@@ -667,554 +597,267 @@ function updateCamera(dt) {
 }
 
 function updateHud() {
-  if (raceStartPerf) {
-    const end = raceEndPerf || performance.now();
-    $('timer').textContent = ((end - raceStartPerf) / 1000).toFixed(2);
-  }
-  $('progFill').style.width = Math.min(100, me.z / TRACK * 100) + '%';
+  $('timer').textContent = fmtDuration(remainingSec);
+  $('hudScore').textContent = String(me.score);
+  $('hudCp').textContent = String(me.cpIndex * CHECKPOINT_STEP);
+  $('hudDeaths').textContent = String(me.deaths);
+  $('progFill').style.width = ((me.score % CHECKPOINT_STEP) / CHECKPOINT_STEP * 100) + '%';
 }
 
 function updateHudInfo() {
   const box = $('hudInfo');
   box.innerHTML = '';
-  if (!serverState) return;
-
-  const list = serverState.players.slice().sort((a, b) => b.distance - a.distance);
+  if (!serverState || !serverState.players) return;
+  const list = serverState.players.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
   list.forEach(p => {
+    const pid = p.id || p.pid;
     const chip = document.createElement('span');
     chip.className = 'chip';
-    chip.style.borderLeftColor = p.color;
-    chip.textContent = p.name + (p.pid === myPid ? ' (aap)' : '') + ' ' + Math.round(p.distance / TRACK * 100) + '%';
+    chip.style.borderLeftColor = p.color || '#38bdf8';
+    chip.textContent = (p.name || 'Runner') + (pid === myPid ? ' (aap)' : '') + ' · ' + (p.score || 0) + ' pts';
     box.appendChild(chip);
   });
 }
 
-function updateCountdown() {
-  const el = $('countdown');
-  if (serverState && serverState.status === 'countdown' && serverState.start_ms) {
-    const rem = Math.ceil((serverState.start_ms - Date.now()) / 1000);
-    const label = rem > 0 ? String(rem) : 'GO!';
-    if (lastCd !== label) {
-      lastCd = label;
-      $('cdNum').textContent = label;
-      $('cdNum').style.animation = 'none';
-      void $('cdNum').offsetWidth;
-      $('cdNum').style.animation = '';
-      sfxBeep(rem <= 0);
-    }
-    el.classList.remove('hidden');
-  } else {
-    el.classList.add('hidden');
-    lastCd = null;
-  }
-}
-
-function frame(now) {
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
-  lastFrame = now;
-  animPhase += dt;
-
-  if (raceRunning && !me.finished) {
-    stepLocal(dt);
-    progressTimer += dt;
-    if (progressTimer >= SEND_EVERY) {
-      progressTimer = 0;
-      sendProgress(me.z);
-    }
-  }
-
-  if (serverState) updateOthers(serverState, dt);
-  updateMe(dt);
-  updateCamera(dt);
-  updateHud();
-  updateCountdown();
-
-  renderer.render(scene, camera);
-  requestAnimationFrame(frame);
-}
-
-// ---------- Screens ----------
 function show(screen) {
   $('menu').classList.toggle('hidden', screen !== 'menu');
   $('lobby').classList.toggle('hidden', screen !== 'lobby');
   $('hud').classList.toggle('hidden', screen !== 'race' && screen !== 'result');
   $('result').classList.toggle('hidden', screen !== 'result');
 }
-
 function banner(text) {
-  const el = $('banner');
-  el.textContent = text;
-  el.classList.add('show');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => el.classList.remove('show'), 1100);
+  const el = $('banner'); el.textContent = text; el.classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => el.classList.remove('show'), 1100);
 }
-
 function toast(text) {
-  const el = $('toast');
-  el.textContent = text;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  const el = $('toast'); el.textContent = text; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
-
-function fmt(ms) {
-  const s = ms / 1000;
-  const m = Math.floor(s / 60);
-  return m + ':' + (s - m * 60).toFixed(2).padStart(5, '0');
-}
-
 function getName() {
   let name = String($('name').value || '').trim().slice(0, 20);
   if (!name) name = 'Player' + Math.floor(100 + Math.random() * 900);
   $('name').value = name;
-  try { localStorage.setItem('pr_name', name); } catch (e) {}
   return name;
 }
 
 function renderLobby() {
   const st = serverState;
   if (!st) return;
-
-  const humans = st.players.filter(p => !p.bot).length;
   $('lobbyCode').textContent = roomCode;
-  $('lobbyMode').textContent = myMode === 'solo'
-    ? 'SOLO · Computer ke against · ' + st.difficulty
-    : 'Multiplayer · ' + humans + ' / 10 players';
-
+  $('lobbyMode').textContent = (myMode === 'solo' ? 'SOLO' : 'MULTIPLAYER') + ' · ' + fmtDuration(st.duration || durationSec) + ' · ENDLESS';
   $('inviteWrap').classList.toggle('hidden', myMode === 'solo');
-
-  const list = $('plist');
-  list.innerHTML = '';
-  st.players.forEach(p => {
+  const list = $('plist'); list.innerHTML = '';
+  (st.players || []).forEach(p => {
+    const pid = p.id || p.pid;
     const li = document.createElement('li');
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.style.background = p.color;
-    const name = document.createElement('span');
-    name.textContent = p.name + (p.pid === myPid ? ' (aap)' : '');
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.textContent = p.is_host ? 'HOST' : (p.bot ? 'BOT' : '');
-    li.append(dot, name, tag);
-    list.appendChild(li);
+    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color || '#38bdf8';
+    const name = document.createElement('span'); name.textContent = (p.name || 'Runner') + (pid === myPid ? ' (aap)' : '');
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = pid === st.host ? 'HOST' : '';
+    li.append(dot, name, tag); list.appendChild(li);
   });
-
   const startBtn = $('startBtn');
-  if (myMode === 'solo') {
-    startBtn.classList.add('hidden');
-    $('waitMsg').textContent = 'Race apne aap shuru hogi...';
-  } else {
-    startBtn.classList.remove('hidden');
-    startBtn.disabled = !isHost || humans < 2;
-    if (!isHost) $('waitMsg').textContent = 'Host race start karega.';
-    else if (humans < 2) $('waitMsg').textContent = 'Kam se kam 2 players chahiye. Invite link bhejein.';
-    else $('waitMsg').textContent = 'Sab taiyar hain. RACE START dabayein.';
-  }
+  startBtn.classList.toggle('hidden', myMode === 'solo');
+  startBtn.disabled = !isHost;
+  $('waitMsg').textContent = myMode === 'solo' ? 'Race apne aap shuru hogi...' : (isHost ? 'RACE START dabayein.' : 'Host race start karega.');
 }
 
 function renderResult() {
   const st = serverState;
   if (!st) return;
-
-  const byPid = {};
-  st.players.forEach(p => { byPid[p.pid] = p; });
-
-  const winner = byPid[st.winner];
-  const mine = byPid[myPid];
-  const myRank = st.ranking.indexOf(myPid) + 1;
-
-  $('resultTitle').textContent = st.winner === myPid ? '🎉 Aap jeet gaye!' : '🏁 Race khatam';
-  let sub = winner ? 'Winner: ' + winner.name : '';
-  if (mine && myRank > 0) {
-    sub += (sub ? ' · ' : '') + 'Aapka rank: ' + myRank;
-    if (mine.finish_ms != null) sub += ' · Time ' + fmt(mine.finish_ms);
-  }
-  $('resultSub').textContent = sub;
-
-  const list = $('resultList');
-  list.innerHTML = '';
-  st.ranking.forEach((pid, i) => {
-    const p = byPid[pid];
-    if (!p) return;
+  const list = $('resultList'); list.innerHTML = '';
+  const players = (st.players || []).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+  players.forEach((p, i) => {
+    const pid = p.id || p.pid;
     const li = document.createElement('li');
-    const rank = document.createElement('span');
-    rank.textContent = '#' + (i + 1);
-    rank.style.fontWeight = '800';
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    dot.style.background = p.color;
-    const name = document.createElement('span');
-    name.textContent = p.name + (p.pid === myPid ? ' (aap)' : '');
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.textContent = p.finish_ms != null ? fmt(p.finish_ms) : Math.round(p.distance / TRACK * 100) + '%';
-    li.append(rank, dot, name, tag);
+    li.innerHTML = '<span>#' + (i + 1) + ' ' + (p.name || 'Runner') + (pid === myPid ? ' (aap)' : '') + '</span><span class="tag">' + (p.score || 0) + ' pts · 💀 ' + (p.deaths || 0) + '</span>';
     list.appendChild(li);
   });
-
-  const again = $('againBtn');
-  again.disabled = !isHost;
-  again.textContent = isHost ? 'PLAY AGAIN' : 'HOST KA INTEZAAR';
 }
 
-// ---------- Status changes from server ----------
 function onStatusChange(from, to) {
-  if (soloTimer && to !== 'lobby') {
-    clearTimeout(soloTimer);
-    soloTimer = null;
-  }
-
-  if (to === 'lobby') {
-    clearTimeout(resultTimer);
-    stopRumble();
-    resetRace();
-    removeAllOthers();
-    buildTrack(roomCode || 'preview');
-    show('lobby');
+  if (soloTimer && to !== 'lobby') { clearTimeout(soloTimer); soloTimer = null; }
+  if (to === 'waiting' || to === 'lobby') {
+    stopRumble(); raceRunning = false; me = freshLocal(); removeAllOthers(); resetEndlessWorld(); show('lobby');
   } else if (to === 'countdown') {
-    clearTimeout(resultTimer);
-    resetRace();
-    removeAllOthers();
-    buildTrack(roomCode || 'preview');
-    show('race');
-  } else if (to === 'racing') {
+    me = freshLocal(); removeAllOthers(); resetEndlessWorld(); show('race');
+  } else if (to === 'running' || to === 'racing') {
     raceRunning = true;
-    raceStartPerf = performance.now();
-    raceEndPerf = 0;
-    startRumble();
+    remainingSec = Number(serverState && serverState.remaining_seconds != null ? serverState.remaining_seconds : durationSec);
+    startRumble(); show('race');
   } else if (to === 'finished') {
-    raceRunning = false;
-    stopRumble();
-    if (!raceEndPerf) raceEndPerf = performance.now();
-    clearTimeout(resultTimer);
-    resultTimer = setTimeout(() => {
-      if (serverState && serverState.status === 'finished') {
-        renderResult();
-        show('result');
-      }
-    }, 1500);
+    raceRunning = false; stopRumble(); renderResult(); show('result');
   }
 }
 
 function onState(st) {
   serverState = st;
   isHost = st.host === myPid;
-
-  // Track size server se aata hai. Badalne par world dobara banega.
-  if (st.track && (st.track.length !== TRACK || JSON.stringify(st.track.checkpoints) !== JSON.stringify(CPS))) {
-    TRACK = st.track.length;
-    CPS = st.track.checkpoints.slice();
-    buildWorld();
-    buildTrack(roomCode || 'preview');
+  if (typeof st.remaining_seconds === 'number') remainingSec = st.remaining_seconds;
+  if (Array.isArray(st.track && st.track.checkpoints)) {
+    CPS = st.track.checkpoints.slice(0, 5);
     renderTicks();
   }
-
   const prev = lastStatus;
   lastStatus = st.status;
   if (prev !== st.status) onStatusChange(prev, st.status);
-
-  if (st.status === 'lobby') {
+  if (st.status === 'waiting' || st.status === 'lobby') {
     renderLobby();
     if (myMode === 'solo' && isHost && !soloTimer) {
-      soloTimer = setTimeout(() => {
-        soloTimer = null;
-        if (serverState && serverState.status === 'lobby') wsSend({ type: 'start' });
-      }, 800);
+      soloTimer = setTimeout(() => { soloTimer = null; wsSend({ type: 'start' }); }, 600);
     }
   }
-
   updateHudInfo();
 }
 
-// ---------- Socket ----------
 function wsSend(obj) {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
-
-function sendProgress(d) {
-  wsSend({ type: 'progress', distance: d });
-}
-
-function closeSocket() {
-  if (ws) {
-    const s = ws;
-    ws = null;
-    try { s.close(); } catch (e) {}
-  }
-}
-
-function goMenu(err) {
-  closeSocket();
-  roomCode = '';
-  myPid = null;
-  serverState = null;
-  lastStatus = 'menu';
-  clearTimeout(soloTimer);
-  soloTimer = null;
-  clearTimeout(resultTimer);
-  stopRumble();
-  resetRace();
-  removeAllOthers();
-  show('menu');
-  $('menuErr').textContent = err || '';
-  try { history.replaceState(null, '', '/parkour'); } catch (e) {}
+function sendProgress(z) {
+  wsSend({ type: 'progress', distance: z / 2, score: me.score });
 }
 
 function handle(m) {
   if (m.type === 'joined') {
-    myPid = m.pid;
-    myMode = m.mode;
-    isHost = !!m.is_host;
+    myPid = m.player_id || m.pid;
+    isHost = !!m.host || !!m.is_host;
     $('inviteBox').textContent = location.origin + '/parkour?room=' + roomCode;
-    $('hudCode').textContent = myMode === 'solo' ? 'SOLO' : roomCode;
-    try { history.replaceState(null, '', '/parkour?room=' + roomCode); } catch (e) {}
+    $('hudCode').textContent = roomCode;
+    show('lobby');
   } else if (m.type === 'state') {
     onState(m);
+  } else if (m.type === 'respawned') {
+    me.score = Number(m.score || 0);
+    me.cpIndex = Number(m.checkpoint || 0);
+    me.z = 0; me.x = 0; me.y = 0;
   } else if (m.type === 'notice') {
     toast(m.message);
   } else if (m.type === 'error') {
-    goMenu(m.message);
+    $('menuErr').textContent = m.message || 'Room error';
   }
 }
 
-function connect(code, name) {
-  closeSocket();
-  roomCode = code;
-  $('menuErr').textContent = '';
-  $('hudCode').textContent = code;
-  $('lobbyCode').textContent = code;
-
-  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const sock = new WebSocket(
-    proto + location.host + '/ws/parkour/' + encodeURIComponent(code) +
-    '?name=' + encodeURIComponent(name)
-  );
-  ws = sock;
-
-  sock.onmessage = e => {
-    if (ws !== sock) return;
-    let m;
-    try { m = JSON.parse(e.data); } catch (err) { return; }
-    handle(m);
-  };
-
-  sock.onclose = () => {
-    if (ws !== sock) return;
-    ws = null;
-    if (roomCode) {
-      toast('Connection toot gaya');
-      goMenu('Connection toot gaya. Dobara try karein.');
-    }
-  };
-
-  show('lobby');
-  $('lobbyMode').textContent = 'Connect ho raha hai...';
+function connectWs(code, mode) {
+  if (ws) try { ws.close(); } catch (e) {}
+  roomCode = code.toUpperCase();
+  myMode = mode;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const name = encodeURIComponent(getName());
+  ws = new WebSocket(proto + '//' + location.host + '/ws/parkour/' + roomCode + '?name=' + name);
+  ws.onmessage = ev => { try { handle(JSON.parse(ev.data)); } catch (e) {} };
 }
 
-async function createRoomReq(mode, difficulty) {
+async function createAndJoin(mode) {
+  $('menuErr').textContent = '';
+  durationSec = clampDuration($('durSec').value);
+  $('durSec').value = String(durationSec);
+  remainingSec = durationSec;
   const res = await fetch('/api/parkour/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode: mode, difficulty: difficulty })
+    body: JSON.stringify({
+      mode: mode === 'solo' ? 'solo' : 'multi',
+      difficulty: $('diffSel').value,
+      map_id: $('mapSel').value,
+      duration: durationSec,
+    }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || 'Room nahi ban paya.');
-  return data.code;
-}
-
-// ---------- Input ----------
-function isRaceActive() {
-  return raceRunning && !$('hud').classList.contains('hidden');
-}
-
-window.addEventListener('keydown', e => {
-  if (!isRaceActive()) return;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); moveLane(-1); }
-  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); moveLane(1); }
-  else if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); jump(); }
-});
-
-// Joystick (left): left/right = lane change, up = jump
-const joy = $('joy');
-const knob = $('joyKnob');
-let joyId = null;
-let joyCX = 0, joyCY = 0, joyR = 60;
-let joyLatchX = false, joyLatchUp = false;
-
-function joyStart(e) {
-  if (!isRaceActive()) return;
-  e.preventDefault();
-  joyId = e.pointerId;
-  joy.setPointerCapture(e.pointerId);
-  const r = joy.getBoundingClientRect();
-  joyCX = r.left + r.width / 2;
-  joyCY = r.top + r.height / 2;
-  joyR = r.width / 2 - 32;
-  joyMove(e);
-}
-
-function joyMove(e) {
-  if (e.pointerId !== joyId) return;
-  let dx = e.clientX - joyCX;
-  let dy = e.clientY - joyCY;
-  const d = Math.hypot(dx, dy) || 1;
-  if (d > joyR) { dx = dx / d * joyR; dy = dy / d * joyR; }
-  knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-
-  const nx = dx / joyR;
-  const ny = dy / joyR;
-
-  if (!joyLatchX) {
-    if (nx > 0.5) { moveLane(1); joyLatchX = true; }
-    else if (nx < -0.5) { moveLane(-1); joyLatchX = true; }
-  } else if (Math.abs(nx) < 0.2) {
-    joyLatchX = false;
-  }
-
-  if (!joyLatchUp) {
-    if (ny < -0.6) { jump(); joyLatchUp = true; }
-  } else if (ny > -0.2) {
-    joyLatchUp = false;
-  }
-}
-
-function joyEnd(e) {
-  if (e.pointerId !== joyId) return;
-  joyId = null;
-  joyLatchX = false;
-  joyLatchUp = false;
-  knob.style.transform = 'translate(0px,0px)';
-}
-
-joy.addEventListener('pointerdown', joyStart);
-joy.addEventListener('pointermove', joyMove);
-joy.addEventListener('pointerup', joyEnd);
-joy.addEventListener('pointercancel', joyEnd);
-
-// Jump button (right)
-const jumpBtn = $('jumpBtn');
-jumpBtn.addEventListener('pointerdown', e => {
-  e.preventDefault();
-  if (isRaceActive()) jump();
-});
-
-// Swipe fallback: joystick ya jump button par touch ho to swipe ignore karein
-const NO_SWIPE = 'button, input, select, #joy, #jumpBtn';
-let touchX = 0, touchY = 0;
-window.addEventListener('touchstart', e => {
-  if (e.target.closest && e.target.closest(NO_SWIPE)) return;
-  touchX = e.touches[0].clientX;
-  touchY = e.touches[0].clientY;
-}, { passive: true });
-
-window.addEventListener('touchend', e => {
-  if (!isRaceActive()) return;
-  if (e.target.closest && e.target.closest(NO_SWIPE)) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - touchX;
-  const dy = t.clientY - touchY;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
-  else if (dy < -40 && Math.abs(dy) > Math.abs(dx)) jump();
-}, { passive: true });
-
-window.addEventListener('contextmenu', e => e.preventDefault());
-
-// ---------- Buttons ----------
-$('soloBtn').onclick = async () => {
-  $('menuErr').textContent = '';
-  try {
-    const code = await createRoomReq('solo', $('diffSel').value);
-    connect(code, getName());
-  } catch (e) {
-    $('menuErr').textContent = e.message;
-  }
-};
-
-$('createBtn').onclick = async () => {
-  $('menuErr').textContent = '';
-  try {
-    const code = await createRoomReq('multi', 'medium');
-    connect(code, getName());
-  } catch (e) {
-    $('menuErr').textContent = e.message;
-  }
-};
-
-$('joinBtn').onclick = () => {
-  const code = $('joinCode').value.trim().toUpperCase();
-  if (code.length !== 5) {
-    $('menuErr').textContent = '5 character ka Room Code daalein.';
+  if (!res.ok || !data.code) {
+    $('menuErr').textContent = data.detail || 'Room create nahi hua.';
     return;
   }
-  connect(code, getName());
-};
-
-$('joinCode').addEventListener('keydown', e => {
-  if (e.key === 'Enter') $('joinBtn').click();
-});
-
-$('startBtn').onclick = () => wsSend({ type: 'start' });
-$('againBtn').onclick = () => {
-  if (isHost) wsSend({ type: 'restart' });
-};
-
-function leaveToMenu() { goMenu(''); }
-$('leaveLobby').onclick = leaveToMenu;
-$('resultMenu').onclick = leaveToMenu;
-$('quitBtn').onclick = leaveToMenu;
-
-$('copyBtn').onclick = () => {
-  const text = $('inviteBox').textContent;
-  const done = () => {
-    $('copyBtn').textContent = 'Copy ho gaya ✓';
-    setTimeout(() => ($('copyBtn').textContent = 'INVITE LINK COPY'), 1500);
-  };
-  const fallback = () => {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) {}
-    ta.remove();
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(done).catch(fallback);
-  } else {
-    fallback();
-  }
-};
-
-$('soundBtn').onclick = () => {
-  soundOn = !soundOn;
-  $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
-  if (!soundOn) stopRumble();
-  else if (raceRunning) startRumble();
-};
-
-window.addEventListener('resize', () => {
-  if (!renderer) return;
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-});
-
-// ---------- Boot ----------
-try { $('name').value = localStorage.getItem('pr_name') || ''; } catch (e) {}
-
-if (initGL()) {
-  buildWorld();
-  buildTrack('preview');
-  renderTicks();
-  requestAnimationFrame(frame);
-
-  const urlRoom = new URLSearchParams(location.search).get('room');
-  if (urlRoom && /^[A-Za-z0-9]{5}$/.test(urlRoom)) {
-    connect(urlRoom.toUpperCase(), getName());
-  } else {
-    show('menu');
-  }
+  connectWs(data.code, mode);
 }
 
+// Controls
+$('durPreset').addEventListener('change', () => {
+  if ($('durPreset').value !== 'custom') $('durSec').value = $('durPreset').value;
+});
+$('soloBtn').addEventListener('click', () => createAndJoin('solo'));
+$('createBtn').addEventListener('click', () => createAndJoin('multi'));
+$('joinBtn').addEventListener('click', () => {
+  const c = ($('joinCode').value || '').trim().toUpperCase();
+  if (!c) return ($('menuErr').textContent = 'Room code dalein.');
+  connectWs(c, 'multi');
+});
+$('startBtn').addEventListener('click', () => wsSend({ type: 'start' }));
+$('againBtn').addEventListener('click', () => wsSend({ type: 'restart' }));
+$('respawnBtn').addEventListener('click', () => respawnAtStart('Manual respawn'));
+$('soundBtn').addEventListener('click', () => {
+  soundOn = !soundOn;
+  $('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+  if (!soundOn) stopRumble(); else if (raceRunning) startRumble();
+});
+$('quitBtn').addEventListener('click', () => location.reload());
+$('leaveLobby').addEventListener('click', () => location.reload());
+$('resultMenu').addEventListener('click', () => location.reload());
+$('copyBtn').addEventListener('click', () => navigator.clipboard && navigator.clipboard.writeText($('inviteBox').textContent));
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveLane(-1);
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') moveLane(1);
+  if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { e.preventDefault(); jump(); }
+  if (e.code === 'KeyR') respawnAtStart('Manual respawn');
+});
+
+// Joystick & Jump
+const joy = $('joy'), knob = $('joyKnob');
+let joyId = null, joyCenter = { x: 0, y: 0 }, laneCooldown = 0;
+joy.addEventListener('pointerdown', e => {
+  joyId = e.pointerId;
+  const r = joy.getBoundingClientRect();
+  joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+window.addEventListener('pointermove', e => {
+  if (e.pointerId !== joyId) return;
+  const dx = e.clientX - joyCenter.x, dy = e.clientY - joyCenter.y;
+  const maxR = 44, dist = Math.hypot(dx, dy);
+  const k = dist > maxR ? maxR / dist : 1;
+  knob.style.transform = 'translate(' + (dx * k) + 'px,' + (dy * k) + 'px)';
+  if (laneCooldown <= 0) {
+    if (dx < -24) { moveLane(-1); laneCooldown = 0.25; }
+    else if (dx > 24) { moveLane(1); laneCooldown = 0.25; }
+  }
+});
+const endJoy = e => {
+  if (e.pointerId === joyId) { joyId = null; knob.style.transform = 'translate(0,0)'; }
+};
+window.addEventListener('pointerup', endJoy);
+window.addEventListener('pointercancel', endJoy);
+$('jumpBtn').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (laneCooldown > 0) laneCooldown -= dt;
+
+  if (raceRunning) {
+    remainingSec = Math.max(0, remainingSec - dt);
+    stepLocal(dt);
+    progressTimer += dt;
+    if (progressTimer >= SEND_EVERY) { progressTimer = 0; sendProgress(me.z); }
+  }
+  if (serverState) updateOthers(serverState, dt);
+  updateMe(dt);
+  updateCamera(dt);
+  updateHud();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('resize', () => {
+  if (!renderer || !camera) return;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const qRoom = new URLSearchParams(location.search).get('room');
+if (initGL()) {
+  renderTicks();
+  if (qRoom) { $('joinCode').value = qRoom.toUpperCase(); connectWs(qRoom.toUpperCase(), 'multi'); }
+  requestAnimationFrame(frame);
+}
 })();
 </script>
 </body>
