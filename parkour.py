@@ -1,227 +1,385 @@
 
 import asyncio
-import random
+import secrets
 import string
 import time
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
+from pydantic import BaseModel
 
 router = APIRouter()
 
-rooms = {}
-ROOM_DURATION_MIN = 1
-ROOM_DURATION_MAX = 600  # 10 hours
+# ---------------- CONFIGURATION ----------------
+
+MAX_PLAYERS = 10
+ROOMS = {}
+
+MAPS = {
+    "city": {
+        "name": "City",
+        "length": 240,
+        "checkpoints": [60, 120, 180]
+    },
+    "desert": {
+        "name": "Desert",
+        "length": 180,
+        "checkpoints": [45, 90, 135]
+    },
+    "space": {
+        "name": "Space",
+        "length": 300,
+        "checkpoints": [75, 150, 225]
+    }
+}
 
 
-class CreateRoom(BaseModel):
-    mode: str = "solo"
-    duration_minutes: int = Field(default=5, ge=1, le=ROOM_DURATION_MAX)
+# ---------------- HELPERS ----------------
+
+def create_code():
+    chars = string.ascii_uppercase + string.digits
+    return "".join(secrets.choice(chars) for _ in range(6))
 
 
-def make_code():
-    return "".join(
-        random.choices(string.ascii_uppercase + string.digits, k=5)
-    )
-
-
-def new_player(name):
+def make_player(name, player_id):
     return {
-        "name": name,
+        "id": player_id,
+        "name": name[:20] or "Player",
+        "distance": 0,
         "score": 0,
         "checkpoint": 0,
-        "distance": 0,
-        "alive": True
+        "connected": True,
+        "finished": False
     }
 
 
-def public_room(room):
+def room_state(room):
     return {
+        "type": "state",
         "code": room["code"],
-        "mode": room["mode"],
         "status": room["status"],
-        "duration_minutes": room["duration_minutes"],
-        "remaining_seconds": max(
-            0, room["end_time"] - int(time.time())
-        ) if room["end_time"] else room["duration_minutes"] * 60,
-        "players": room["players"]
+        "host": room["host"],
+        "mode": room["mode"],
+        "difficulty": room["difficulty"],
+        "map_id": room["map_id"],
+        "duration": room["duration"],
+        "players": list(room["players"].values()),
+        "track": {
+            "length": room["track"]["length"],
+            "checkpoints": room["track"]["checkpoints"]
+        },
+        "start_ms": room["start_ms"],
+        "winner": room["winner"],
+        "ranking": room["ranking"]
     }
 
+
+async def broadcast(room):
+    message = room_state(room)
+    disconnected = []
+
+    for player_id, websocket in list(room["connections"].items()):
+        try:
+            await websocket.send_json(message)
+        except Exception:
+            disconnected.append(player_id)
+
+    for player_id in disconnected:
+        room["connections"].pop(player_id, None)
+
+        if player_id in room["players"]:
+            room["players"][player_id]["connected"] = False
+
+
+async def send_notice(room, message):
+    for websocket in list(room["connections"].values()):
+        try:
+            await websocket.send_json({
+                "type": "notice",
+                "message": message
+            })
+        except Exception:
+            pass
+
+
+# ---------------- MAP API ----------------
 
 @router.get("/api/parkour/maps")
 async def get_maps():
-    return [{
-        "id": "endless",
-        "name": "Endless World",
-        "endless": True
-    }]
+    return {
+        "maps": [
+            {
+                "id": map_id,
+                "name": data["name"],
+                "length": data["length"],
+                "checkpoints": data["checkpoints"]
+            }
+            for map_id, data in MAPS.items()
+        ]
+    }
+
+
+# ---------------- ROOM CREATION ----------------
+
+class CreateRoom(BaseModel):
+    mode: str = "multi"
+    difficulty: str = "normal"
+    map_id: str = "city"
+    duration: int = 300
 
 
 @router.post("/api/parkour/create")
-async def create_room(data: CreateRoom):
-    if data.mode not in ("solo", "multi"):
-        return {"error": "Invalid mode"}
+async def create_parkour_room(data: CreateRoom):
 
-    code = make_code()
+    if data.map_id not in MAPS:
+        raise HTTPException(400, "Invalid map")
 
-    while code in rooms:
-        code = make_code()
+    if data.mode not in ["solo", "multi"]:
+        raise HTTPException(400, "Invalid game mode")
 
-    rooms[code] = {
+    if not 60 <= data.duration <= 36000:
+        raise HTTPException(400, "Duration must be between 1 minute and 10 hours")
+
+    code = create_code()
+
+    while code in ROOMS:
+        code = create_code()
+
+    map_data = MAPS[data.map_id]
+
+    ROOMS[code] = {
         "code": code,
         "mode": data.mode,
+        "difficulty": data.difficulty,
+        "map_id": data.map_id,
+        "duration": data.duration,
         "status": "waiting",
-        "duration_minutes": data.duration_minutes,
-        "start_time": None,
-        "end_time": None,
+        "host": None,
         "players": {},
-        "connections": {}
+        "connections": {},
+        "track": {
+            "length": map_data["length"],
+            "checkpoints": map_data["checkpoints"]
+        },
+        "start_ms": None,
+        "winner": None,
+        "ranking": [],
+        "lock": asyncio.Lock()
     }
 
     return {
-        "code": code,
-        "mode": data.mode,
-        "duration_minutes": data.duration_minutes
+        "success": True,
+        "code": code
     }
 
 
-async def broadcast(code):
-    room = rooms.get(code)
-    if not room:
-        return
-
-    data = {
-        "type": "state",
-        "room": public_room(room)
-    }
-
-    dead = []
-
-    for pid, ws in room["connections"].items():
-        try:
-            await ws.send_json(data)
-        except Exception:
-            dead.append(pid)
-
-    for pid in dead:
-        room["connections"].pop(pid, None)
-
+# ---------------- WEBSOCKET GAME ----------------
 
 @router.websocket("/ws/parkour/{code}")
-async def parkour_socket(ws: WebSocket, code: str, name: str = "Player"):
-    await ws.accept()
+async def parkour_websocket(
+    websocket: WebSocket,
+    code: str,
+    name: str = "Player"
+):
 
-    room = rooms.get(code.upper())
+    room = ROOMS.get(code.upper())
 
-    if not room:
-        await ws.send_json({
+    if room is None:
+        await websocket.accept()
+        await websocket.send_json({
             "type": "error",
-            "message": "Room nahi mila."
+            "message": "Room not found"
         })
-        await ws.close()
+        await websocket.close()
         return
 
-    code = code.upper()
-    pid = str(id(ws))
+    await websocket.accept()
 
-    if room["mode"] == "multi" and len(room["players"]) >= 10:
-        await ws.send_json({
-            "type": "error",
-            "message": "Room full hai."
-        })
-        await ws.close()
-        return
+    player_id = secrets.token_hex(8)
 
-    room["players"][pid] = new_player(name[:20])
-    room["connections"][pid] = ws
+    async with room["lock"]:
 
-    await ws.send_json({
+        connected_count = len(room["connections"])
+
+        if connected_count >= MAX_PLAYERS:
+            await websocket.send_json({
+                "type": "error",
+                "message": "Room is full"
+            })
+            await websocket.close()
+            return
+
+        if room["status"] != "waiting":
+            await websocket.send_json({
+                "type": "error",
+                "message": "Game has already started"
+            })
+            await websocket.close()
+            return
+
+        room["players"][player_id] = make_player(name, player_id)
+        room["connections"][player_id] = websocket
+
+        if room["host"] is None:
+            room["host"] = player_id
+
+    await websocket.send_json({
         "type": "joined",
-        "pid": pid,
-        "code": code
+        "player_id": player_id,
+        "code": code,
+        "host": room["host"] == player_id
     })
 
-    await broadcast(code)
+    await broadcast(room)
 
     try:
         while True:
-            msg = await ws.receive_json()
-            kind = msg.get("type")
 
-            if kind == "start":
-                if room["status"] == "waiting":
-                    room["status"] = "running"
-                    room["start_time"] = int(time.time())
-                    room["end_time"] = (
-                        room["start_time"]
-                        + room["duration_minutes"] * 60
-                    )
+            data = await websocket.receive_json()
 
-                    await broadcast(code)
+            if not isinstance(data, dict):
+                continue
 
-            elif kind == "progress":
-                if room["status"] != "running":
+            message_type = str(data.get("type", ""))
+
+            # -------- START GAME --------
+
+            if message_type == "start":
+
+                if player_id != room["host"]:
                     continue
 
-                player = room["players"].get(pid)
-                if not player:
+                if room["status"] != "waiting":
                     continue
 
-                distance = max(
-                    0,
-                    min(100000000, int(msg.get("distance", 0)))
-                )
+                room["status"] = "running"
+                room["start_ms"] = int(time.time() * 1000)
+                room["winner"] = None
+                room["ranking"] = []
 
-                player["distance"] = distance
-
-                # Har 100 distance par checkpoint.
-                reached = distance // 100
-
-                if reached > player["checkpoint"]:
-                    player["checkpoint"] = reached
-                    player["score"] = reached * 100
-
-                await broadcast(code)
-
-            elif kind == "death":
-                player = room["players"].get(pid)
-
-                if player:
-                    # Sirf isi player ka score checkpoint par reset.
-                    player["score"] = player["checkpoint"] * 100
-                    player["distance"] = player["checkpoint"] * 100
-                    player["alive"] = True
-
-                    await ws.send_json({
-                        "type": "respawn",
-                        "distance": 0,
-                        "score": player["score"],
-                        "checkpoint": player["checkpoint"]
-                    })
-
-                    await broadcast(code)
-
-            elif kind == "restart":
-                player = room["players"].get(pid)
-
-                if player:
+                for player in room["players"].values():
                     player["distance"] = 0
                     player["score"] = 0
                     player["checkpoint"] = 0
-                    player["alive"] = True
+                    player["finished"] = False
 
-                    await broadcast(code)
+                await broadcast(room)
+                await send_notice(room, "Game started!")
 
-            # Timer server par check hota hai.
-            if (
-                room["status"] == "running"
-                and room["end_time"] is not None
-                and int(time.time()) >= room["end_time"]
-            ):
-                room["status"] = "finished"
-                await broadcast(code)
+            # -------- PLAYER PROGRESS --------
+
+            elif message_type == "progress":
+
+                if room["status"] != "running":
+                    continue
+
+                player = room["players"].get(player_id)
+
+                if player is None or player["finished"]:
+                    continue
+
+                try:
+                    distance = float(data.get("distance", 0))
+                except (TypeError, ValueError):
+                    continue
+
+                distance = max(0, min(distance, 100000000))
+
+                # Prevent progress from moving backwards.
+                player["distance"] = max(
+                    player["distance"],
+                    distance
+                )
+
+                # -------- CHECKPOINT SCORE --------
+
+                checkpoints = room["track"]["checkpoints"]
+
+                for index, checkpoint in enumerate(checkpoints):
+
+                    if player["distance"] >= checkpoint:
+                        if player["checkpoint"] < index + 1:
+                            player["checkpoint"] = index + 1
+                            player["score"] = (index + 1) * 100
+
+                await broadcast(room)
+
+            # -------- PLAYER DEATH / RESPAWN --------
+
+            elif message_type == "death":
+
+                player = room["players"].get(player_id)
+
+                if player is None:
+                    continue
+
+                checkpoint_score = player["checkpoint"] * 100
+
+                player["distance"] = 0
+                player["score"] = checkpoint_score
+                player["finished"] = False
+
+                # Other players are not modified.
+                await broadcast(room)
+
+            # -------- RESTART GAME --------
+
+            elif message_type == "restart":
+
+                if player_id != room["host"]:
+                    continue
+
+                room["status"] = "waiting"
+                room["start_ms"] = None
+                room["winner"] = None
+                room["ranking"] = []
+
+                for player in room["players"].values():
+                    player["distance"] = 0
+                    player["score"] = 0
+                    player["checkpoint"] = 0
+                    player["finished"] = False
+
+                await broadcast(room)
+
+                await send_notice(room, "Game restarted!")
+
+            # -------- PLAYER FINISHED --------
+
+            elif message_type == "finish":
+
+                player = room["players"].get(player_id)
+
+                if player is None:
+                    continue
+
+                player["finished"] = True
+
+                room["ranking"] = sorted(
+                    room["players"].values(),
+                    key=lambda p: p["distance"],
+                    reverse=True
+                )
+
+                await broadcast(room)
 
     except WebSocketDisconnect:
-        room["connections"].pop(pid, None)
-        room["players"].pop(pid, None)
-        await broadcast(code)
+        pass
+
+    except Exception:
+        pass
+
+    finally:
+
+        async with room["lock"]:
+
+            room["connections"].pop(player_id, None)
+
+            if player_id in room["players"]:
+                room["players"][player_id]["connected"] = False
+
+            if room["host"] == player_id:
+                connected = list(room["connections"].keys())
+
+                room["host"] = connected[0] if connected else None
+
+        await broadcast(room)
