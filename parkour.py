@@ -412,9 +412,12 @@ async def parkour_websocket(
                     if player is None:
                         continue
 
-                    checkpoint_score = player["checkpoint"] * CHECKPOINT_STEP
+                    cp = int(player.get("checkpoint", 0))
+                    checkpoint_score = cp * CHECKPOINT_STEP
+                    respawn_distance = float(cp * 100)
+
                     player["checkpoint_score"] = checkpoint_score
-                    player["distance"] = 0.0
+                    player["distance"] = max(float(player.get("distance", 0.0)), respawn_distance)
                     player["score"] = checkpoint_score
                     player["deaths"] += 1
                     player["alive"] = True
@@ -424,9 +427,9 @@ async def parkour_websocket(
                 await websocket.send_json({
                     "type": "respawned",
                     "player_id": player_id,
-                    "distance": 0.0,
+                    "distance": respawn_distance,
                     "score": checkpoint_score,
-                    "checkpoint": checkpoint_score // CHECKPOINT_STEP,
+                    "checkpoint": cp,
                     "remaining_seconds": get_remaining_seconds(room),
                 })
 
