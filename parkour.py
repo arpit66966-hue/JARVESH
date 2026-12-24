@@ -2,12 +2,16 @@ import asyncio
 import secrets
 import string
 import time
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 router = APIRouter()
+
+BASE_DIR = Path(__file__).resolve().parent
 
 # ---------------- CONFIGURATION ----------------
 
@@ -170,6 +174,24 @@ def cancel_timer_task(room: dict) -> None:
     if task and not task.done():
         task.cancel()
     room["timer_task"] = None
+
+
+# ---------------- PAGE ROUTE ----------------
+
+@router.get("/parkour", response_class=HTMLResponse)
+async def parkour_page():
+    candidates = [
+        BASE_DIR / "static" / "parkour-rush.html",
+        BASE_DIR / "static" / "parkour.html",
+        BASE_DIR / "templates" / "parkour-rush.html",
+        BASE_DIR / "templates" / "parkour.html",
+        BASE_DIR / "parkour-rush.html",
+        BASE_DIR / "parkour.html",
+    ]
+    for path in candidates:
+        if path.exists():
+            return HTMLResponse(path.read_text(encoding="utf-8"))
+    return HTMLResponse("Parkour Rush HTML file not found.", status_code=404)
 
 
 # ---------------- MAP API ----------------
