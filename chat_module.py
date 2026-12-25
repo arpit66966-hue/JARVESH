@@ -37,6 +37,8 @@ def init_auth_posts_tables():
             );
             """
         )
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -102,46 +104,97 @@ def _is_admin(user: dict) -> bool:
     return bool(ADMIN_USERNAME and (user.get("username") or "").strip().lower() == ADMIN_USERNAME)
 
 
+def _get_user_columns(conn) -> set[str]:
+    rows = conn.execute(
+        """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'users'
+        """
+    ).fetchall()
+    return {r["column_name"] for r in rows}
+
+
+def _verify_stored_password(password: str, stored: str | None) -> bool:
+    if not stored:
+        return False
+    if "$" in stored:
+        salt, expected = stored.split("$", 1)
+        return _hash_password(password, salt) == expected
+    sha256_hex = hashlib.sha256(password.encode()).hexdigest()
+    return stored == password or stored == sha256_hex
+
+
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
 def signup(payload: AuthPayload):
     username = payload.username.strip().lower()
     salt = secrets.token_hex(16)
     pw_hash = f"{salt}${_hash_password(payload.password, salt)}"
     token = secrets.token_urlsafe(32)
+    is_admin = username == ADMIN_USERNAME
 
     with get_conn() as conn:
+        cols = _get_user_columns(conn)
         existing = conn.execute("SELECT id FROM users WHERE username = %s", (username,)).fetchone()
         if existing:
             raise HTTPException(status_code=409, detail="Username already exists")
 
-        user = conn.execute(
-            """
-            INSERT INTO users (username, password_hash, verified)
-            VALUES (%s, %s, %s)
-            RETURNING id, username, verified
-            """,
-            (username, pw_hash, username == ADMIN_USERNAME),
-        ).fetchone()
+        if "password" in cols:
+            user = conn.execute(
+                """
+                INSERT INTO users (username, password, password_hash, verified)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, username, COALESCE(verified, FALSE) AS verified
+                """,
+                (username, pw_hash, pw_hash, is_admin),
+            ).fetchone()
+        else:
+            user = conn.execute(
+                """
+                INSERT INTO users (username, password_hash, verified)
+                VALUES (%s, %s, %s)
+                RETURNING id, username, COALESCE(verified, FALSE) AS verified
+                """,
+                (username, pw_hash, is_admin),
+            ).fetchone()
+
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
 
-    return {"token": token, "user": dict(user), "is_admin": username == ADMIN_USERNAME}
+    return {"token": token, "user": dict(user), "is_admin": is_admin}
 
 
 @router.post("/login")
 def login(payload: AuthPayload):
     username = payload.username.strip().lower()
+    is_admin = username == ADMIN_USERNAME
+
     with get_conn() as conn:
+        cols = _get_user_columns(conn)
+        select_cols = ["id", "username", "COALESCE(verified, FALSE) AS verified"]
+        if "password_hash" in cols:
+            select_cols.append("password_hash")
+        if "password" in cols:
+            select_cols.append("password")
+
         user = conn.execute(
-            "SELECT id, username, password_hash, COALESCE(verified, FALSE) AS verified FROM users WHERE username = %s",
+            f"SELECT {', '.join(select_cols)} FROM users WHERE username = %s LIMIT 1",
             (username,),
         ).fetchone()
-        if not user or "$" not in user["password_hash"]:
+        if not user:
             raise HTTPException(status_code=401, detail="Invalid credentials")
 
-        salt, expected = user["password_hash"].split("$", 1)
-        if _hash_password(payload.password, salt) != expected:
+        stored = user.get("password_hash") or user.get("password")
+        if not _verify_stored_password(payload.password, stored):
             raise HTTPException(status_code=401, detail="Invalid credentials")
+
+        if "password_hash" in cols and not user.get("password_hash"):
+            salt = secrets.token_hex(16)
+            upgraded_hash = f"{salt}${_hash_password(payload.password, salt)}"
+            conn.execute(
+                "UPDATE users SET password_hash = %s WHERE id = %s",
+                (upgraded_hash, user["id"]),
+            )
 
         token = secrets.token_urlsafe(32)
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
@@ -150,7 +203,7 @@ def login(payload: AuthPayload):
     return {
         "token": token,
         "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"])},
-        "is_admin": username == ADMIN_USERNAME,
+        "is_admin": is_admin,
     }
 
 
