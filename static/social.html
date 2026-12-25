@@ -139,15 +139,6 @@
         "'": "&#39;",
       }[c]));
 
-    async function parseJsonSafe(res) {
-      const raw = await res.text();
-      try {
-        return JSON.parse(raw);
-      } catch {
-        return { detail: raw || `HTTP ${res.status}` };
-      }
-    }
-
     function setAuthDisabled(disabled) {
       document.getElementById("loginBtn").disabled = disabled;
       document.getElementById("signupBtn").disabled = disabled;
@@ -168,33 +159,25 @@
         const res = await fetch(`/api/${mode}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          credentials: "include",
           body: JSON.stringify({ username, password }),
         });
-        const data = await parseJsonSafe(res);
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           msg.textContent = data.detail || "Authentication failed.";
           return;
         }
-        if (data.token) localStorage.setItem(KEY, data.token);
+        localStorage.setItem(KEY, data.token);
         document.getElementById("authPass").value = "";
         msg.textContent = "";
         await showApp();
       } catch {
-        msg.textContent = "Server se connect nahi ho paya.";
+        msg.textContent = "Network error.";
       } finally {
         setAuthDisabled(false);
       }
     }
 
-    async function logout() {
-      try {
-        await fetch("/api/logout", {
-          method: "POST",
-          headers: headers(),
-          credentials: "include",
-        });
-      } catch {}
+    function logout() {
       localStorage.removeItem(KEY);
       document.getElementById("appBox").style.display = "none";
       document.getElementById("logoutBtn").style.display = "none";
@@ -214,15 +197,12 @@
       status.textContent = "Loading posts...";
 
       try {
-        const res = await fetch("/api/posts", {
-          headers: headers(),
-          credentials: "include",
-        });
+        const res = await fetch("/api/posts", { headers: headers() });
         if (res.status === 401) {
-          await logout();
+          logout();
           return;
         }
-        const data = await parseJsonSafe(res);
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           status.textContent = data.detail || "Failed to load posts.";
           return;
@@ -264,10 +244,9 @@
         const res = await fetch("/api/posts", {
           method: "POST",
           headers: headers({ "Content-Type": "application/json" }),
-          credentials: "include",
           body: JSON.stringify({ content }),
         });
-        const data = await parseJsonSafe(res);
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           status.textContent = data.detail || "Post failed.";
           return;
@@ -288,9 +267,8 @@
         const res = await fetch(`/api/posts/${id}`, {
           method: "DELETE",
           headers: headers(),
-          credentials: "include",
         });
-        const data = await parseJsonSafe(res);
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           status.textContent = data.detail || "Delete failed.";
           return;
