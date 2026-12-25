@@ -25,6 +25,7 @@ textarea{resize:vertical;min-height:70px}
 .btn.ok{background:var(--ok)}
 .btn.danger{background:#b91c1c}
 .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn:disabled{opacity:.6;cursor:not-allowed}
 .row{display:flex;gap:8px;align-items:center}
 .muted{color:var(--muted);font-size:13px}
 .tick{color:var(--tick);margin-left:4px;font-weight:800}
@@ -391,12 +392,17 @@ async function loadThreads() {
 }
 
 async function openChat(username) {
-  show("messages"); dmPartner = username; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
-  const p = await api("/users/" + enc(username)), pane = $("chatPane");
+  const clean = String(username || "").trim().toLowerCase();
+  if (!clean) return;
+  show("messages"); dmPartner = clean; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
+  const p = await api("/users/" + enc(clean)), pane = $("chatPane");
   pane.classList.remove("hidden");
   pane.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row">${av(p)}<div><b>${esc(p.display_name)}</b>${tickHtml(p)}<div class="muted">@${esc(p.username)}</div></div></div><div class="row"><button class="btn ok" onclick="startCall('voice')">📞</button><button class="btn ok" onclick="startCall('video')">🎥</button></div></div><div id="chatbox" class="chatbox"></div><form class="row" style="margin-top:8px" onsubmit="sendDM(event)"><input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off"><button id="dmSendBtn" class="btn">Send</button></form></div>`;
-  const msgs = await api("/messages/" + enc(username));
+  const msgs = await api("/messages/" + enc(clean));
   msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id, Boolean(m.read_at)));
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: "read", to: clean }));
+  }
   $("dmInput").focus(); loadThreads(); refreshBadges();
 }
 
@@ -415,12 +421,18 @@ async function sendDM(e) {
   e.preventDefault();
   const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
   if (!body || !dmPartner) return;
-  if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ to: dmPartner, body })); el.value = ""; return; }
   btn.disabled = true;
   try {
     const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: { body } });
-    bubble(me.username, body, res.created_at || "Just now", res.id, false); el.value = ""; loadThreads();
-  } catch (err) { alert("Message send nahi hua: " + err.message); } finally { btn.disabled = false; }
+    bubble(me.username, body, res.created_at || "Just now", res.id, false);
+    el.value = "";
+    loadThreads();
+  } catch (err) {
+    alert("Message send nahi hua: " + err.message);
+  } finally {
+    btn.disabled = false;
+    el.focus();
+  }
 }
 
 function connectWS() {
@@ -434,7 +446,12 @@ function connectWS() {
     if (m.error) { alert(m.error); return; }
     if (m.type === "dm") {
       const partner = m.from === me.username ? m.to : m.from;
-      if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body, m.created_at, m.id, false);
+      if (currentView === "messages" && dmPartner === partner) {
+        bubble(m.from, m.body, m.created_at, m.id, false);
+        if (m.from !== me.username && sock.readyState === 1) {
+          sock.send(JSON.stringify({ type: "read", to: partner }));
+        }
+      }
       if (currentView === "messages") loadThreads(); refreshBadges();
     } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
       document.querySelectorAll("#chatbox .bubble.me .meta").forEach(el => {
