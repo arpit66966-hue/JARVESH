@@ -160,6 +160,7 @@ def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT",
             "ALTER TABLE posts ADD COLUMN IF NOT EXISTS user_id INTEGER",
+            "ALTER TABLE posts ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE posts ADD COLUMN IF NOT EXISTS image TEXT",
             "ALTER TABLE posts ALTER COLUMN content DROP NOT NULL",
             "ALTER TABLE follows ADD COLUMN IF NOT EXISTS follower_id INTEGER",
@@ -770,73 +771,56 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
 
 @router.post("/messages/{username}", status_code=201)
 async def post_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
-    text = (payload.body or payload.content or "").strip()
-    res = _save_dm(user["id"], user["username"], username.strip().lower(), text)
-    if not res.get("ok"):
-        raise HTTPException(status_code=400, detail=res.get("error", "Send failed"))
-    await _deliver_dm(res)
-    return {"id": res["id"], "body": res["body"], "created_at": res["created_at"]}
+    body = (payload.content or payload.body or "").strip()
+    result = _save_dm(user["id"], user["username"], username, body)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "Message send nahi ho saka")
+    await _deliver_dm(result)
+    return result
 
 
-@router.websocket("/ws/{token}")
-async def social_websocket(websocket: WebSocket, token: str):
+@router.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    token = (websocket.query_params.get("token") or websocket.cookies.get(COOKIE_NAME) or "").strip()
     user = _user_from_token(token)
     if not user:
-        await websocket.close(code=1008)
+        await websocket.close(code=4401)
         return
+
     uid = user["id"]
     await websocket.accept()
     ws_clients.setdefault(uid, set()).add(websocket)
+
     try:
         while True:
             raw = await websocket.receive_text()
-            try:
-                data = json.loads(raw)
-            except Exception:
-                continue
-            if not isinstance(data, dict):
-                continue
-            msg_type = str(data.get("type") or "dm")
-            to_username = str(data.get("to") or "").strip().lower()
-            if not to_username:
-                continue
-            if msg_type == "signal":
-                signal_data = data.get("data") or {}
-                if str(signal_data.get("type") or "") not in ALLOWED_SIGNAL_TYPES:
-                    continue
+            data = json.loads(raw)
+            msg_type = data.get("type")
+
+            if msg_type == "dm":
+                recipient = (data.get("to") or "").strip()
+                body = (data.get("body") or data.get("content") or "").strip()
+                result = _save_dm(uid, user["username"], recipient, body)
+                if result.get("ok"):
+                    await _deliver_dm(result)
+                else:
+                    await websocket.send_json({"type": "error", "error": result.get("error")})
+            elif msg_type in ALLOWED_SIGNAL_TYPES:
+                target_username = (data.get("to") or "").strip()
                 with get_conn() as conn:
-                    target = _get_user(conn, to_username)
-                if not target:
-                    continue
-                payload = {"type": "signal", "from": user["username"], "kind": data.get("kind") or "voice", "data": signal_data}
-                for sock in list(ws_clients.get(target["id"], set())):
-                    try:
-                        await sock.send_json(payload)
-                    except Exception:
-                        ws_clients.get(target["id"], set()).discard(sock)
-            elif msg_type == "read":
-                with get_conn() as conn:
-                    target = _get_user(conn, to_username)
-                    if target:
-                        conn.execute(
-                            "UPDATE dms SET read_at = CURRENT_TIMESTAMP "
-                            "WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
-                            (target["id"], uid),
-                        )
-                        conn.commit()
-                        for sock in list(ws_clients.get(target["id"], set())):
-                            try:
-                                await sock.send_json({"type": "read", "by": user["username"]})
-                            except Exception:
-                                ws_clients.get(target["id"], set()).discard(sock)
-            else:
-                body = str(data.get("body") or data.get("content") or "").strip()
-                res = _save_dm(uid, user["username"], to_username, body)
-                if not res.get("ok"):
-                    await websocket.send_json({"error": res.get("error", "Message failed")})
-                    continue
-                await _deliver_dm(res)
+                    target = _get_user(conn, target_username)
+                if target:
+                    signal_payload = {**data, "from": user["username"]}
+                    for sock in list(ws_clients.get(target["id"], set())):
+                        try:
+                            await sock.send_json(signal_payload)
+                        except Exception:
+                            ws_clients.get(target["id"], set()).discard(sock)
     except WebSocketDisconnect:
         pass
     finally:
-        ws_clients.get(uid, set()).discard(websocket)
+        clients = ws_clients.get(uid)
+        if clients:
+            clients.discard(websocket)
+            if not clients:
+                ws_clients.pop(uid, None)
