@@ -23,6 +23,7 @@ COOKIE_NAME = "jarvesh_token"
 CROSS_SITE_COOKIE = (os.getenv("CROSS_SITE_COOKIE") or "").strip().lower() in {"1", "true", "yes"}
 MAX_TEXT = 1000
 MAX_POST_IMAGE = 1_500_000
+MAX_DM_IMAGE = 1_200_000
 MAX_AVATAR = 400_000
 ALLOWED_SIGNAL_TYPES = {"offer", "answer", "candidate", "decline", "end"}
 
@@ -75,6 +76,19 @@ def _get_user_columns(conn) -> set:
         "WHERE table_schema = 'public' AND table_name = 'users'"
     ).fetchall()
     return {r["column_name"] for r in rows}
+
+
+def _clean_image(img: Optional[str], max_len: int) -> Optional[str]:
+    if img is None:
+        return None
+    s = img.strip()
+    if not s:
+        return None
+    if len(s) > max_len:
+        raise HTTPException(status_code=400, detail="Image size bahut zyada hai")
+    if not s.startswith("data:image/"):
+        raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
+    return s
 
 
 def init_db():
@@ -141,7 +155,8 @@ def init_db():
                 id SERIAL PRIMARY KEY,
                 sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                content TEXT NOT NULL,
+                content TEXT NOT NULL DEFAULT '',
+                image TEXT NULL,
                 reply_to_id INTEGER NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 read_at TIMESTAMP NULL
@@ -171,8 +186,10 @@ def init_db():
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id INTEGER",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE dms ADD COLUMN IF NOT EXISTS image TEXT NULL",
             "ALTER TABLE dms ADD COLUMN IF NOT EXISTS reply_to_id INTEGER NULL",
             "ALTER TABLE dms ADD COLUMN IF NOT EXISTS read_at TIMESTAMP NULL",
+            "ALTER TABLE dms ALTER COLUMN content SET DEFAULT ''",
         ]:
             conn.execute(stmt)
 
@@ -184,11 +201,11 @@ def init_db():
                     WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'author_id'
                 ) THEN
                     EXECUTE 'UPDATE posts SET user_id = author_id WHERE user_id IS NULL';
-                ELSIF EXISTS (
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'owner_id'
-                ) THEN
-                    EXECUTE 'UPDATE posts SET user_id = owner_id WHERE user_id IS NULL';
+                    BEGIN
+                        EXECUTE 'ALTER TABLE posts ALTER COLUMN author_id DROP NOT NULL';
+                    EXCEPTION WHEN OTHERS THEN
+                        NULL;
+                    END;
                 END IF;
             END $$;
         """)
@@ -254,6 +271,7 @@ class PostCreate(BaseModel):
 class TextPayload(BaseModel):
     content: Optional[str] = Field(None, max_length=MAX_TEXT)
     body: Optional[str] = Field(None, max_length=MAX_TEXT)
+    image: Optional[str] = Field(None, max_length=MAX_DM_IMAGE)
     reply_to_id: Optional[int] = None
 
 
@@ -491,9 +509,7 @@ def update_profile(payload: ProfileUpdate, user: dict = Depends(get_current_user
         if payload.bio is not None:
             conn.execute("UPDATE users SET bio = %s WHERE id = %s", (payload.bio.strip(), user["id"]))
         if payload.avatar is not None:
-            avatar = payload.avatar.strip() or None
-            if avatar and not avatar.startswith("data:image/"):
-                raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
+            avatar = _clean_image(payload.avatar, MAX_AVATAR)
             conn.execute("UPDATE users SET avatar = %s WHERE id = %s", (avatar, user["id"]))
         conn.commit()
     return {"updated": True}
@@ -584,9 +600,7 @@ def feed(user: dict = Depends(get_current_user)):
 @router.post("/posts", status_code=201)
 def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
     content = payload.content.strip()
-    image = payload.image or None
-    if image and not image.startswith("data:image/"):
-        raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
+    image = _clean_image(payload.image, MAX_POST_IMAGE)
     if not content and not image:
         raise HTTPException(status_code=400, detail="Post khaali nahi ho sakti")
     with get_conn() as conn:
@@ -744,11 +758,13 @@ def _save_dm(
     sender_username: str,
     recipient_username: str,
     body: str,
+    image: Optional[str] = None,
     reply_to_id: Optional[int] = None,
 ) -> dict:
     body = (body or "").strip()[:MAX_TEXT]
-    if not body:
-        return {"ok": False, "error": "Message khaali nahi ho sakta"}
+    image = _clean_image(image, MAX_DM_IMAGE)
+    if not body and not image:
+        return {"ok": False, "error": "Message ya photo khaali nahi ho sakti"}
     with get_conn() as conn:
         target = _get_user(conn, recipient_username)
         if not target:
@@ -756,6 +772,7 @@ def _save_dm(
         if target["id"] == sender_id:
             return {"ok": False, "error": "Khud ko message nahi bhej sakte"}
         reply_preview = None
+        valid_reply_id = None
         if reply_to_id is not None:
             ref = conn.execute(
                 """
@@ -766,14 +783,15 @@ def _save_dm(
                 (reply_to_id,),
             ).fetchone()
             if ref:
-                reply_preview = {"id": ref["id"], "sender": ref["sender"], "body": ref["content"]}
+                valid_reply_id = ref["id"]
+                reply_preview = {"id": ref["id"], "sender": ref["sender"], "body": ref["content"] or "[Photo]"}
         row = conn.execute(
             """
-            INSERT INTO dms (sender_id, recipient_id, content, reply_to_id)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO dms (sender_id, recipient_id, content, image, reply_to_id)
+            VALUES (%s, %s, %s, %s, %s)
             RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
             """,
-            (sender_id, target["id"], body, reply_to_id),
+            (sender_id, target["id"], body, image, valid_reply_id),
         ).fetchone()
         conn.commit()
     return {
@@ -784,7 +802,8 @@ def _save_dm(
         "recipient_id": target["id"],
         "recipient": target["username"],
         "body": body,
-        "reply_to_id": reply_to_id,
+        "image": image,
+        "reply_to_id": valid_reply_id,
         "reply_preview": reply_preview,
         "created_at": row["created_at"],
     }
@@ -797,6 +816,7 @@ async def _deliver_dm(result: dict):
         "to": result["recipient"],
         "from": result["sender"],
         "body": result["body"],
+        "image": result.get("image"),
         "reply_to_id": result.get("reply_to_id"),
         "reply_preview": result.get("reply_preview"),
         "created_at": result["created_at"],
@@ -821,7 +841,7 @@ def dm_threads(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT d.sender_id, d.recipient_id, d.content, d.read_at IS NULL AS unread,
+            SELECT d.sender_id, d.recipient_id, d.content, d.image, d.read_at IS NULL AS unread,
                    TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
                    su.username AS s_username, COALESCE(su.display_name, su.username) AS s_name,
                    su.avatar AS s_avatar, COALESCE(su.verified, FALSE) AS s_verified,
@@ -845,9 +865,10 @@ def dm_threads(user: dict = Depends(get_current_user)):
             pid, pu, pn, pa, pv, is_inc_unread = (
                 r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"], bool(r["s_verified"]), bool(r["unread"])
             )
+        last_txt = r["content"] or ("📷 Photo" if r.get("image") else "")
         t = threads.setdefault(pid, {
             "username": pu, "display_name": pn, "avatar": pa,
-            "last": r["content"], "created_at": r["created_at"], "unread": 0,
+            "last": last_txt, "created_at": r["created_at"], "unread": 0,
             "verified": pv, "online": bool(ws_clients.get(pid)),
         })
         if is_inc_unread:
@@ -864,8 +885,9 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
         me_id, tid = user["id"], target["id"]
         rows = conn.execute(
             """
-            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
-                   rd.content AS reply_body, ru.username AS reply_sender,
+            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.image, d.reply_to_id,
+                   COALESCE(rd.content, CASE WHEN rd.image IS NOT NULL THEN '[Photo]' END) AS reply_body,
+                   ru.username AS reply_sender,
                    d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
                    su.username AS sender
             FROM dms d
@@ -897,39 +919,25 @@ def get_dm_messages_paged(
         if not target:
             raise HTTPException(status_code=404, detail="User nahi mila")
         me_id, tid = user["id"], target["id"]
-        if before_id:
-            rows = conn.execute(
-                """
-                SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
-                       rd.content AS reply_body, ru.username AS reply_sender,
-                       d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
-                       su.username AS sender
-                FROM dms d
-                JOIN users su ON su.id = d.sender_id
-                LEFT JOIN dms rd ON rd.id = d.reply_to_id
-                LEFT JOIN users ru ON ru.id = rd.sender_id
-                WHERE ((d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s))
-                  AND d.id < %s
-                ORDER BY d.id DESC LIMIT %s
-                """,
-                (me_id, tid, tid, me_id, before_id, limit),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
-                       rd.content AS reply_body, ru.username AS reply_sender,
-                       d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
-                       su.username AS sender
-                FROM dms d
-                JOIN users su ON su.id = d.sender_id
-                LEFT JOIN dms rd ON rd.id = d.reply_to_id
-                LEFT JOIN users ru ON ru.id = rd.sender_id
-                WHERE (d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s)
-                ORDER BY d.id DESC LIMIT %s
-                """,
-                (me_id, tid, tid, me_id, limit),
-            ).fetchall()
+        where_extra = "AND d.id < %s" if before_id else ""
+        params = (me_id, tid, tid, me_id, before_id, limit) if before_id else (me_id, tid, tid, me_id, limit)
+        rows = conn.execute(
+            f"""
+            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.image, d.reply_to_id,
+                   COALESCE(rd.content, CASE WHEN rd.image IS NOT NULL THEN '[Photo]' END) AS reply_body,
+                   ru.username AS reply_sender,
+                   d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                   su.username AS sender
+            FROM dms d
+            JOIN users su ON su.id = d.sender_id
+            LEFT JOIN dms rd ON rd.id = d.reply_to_id
+            LEFT JOIN users ru ON ru.id = rd.sender_id
+            WHERE ((d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s))
+              {where_extra}
+            ORDER BY d.id DESC LIMIT %s
+            """,
+            params,
+        ).fetchall()
         conn.execute(
             "UPDATE dms SET read_at = CURRENT_TIMESTAMP WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
             (tid, me_id),
@@ -941,9 +949,10 @@ def get_dm_messages_paged(
 @router.post("/messages/{username}", status_code=201)
 async def send_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
     body = (payload.content or payload.body or "").strip()
-    if not body:
-        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
-    result = _save_dm(user["id"], user["username"], username, body, payload.reply_to_id)
+    image = _clean_image(payload.image, MAX_DM_IMAGE)
+    if not body and not image:
+        raise HTTPException(status_code=400, detail="Message ya photo khaali nahi ho sakti")
+    result = _save_dm(user["id"], user["username"], username, body, image, payload.reply_to_id)
     if not result.get("ok"):
         err = result.get("error") or "Message send nahi hua"
         code = 404 if "nahi mila" in err else 400
@@ -955,6 +964,7 @@ async def send_dm_message(username: str, payload: TextPayload, user: dict = Depe
         "recipient_id": result["recipient_id"],
         "sender": result["sender"],
         "body": result["body"],
+        "image": result.get("image"),
         "reply_to_id": result.get("reply_to_id"),
         "reply_preview": result.get("reply_preview"),
         "created_at": result["created_at"],
@@ -1061,11 +1071,37 @@ async def websocket_endpoint(websocket: WebSocket, token: str):
                         target["id"],
                         {"type": "typing", "from": user["username"], "is_typing": bool(msg.get("is_typing", True))},
                     )
+            elif mtype == "read":
+                target_name = (msg.get("to") or "").strip().lower()
+                with get_conn() as conn:
+                    target = _get_user(conn, target_name)
+                    if target:
+                        conn.execute(
+                            "UPDATE dms SET read_at = CURRENT_TIMESTAMP WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
+                            (target["id"], uid),
+                        )
+                        conn.commit()
+                        await _ws_send_user(target["id"], {"type": "read", "by": user["username"]})
+            elif mtype == "signal":
+                target_name = (msg.get("to") or "").strip().lower()
+                kind = (msg.get("kind") or "").strip().lower()
+                if kind in ALLOWED_SIGNAL_TYPES:
+                    with get_conn() as conn:
+                        target = _get_user(conn, target_name)
+                    if target:
+                        await _ws_send_user(
+                            target["id"],
+                            {"type": "signal", "from": user["username"], "kind": kind, "data": msg.get("data")},
+                        )
             elif mtype == "dm":
                 to_user = (msg.get("to") or "").strip()
                 body = (msg.get("body") or msg.get("content") or "").strip()
+                img = msg.get("image")
                 reply_to_id = msg.get("reply_to_id")
-                saved = _save_dm(uid, user["username"], to_user, body, reply_to_id)
+                try:
+                    saved = _save_dm(uid, user["username"], to_user, body, img, reply_to_id)
+                except HTTPException as exc:
+                    saved = {"ok": False, "error": exc.detail}
                 if not saved.get("ok"):
                     await websocket.send_json({"type": "error", "detail": saved.get("error")})
                 else:
