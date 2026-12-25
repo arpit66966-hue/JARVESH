@@ -1,5 +1,6 @@
 import base64
 import datetime
+import json
 import secrets
 import string
 from pathlib import Path
@@ -8,10 +9,19 @@ from zoneinfo import ZoneInfo
 import cv2
 import numpy as np
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    Query,
+)
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
 from games import router as games_router
 from parkour import router as parkour_router
 from chat_module import router as chat_router, init_db
@@ -21,6 +31,7 @@ from chat_module import router as chat_router, init_db
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+DM_STORAGE_FILE = BASE_DIR / "dms.json"
 
 app = FastAPI(title="JARVESH")
 
@@ -43,6 +54,160 @@ class Command(BaseModel):
     command: str
 
 
+class DMRequest(BaseModel):
+    sender: str
+    receiver: str
+    message: str
+
+
+MAX_ROOM_USERS = 2
+MAX_CHAT_MESSAGES = 100
+MAX_DM_MESSAGES = 500
+MAX_USERNAME_LENGTH = 30
+MAX_MESSAGE_LENGTH = 1000
+
+
+# ---------------- DM STORAGE & REAL-TIME ----------------
+
+dm_connections: dict[str, list[WebSocket]] = {}
+
+
+def _ist_time() -> str:
+    return datetime.datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
+
+
+def _dm_pair_key(user_a: str, user_b: str) -> str:
+    pair = sorted([user_a.strip().lower(), user_b.strip().lower()])
+    return f"{pair[0]}__{pair[1]}"
+
+
+def _load_dms() -> list[dict]:
+    if not DM_STORAGE_FILE.exists():
+        return []
+    try:
+        data = json.loads(DM_STORAGE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_dms(items: list[dict]) -> None:
+    DM_STORAGE_FILE.write_text(
+        json.dumps(items[-MAX_DM_MESSAGES:], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _append_dm(sender: str, receiver: str, message: str) -> dict:
+    entry = {
+        "type": "dm",
+        "from": sender,
+        "to": receiver,
+        "message": message,
+        "time": _ist_time(),
+    }
+    items = _load_dms()
+    items.append(entry)
+    _save_dms(items)
+    return entry
+
+
+async def _broadcast_dm(key: str, payload: dict, exclude: WebSocket | None = None):
+    dead = []
+    for ws in list(dm_connections.get(key, [])):
+        if ws is exclude:
+            continue
+        try:
+            await ws.send_json(payload)
+        except Exception:
+            dead.append(ws)
+    for ws in dead:
+        if ws in dm_connections.get(key, []):
+            dm_connections[key].remove(ws)
+
+
+@app.post("/api/dm/send")
+async def dm_send(payload: DMRequest):
+    sender = payload.sender.strip()[:MAX_USERNAME_LENGTH]
+    receiver = payload.receiver.strip()[:MAX_USERNAME_LENGTH]
+    message = payload.message.strip()[:MAX_MESSAGE_LENGTH]
+
+    if not sender or not receiver or not message:
+        raise HTTPException(
+            status_code=400,
+            detail="sender, receiver, and message are required",
+        )
+
+    entry = _append_dm(sender, receiver, message)
+    key = _dm_pair_key(sender, receiver)
+    await _broadcast_dm(key, entry)
+
+    return {"success": True, "message": entry}
+
+
+@app.get("/api/dm/history")
+async def dm_history(
+    user1: str = Query(..., min_length=1),
+    user2: str = Query(..., min_length=1),
+    limit: int = Query(100, ge=1, le=300),
+):
+    u1 = user1.strip().lower()
+    u2 = user2.strip().lower()
+
+    items = _load_dms()
+    thread = [
+        m for m in items
+        if (str(m.get("from", "")).strip().lower() == u1 and str(m.get("to", "")).strip().lower() == u2)
+        or (str(m.get("from", "")).strip().lower() == u2 and str(m.get("to", "")).strip().lower() == u1)
+    ]
+
+    return {
+        "success": True,
+        "messages": thread[-limit:],
+    }
+
+
+@app.websocket("/ws/dm/{user1}/{user2}")
+async def dm_websocket(websocket: WebSocket, user1: str, user2: str):
+    key = _dm_pair_key(user1, user2)
+    await websocket.accept()
+    dm_connections.setdefault(key, []).append(websocket)
+
+    try:
+        items = _load_dms()
+        u1 = user1.strip().lower()
+        u2 = user2.strip().lower()
+        history = [
+            m for m in items
+            if (str(m.get("from", "")).strip().lower() == u1 and str(m.get("to", "")).strip().lower() == u2)
+            or (str(m.get("from", "")).strip().lower() == u2 and str(m.get("to", "")).strip().lower() == u1)
+        ][-100:]
+        await websocket.send_json({"type": "history", "messages": history})
+
+        while True:
+            data = await websocket.receive_json()
+            if not isinstance(data, dict):
+                continue
+
+            sender = str(data.get("from", user1)).strip()[:MAX_USERNAME_LENGTH]
+            receiver = str(data.get("to", user2)).strip()[:MAX_USERNAME_LENGTH]
+            message = str(data.get("message", "")).strip()[:MAX_MESSAGE_LENGTH]
+
+            if not sender or not receiver or not message:
+                continue
+
+            entry = _append_dm(sender, receiver, message)
+            await _broadcast_dm(key, entry)
+
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        if websocket in dm_connections.get(key, []):
+            dm_connections[key].remove(websocket)
+
+
 # ---------------- LANGUAGE DETECTION ----------------
 
 def detect_language(text: str) -> str:
@@ -51,7 +216,7 @@ def detect_language(text: str) -> str:
 
     hinglish_words = {
         "hai", "kya", "kaise", "mera", "tum", "batao",
-        "kar", "chahiye", "nahi", "haan"
+        "kar", "chahiye", "nahi", "haan",
     }
 
     words = text.lower().split()
@@ -79,10 +244,7 @@ def answer(raw: str) -> str:
         return "Hello! I am JARVESH."
 
     if "creator" in text or "who created you" in text or "kisne banaya" in text:
-        return (
-            "I was created by Arpit Shukla. "
-            "My helper is Vinayak Mishra."
-        )
+        return "I was created by Arpit Shukla. My helper is Vinayak Mishra."
 
     if "helper" in text:
         return "My helper is Vinayak Mishra."
@@ -94,8 +256,7 @@ def answer(raw: str) -> str:
         return "I am working perfectly!"
 
     if "time" in text or "samay" in text:
-        now = datetime.datetime.now(ZoneInfo("Asia/Kolkata"))
-        return "Current time is " + now.strftime("%I:%M %p")
+        return "Current time is " + _ist_time()
 
     if "date" in text or "tarikh" in text:
         now = datetime.datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -148,14 +309,8 @@ def answer(raw: str) -> str:
 
 
 # ---------------- CHAT ROOM SYSTEM ----------------
-# Rooms are stored in server memory. They are cleared after a server restart.
-# Each room supports up to TWO connected users for one-to-one WebRTC calls.
 
 rooms = {}
-MAX_ROOM_USERS = 2
-MAX_CHAT_MESSAGES = 100
-MAX_USERNAME_LENGTH = 30
-MAX_MESSAGE_LENGTH = 1000
 
 
 def create_room_id() -> str:
@@ -164,7 +319,6 @@ def create_room_id() -> str:
 
 
 async def send_to_room(room: dict, payload: dict, exclude: WebSocket = None):
-    """Send one event to connected room members, optionally excluding sender."""
     dead_connections = []
 
     for connection in list(room["connections"]):
@@ -190,13 +344,13 @@ async def create_room():
 
     rooms[room_id] = {
         "messages": [],
-        "connections": []
+        "connections": [],
     }
 
     return {
         "success": True,
         "room_id": room_id,
-        "room_link": f"/?room={room_id}"
+        "room_link": f"/?room={room_id}",
     }
 
 
@@ -210,7 +364,7 @@ async def get_room(room_id: str):
     return {
         "success": True,
         "room_id": room_id,
-        "messages": room["messages"]
+        "messages": room["messages"],
     }
 
 
@@ -224,11 +378,10 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
     await websocket.accept()
 
-    # Enforce the two-person limit before adding this connection.
     if len(room["connections"]) >= MAX_ROOM_USERS:
         await websocket.send_json({
             "type": "room_full",
-            "message": "This room already has two connected users."
+            "message": "This room already has two connected users.",
         })
         await websocket.close(code=1008, reason="Room is full")
         return
@@ -236,16 +389,14 @@ async def room_websocket(websocket: WebSocket, room_id: str):
     room["connections"].append(websocket)
 
     try:
-        # Send previous chat messages to the joining user.
         await websocket.send_json({
             "type": "history",
-            "messages": room["messages"]
+            "messages": room["messages"],
         })
 
-        # Tell both users how many people are connected.
         await send_to_room(room, {
             "type": "presence",
-            "count": len(room["connections"])
+            "count": len(room["connections"]),
         })
 
         while True:
@@ -256,13 +407,9 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
             message_type = str(data.get("type", "message"))
 
-            # -------- TEXT CHAT --------
             if message_type == "message":
-                username = str(data.get("username", "Guest")).strip()
-                message = str(data.get("message", "")).strip()
-
-                username = username[:MAX_USERNAME_LENGTH] or "Guest"
-                message = message[:MAX_MESSAGE_LENGTH]
+                username = str(data.get("username", "Guest")).strip()[:MAX_USERNAME_LENGTH] or "Guest"
+                message = str(data.get("message", "")).strip()[:MAX_MESSAGE_LENGTH]
 
                 if not message:
                     continue
@@ -271,9 +418,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
                     "type": "message",
                     "username": username,
                     "message": message,
-                    "time": datetime.datetime.now(
-                        ZoneInfo("Asia/Kolkata")
-                    ).strftime("%I:%M %p")
+                    "time": _ist_time(),
                 }
 
                 room["messages"].append(message_data)
@@ -281,54 +426,43 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
                 await send_to_room(room, message_data)
 
-            # -------- WEBRTC SIGNALING --------
             elif message_type == "signal":
                 signal_data = data.get("data")
-
                 if not isinstance(signal_data, dict):
                     continue
 
                 signal_kind = str(signal_data.get("type", ""))
-
-                # Only relay the WebRTC messages needed by the frontend.
                 allowed_signal_types = {
                     "offer",
                     "answer",
                     "candidate",
                     "ice-candidate",
-                    "end"
+                    "end",
                 }
-
                 if signal_kind not in allowed_signal_types:
                     continue
 
-                # The room is limited to two users, so this forwards the
-                # offer/answer/ICE/end event only to the other participant.
                 await send_to_room(room, {
                     "type": "signal",
-                    "data": signal_data
+                    "data": signal_data,
                 }, exclude=websocket)
 
     except WebSocketDisconnect:
         pass
-
     except Exception:
-        # A disconnected browser or malformed message should not crash the app.
         pass
-
     finally:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
 
-        # Tell the remaining participant that the other person left.
         await send_to_room(room, {
             "type": "signal",
-            "data": {"type": "end"}
+            "data": {"type": "end"},
         })
 
         await send_to_room(room, {
             "type": "presence",
-            "count": len(room["connections"])
+            "count": len(room["connections"]),
         })
 
 
@@ -339,33 +473,18 @@ async def plant_scan(file: UploadFile = File(...)):
     contents = await file.read()
 
     if len(contents) > 8 * 1024 * 1024:
-        raise HTTPException(
-            status_code=413,
-            detail="Image must be under 8 MB"
-        )
+        raise HTTPException(status_code=413, detail="Image must be under 8 MB")
 
     image_array = np.frombuffer(contents, np.uint8)
     image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
 
     if image is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid image"
-        )
+        raise HTTPException(status_code=400, detail="Invalid image")
 
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
-    yellow_mask = cv2.inRange(
-        hsv,
-        np.array([15, 40, 40]),
-        np.array([40, 255, 255])
-    )
-
-    brown_mask = cv2.inRange(
-        hsv,
-        np.array([5, 40, 20]),
-        np.array([20, 255, 180])
-    )
+    yellow_mask = cv2.inRange(hsv, np.array([15, 40, 40]), np.array([40, 255, 255]))
+    brown_mask = cv2.inRange(hsv, np.array([5, 40, 20]), np.array([20, 255, 180]))
 
     yellow_pixels = cv2.countNonZero(yellow_mask)
     brown_pixels = cv2.countNonZero(brown_mask)
@@ -382,27 +501,15 @@ async def plant_scan(file: UploadFile = File(...)):
 
     annotated = image.copy()
 
-    contours, _ = cv2.findContours(
-        yellow_mask,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
+    contours, _ = cv2.findContours(yellow_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     cv2.drawContours(annotated, contours, -1, (0, 255, 255), 2)
 
-    contours, _ = cv2.findContours(
-        brown_mask,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
+    contours, _ = cv2.findContours(brown_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     cv2.drawContours(annotated, contours, -1, (42, 42, 165), 2)
 
     success, encoded = cv2.imencode(".jpg", annotated)
-
     if not success:
-        raise HTTPException(
-            status_code=500,
-            detail="Could not process image"
-        )
+        raise HTTPException(status_code=500, detail="Could not process image")
 
     image_base64 = base64.b64encode(encoded.tobytes()).decode("utf-8")
 
@@ -410,9 +517,7 @@ async def plant_scan(file: UploadFile = File(...)):
         "report": report,
         "yellow_percent": yellow_percent,
         "brown_percent": brown_percent,
-        # Frontend should display this as:
-        # "data:image/jpeg;base64," + data.image
-        "image": image_base64
+        "image": image_base64,
     }
 
 
@@ -425,7 +530,7 @@ async def home():
     if not index_file.exists():
         return HTMLResponse(
             "JARVESH index.html not found. Please add static/index.html.",
-            status_code=404
+            status_code=404,
         )
 
     return HTMLResponse(index_file.read_text(encoding="utf-8"))
@@ -435,9 +540,7 @@ async def home():
 
 @app.post("/api/command")
 async def command_api(data: Command):
-    return {
-        "reply": answer(data.command)
-    }
+    return {"reply": answer(data.command)}
 
 
 # ---------------- HEALTH CHECK ----------------
@@ -450,5 +553,6 @@ async def health():
         "ai_required": False,
         "plant_doctor": True,
         "chat_rooms": True,
-        "chat_room_limit": MAX_ROOM_USERS
+        "dm_enabled": True,
+        "chat_room_limit": MAX_ROOM_USERS,
     }
