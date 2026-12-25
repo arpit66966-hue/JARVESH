@@ -767,4 +767,168 @@ async function dmAuth(mode){
 }
 
 function dmLogout(){
-  if(dmSocket){dmSocket.close();dmSocket=
+  if(dmSocket){dmSocket.close();dmSocket=null;}
+  dmToken='';dmUser='';dmPartner='';
+  localStorage.removeItem('jarvesh_token');
+  localStorage.removeItem('jarvesh_user');
+  document.getElementById('dmMsgs').innerHTML='';
+  document.getElementById('dmResults').innerHTML='';
+  refreshDMView();
+}
+
+async function dmSearch(){
+  const q=document.getElementById('dmSearch').value.trim();
+  if(!q)return;
+  try{
+    const res=await fetch('/api/search?q='+encodeURIComponent(q),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.status===401){dmLogout();dmStatus('Session khatam, dobara login karo.');return;}
+    const list=await res.json();
+    const box=document.getElementById('dmResults');
+    box.innerHTML='';
+    list.filter(u=>u.username.toLowerCase()!==dmUser.toLowerCase()).forEach(u=>{
+      const b=document.createElement('button');
+      b.className='btn';
+      b.textContent='@'+u.username+(u.display_name&&u.display_name!==u.username?' ('+u.display_name+')':'');
+      b.onclick=()=>openDM(u.username);
+      box.appendChild(b);
+    });
+    if(!box.children.length)box.textContent='Koi user nahi mila.';
+  }catch(e){
+    dmStatus('Search nahi ho paya.');
+  }
+}
+
+function dmBubble(who,text){
+  const box=document.getElementById('dmMsgs');
+  const d=document.createElement('div');
+  d.className='msg '+(who==='you'?'user':'bot');
+  const n=document.createElement('div');
+  n.className='who';
+  n.textContent=who==='you'?'you':'@'+who;
+  const t=document.createElement('div');
+  t.textContent=text;
+  d.append(n,t);
+  box.appendChild(d);
+  box.scrollTop=box.scrollHeight;
+}
+
+async function openDM(username){
+  dmPartner=username;
+  document.getElementById('dmMsgs').innerHTML='';
+  document.getElementById('dmResults').innerHTML='';
+  document.getElementById('dmChatBox').style.display='block';
+  dmStatus('Chatting with @'+username);
+
+  try{
+    const res=await fetch('/api/messages/'+encodeURIComponent(username),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.ok){
+      const list=await res.json();
+      list.forEach(m=>dmBubble(m.sender.toLowerCase()===dmUser.toLowerCase()?'you':m.sender,m.body));
+    }
+  }catch(e){}
+
+  connectDMSocket();
+}
+
+function connectDMSocket(){
+  if(dmSocket)dmSocket.close();
+  const proto=location.protocol==='https:'?'wss://':'ws://';
+  dmSocket=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
+
+  dmSocket.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.error){dmStatus(m.error);return;}
+    // Message received from the partner: "to" is my username.
+    if(String(m.to).toLowerCase()===dmUser.toLowerCase()){
+      dmBubble(dmPartner,m.body);
+    }else{
+      // Echo of my own message: "to" is the partner's username.
+      dmBubble('you',m.body);
+    }
+  };
+
+  dmSocket.onclose=()=>{
+    if(dmToken)dmStatus('Connection band ho gaya. Chat dobara kholo.');
+  };
+}
+
+function sendDM(e){
+  e.preventDefault();
+  const el=document.getElementById('dmInput');
+  const body=el.value.trim();
+  if(!body||!dmPartner)return false;
+  if(!dmSocket||dmSocket.readyState!==WebSocket.OPEN){
+    dmStatus('Connect ho raha hai, thodi der baad try karo.');
+    return false;
+  }
+  dmSocket.send(JSON.stringify({to:dmPartner,body}));
+  el.value='';
+  return false;
+}
+
+// COMMAND SUBMIT
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const cmd=cleanText(input.value);
+  if(!cmd)return;
+  input.value='';
+  add('you',cmd);
+
+  if(cmd.includes('parkour')){
+    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
+    window.location.href='/parkour';
+    return;
+  }
+  if(cmd==='games'||cmd==='open games'){
+    add('jarvesh','Opening JARVESH Games section...');
+    window.location.href='/games';
+    return;
+  }
+  if(cmd.includes('body')){startBody();return;}
+  if(cmd.includes('stop body')){stopBody();return;}
+  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
+  if(cmd.includes('stop hand')){stopHand();return;}
+  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
+  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
+  if(cmd==='dm chat'||cmd.includes('login')||cmd.includes('direct chat')){showDM();return;}
+  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
+  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
+  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
+  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
+  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+
+  try{
+    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
+    const data=await res.json();
+    add('jarvesh',data.reply||'OK');
+    say(data.reply||'OK');
+  }catch(err){
+    add('jarvesh','Server se connect nahi ho paya.');
+  }
+});
+
+// MIC
+const micBtn=document.getElementById('mic');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
+  rec.onresult=ev=>{
+    const txt=ev.results[0][0].transcript;
+    input.value=txt;
+    document.getElementById('form').requestSubmit();
+  };
+  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
+  micBtn.onclick=()=>{
+    micEnabled=!micEnabled;
+    micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
+    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
+    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
+  };
+}
+</script>
+</body>
+</html>
