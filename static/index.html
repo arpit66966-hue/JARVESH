@@ -10,7 +10,7 @@
 body{margin:0;background:#080f1b;color:#eaf2ff;font-family:Segoe UI,Arial;min-height:100vh;display:grid;place-items:center;padding:16px}
 .app{width:min(1100px,100%);height:94vh;min-height:580px;background:#101b2b;border:1px solid #29415e;border-radius:18px;display:grid;grid-template-columns:1fr 260px;overflow:hidden}
 main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.top{padding:18px;border-bottom:1px solid #29415e;display:flex;justify-content:space-between;align-items:center}
+.top{padding:18px;border-bottom:1px solid #29415e;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .brand{font-size:25px;font-weight:800;color:#36b7ff;letter-spacing:2px}
 .muted{color:#9ab0c9;font-size:12px}
 .chat{padding:20px;overflow-y:auto;flex:1;min-height:0;scroll-behavior:auto;overscroll-behavior:contain}
@@ -20,7 +20,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .who{font-size:11px;color:#7dd3fc;font-weight:bold;margin-bottom:4px}
 .bar{display:flex;gap:8px;padding:14px;border-top:1px solid #29415e}
 .bar input{flex:1;min-width:0;padding:12px;background:#091321;color:white;border:1px solid #35506f;border-radius:9px}
-.btn{background:#168bd0;color:white;border:0;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer}
+.btn{background:#168bd0;color:white;border:0;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .green{background:#176b4d}
 .red{background:#a83245}
 aside{padding:18px;background:#0b1523;border-left:1px solid #29415e;overflow:auto}
@@ -172,6 +172,8 @@ aside small{display:block;color:#9ab0c9}
 <div class="brand">JARVESH</div>
 <div class="muted">PERSONAL AI ASSISTANT · WEB EDITION</div>
 </div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+<a class="btn green" href="https://jarvesh.onrender.com/static/social.html">SOCIAL &amp; DM</a>
 <button type="button" class="mobile-command-btn" id="mobileCommandToggle" aria-controls="commandSidebar" aria-expanded="false" onclick="toggleCommandCenter()">☰ COMMANDS</button>
 <div>
 <span id="status" class="muted">● ONLINE</span><br>
@@ -180,6 +182,7 @@ aside small{display:block;color:#9ab0c9}
 <option value="male">Male</option>
 <option value="female">Female</option>
 </select>
+</div>
 </div>
 </header>
 
@@ -373,7 +376,7 @@ This is not a complete ISL translator.
 <div class="plant-panel" id="plantPanel">
 <h3>JARVESH PLANT DOCTOR</h3>
 <p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
-<div class="feature-actions"><button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button><button class="btn" onclick="capturePlantCamera()">CAPTURE & SCAN</button><button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button></div>
+<div class="feature-actions"><button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button><button class="btn" onclick="capturePlantCamera()">CAPTURE &amp; SCAN</button><button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button></div>
 <video id="plantCameraVideo" autoplay playsinline muted></video><canvas id="plantCameraCanvas" style="display:none"></canvas>
 <input type="file" id="plantFile" accept="image/*" capture="environment" onchange="previewPlantImage()">
 <img id="plantPreview" class="plant-preview" alt="Plant photo preview">
@@ -414,11 +417,25 @@ This is not a complete ISL translator.
 <audio id="roomRemoteAudio" autoplay playsinline></audio>
 
 <script>
+const SOCIAL_URL = "https://jarvesh.onrender.com/static/social.html";
+
 function cleanText(value){
   return String(value??'')
     .toLowerCase()
     .replace(/[.,!?;:…'"“”‘’()[\]{}<>—–\-_*~`/\\|@#$%^&+=]+$/gu,'')
     .trim();
+}
+
+function getSocialRedirect(rawText){
+  const t = cleanText(rawText);
+  if (["dm", "dm chat", "social", "jarvesh social", "messages", "inbox", "insta", "instagram"].includes(t)) {
+    return SOCIAL_URL;
+  }
+  const m = t.match(/^(?:dm|message|msg)\s+@?([a-z0-9_.-]+)$/);
+  if (m) {
+    return `${SOCIAL_URL}?to=${encodeURIComponent(m[1])}`;
+  }
+  return "";
 }
 
 const chat=document.getElementById('chat');
@@ -465,12 +482,7 @@ function hideFeaturePanels(){
   ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','dmPanel','plantPanel','avatarPanel','colorSelectPanel']
     .forEach(id=>{
       const el=document.getElementById(id);
-      if(!el)return;
-      if(el.classList.contains('feature-panel')||el.classList.contains('plant-panel')||el.classList.contains('avatar-panel')||el.classList.contains('color-select-panel')){
-        el.style.display='none';
-      }else{
-        el.style.display='none';
-      }
+      if(el)el.style.display='none';
     });
 }
 
@@ -552,12 +564,13 @@ cmds.forEach(([label,cmd])=>{
     toggleCommandCenter(true);
     if(cmd==='smart memory'){
       showFeaturePanel('memoryPanel');
-      showJarveshMemory();
+      if(typeof showJarveshMemory==='function')showJarveshMemory();
       return;
     }
     if(cmd==='dm chat'){
       add('you','dm chat');
-      showDM();
+      add('jarvesh','Opening JARVESH Social & DM...');
+      window.location.href=SOCIAL_URL;
       return;
     }
     if(cmd==='parkour rush'){
@@ -665,270 +678,104 @@ async function startHand(mode){
       }
     },width:640,height:480});
     handCamera.start();
-    openFullCamera('handVideo','JARVESH AI GESTURE RECOGNIZER');
-  }catch(e){stopHand();add('jarvesh','ai model could not load');}
-}
-function onHandResults(result){
-  if(!handRunning)return;
-  const g=result.gestures?.[0]?.[0];
-  if(!g||g.categoryName==='None'||g.score<0.55){updateLiveCamera('gesture not detected','show your hand clearly');return;}
-  const label=g.categoryName.toLowerCase();
-  updateLiveCamera('detected: '+label,Math.round(g.score*100)+'%');
-  const now=Date.now();
-  if(label===lastHandLabel&&now-lastHandTime<1800)return;
-  lastHandLabel=label; lastHandTime=now;
-  if(handMode==='basic'){document.getElementById('signOutput').textContent=label;say(label);}
-  else{signText+=label+' ';updateSignOutput();}
+    openFullCamera('handVideo','JARVESH HAND GESTURE AI');
+  }catch(e){stopHand();add('jarvesh','hand camera could not start');}
 }
 function stopHand(){
   handRunning=false;
   if(handCamera){handCamera.stop();handCamera=null;}
-  if(handModel){handModel.close();handModel=null;}
+  if(handModel){try{handModel.close();}catch(e){}handModel=null;}
   if(handStream){handStream.getTracks().forEach(t=>t.stop());handStream=null;}
   document.getElementById('handPanel').style.display='none';
   closeFullCamera();
 }
+function onHandResults(res){
+  const g=res&&res.gestures&&res.gestures[0]&&res.gestures[0][0];
+  if(!g)return;
+  const label=g.categoryName;
+  const now=Date.now();
+  document.getElementById('handStatus').textContent=label+' ('+Math.round(g.score*100)+'%)';
+  updateLiveCamera(label,'Hand mode: '+handMode);
+  if(handMode==='sign'&&label!==lastHandLabel&&now-lastHandTime>1200){
+    lastHandLabel=label; lastHandTime=now;
+    signText+=(signText?' ':'')+label;
+    updateSignOutput();
+  }
+}
 function addSignSpace(){signText+=' ';updateSignOutput();}
-function deleteSignLetter(){signText=signText.slice(0,-1);updateSignOutput();}
+function deleteSignLetter(){signText=signText.trim().split(/\s+/).slice(0,-1).join(' ');updateSignOutput();}
 function clearSignText(){signText='';updateSignOutput();}
 function speakSignText(){if(signText)say(signText);}
 
-// MEMORY & STUDY & OBJECT & IMAGE & COLOR & PLANT & ROOM stubs preserved
-function saveJarveshMemory(){
-  const v=document.getElementById('memoryInput').value.trim();
-  if(!v)return;
-  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  list.push(v); localStorage.setItem('jarvesh_mem',JSON.stringify(list));
-  showJarveshMemory();
-}
-function showJarveshMemory(){
-  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  document.getElementById('memoryResult').textContent=list.length?list.map((x,i)=>(i+1)+'. '+x).join('\n'):'No saved memory.';
-}
-function clearJarveshMemory(){localStorage.removeItem('jarvesh_mem');showJarveshMemory();}
-function askStudyMode(){
-  const q=document.getElementById('studyQuestion').value.trim();
-  if(!q)return;
-  input.value='study: '+q;
-  document.getElementById('form').requestSubmit();
-}
-
-// DIRECT CHAT: LOGIN, SIGNUP, USERNAME SEARCH, 1-TO-1 MESSAGES
-let dmToken=localStorage.getItem('jarvesh_token')||'';
-let dmUser=localStorage.getItem('jarvesh_user')||'';
-let dmPartner='';
-let dmSocket=null;
-
-function dmStatus(text){document.getElementById('dmStatus').textContent=text;}
-
-function refreshDMView(){
-  const loggedIn=!!dmToken;
-  document.getElementById('dmAuth').style.display=loggedIn?'none':'block';
-  document.getElementById('dmMain').style.display=loggedIn?'block':'none';
-  document.getElementById('dmWhoami').textContent=loggedIn?'Logged in as @'+dmUser:'';
-  document.getElementById('dmChatBox').style.display=(loggedIn&&dmPartner)?'block':'none';
-  if(loggedIn)dmStatus(dmPartner?'Chatting with @'+dmPartner:'Search karke kisi user ko chuno.');
-  else dmStatus('Login ya signup karo.');
-}
-
-function showDM(){
-  showFeaturePanel('dmPanel');
-  refreshDMView();
-}
-
-async function dmAuth(mode){
-  const username=document.getElementById('dmUsername').value.trim();
-  const password=document.getElementById('dmPassword').value;
-  if(!username||!password){dmStatus('Username aur password dono likho.');return;}
-  try{
-    const res=await fetch('/api/'+mode,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username,password})
-    });
-    const data=await res.json();
-    if(!res.ok){dmStatus(data.detail||'Kuch galat ho gaya.');return;}
-
-    if(mode==='signup'){
-      dmStatus('Account ban gaya. Login ho raha hai...');
-      await dmAuth('login');
-      return;
-    }
-
-    dmToken=data.token;
-    dmUser=username;
-    localStorage.setItem('jarvesh_token',dmToken);
-    localStorage.setItem('jarvesh_user',dmUser);
-    document.getElementById('dmPassword').value='';
-    refreshDMView();
-  }catch(e){
-    dmStatus('Server se connect nahi ho paya.');
-  }
-}
-
-function dmLogout(){
-  if(dmSocket){dmSocket.close();dmSocket=null;}
-  dmToken='';dmUser='';dmPartner='';
-  localStorage.removeItem('jarvesh_token');
-  localStorage.removeItem('jarvesh_user');
-  document.getElementById('dmMsgs').innerHTML='';
-  document.getElementById('dmResults').innerHTML='';
-  refreshDMView();
-}
-
-async function dmSearch(){
-  const q=document.getElementById('dmSearch').value.trim();
-  if(!q)return;
-  try{
-    const res=await fetch('/api/search?q='+encodeURIComponent(q),{
-      headers:{'Authorization':'Bearer '+dmToken}
-    });
-    if(res.status===401){dmLogout();dmStatus('Session khatam, dobara login karo.');return;}
-    const list=await res.json();
-    const box=document.getElementById('dmResults');
-    box.innerHTML='';
-    list.filter(u=>u.username.toLowerCase()!==dmUser.toLowerCase()).forEach(u=>{
-      const b=document.createElement('button');
-      b.className='btn';
-      b.textContent='@'+u.username+(u.display_name&&u.display_name!==u.username?' ('+u.display_name+')':'');
-      b.onclick=()=>openDM(u.username);
-      box.appendChild(b);
-    });
-    if(!box.children.length)box.textContent='Koi user nahi mila.';
-  }catch(e){
-    dmStatus('Search nahi ho paya.');
-  }
-}
-
-function dmBubble(who,text){
-  const box=document.getElementById('dmMsgs');
-  const d=document.createElement('div');
-  d.className='msg '+(who==='you'?'user':'bot');
-  const n=document.createElement('div');
-  n.className='who';
-  n.textContent=who==='you'?'you':'@'+who;
-  const t=document.createElement('div');
-  t.textContent=text;
-  d.append(n,t);
-  box.appendChild(d);
-  box.scrollTop=box.scrollHeight;
-}
-
-async function openDM(username){
-  dmPartner=username;
-  document.getElementById('dmMsgs').innerHTML='';
-  document.getElementById('dmResults').innerHTML='';
-  document.getElementById('dmChatBox').style.display='block';
-  dmStatus('Chatting with @'+username);
-
-  try{
-    const res=await fetch('/api/messages/'+encodeURIComponent(username),{
-      headers:{'Authorization':'Bearer '+dmToken}
-    });
-    if(res.ok){
-      const list=await res.json();
-      list.forEach(m=>dmBubble(m.sender.toLowerCase()===dmUser.toLowerCase()?'you':m.sender,m.body));
-    }
-  }catch(e){}
-
-  connectDMSocket();
-}
-
-function connectDMSocket(){
-  if(dmSocket)dmSocket.close();
-  const proto=location.protocol==='https:'?'wss://':'ws://';
-  dmSocket=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
-
-  dmSocket.onmessage=ev=>{
-    const m=JSON.parse(ev.data);
-    if(m.error){dmStatus(m.error);return;}
-    // Message received from the partner: "to" is my username.
-    if(String(m.to).toLowerCase()===dmUser.toLowerCase()){
-      dmBubble(dmPartner,m.body);
-    }else{
-      // Echo of my own message: "to" is the partner's username.
-      dmBubble('you',m.body);
-    }
-  };
-
-  dmSocket.onclose=()=>{
-    if(dmToken)dmStatus('Connection band ho gaya. Chat dobara kholo.');
-  };
-}
-
-function sendDM(e){
-  e.preventDefault();
-  const el=document.getElementById('dmInput');
-  const body=el.value.trim();
-  if(!body||!dmPartner)return false;
-  if(!dmSocket||dmSocket.readyState!==WebSocket.OPEN){
-    dmStatus('Connect ho raha hai, thodi der baad try karo.');
-    return false;
-  }
-  dmSocket.send(JSON.stringify({to:dmPartner,body}));
-  el.value='';
-  return false;
-}
-
-// COMMAND SUBMIT
+// COMMAND FORM SUBMIT (DM/Social redirect first, baaki /api/command)
 document.getElementById('form').addEventListener('submit',async e=>{
   e.preventDefault();
-  const cmd=cleanText(input.value);
-  if(!cmd)return;
+  const raw=input.value.trim();
+  if(!raw)return;
+  add('you',raw);
   input.value='';
-  add('you',cmd);
 
-  if(cmd.includes('parkour')){
-    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
-    window.location.href='/parkour';
+  const socialTarget=getSocialRedirect(raw);
+  if(socialTarget){
+    add('jarvesh','Opening JARVESH Social... Login karo.');
+    window.location.href=socialTarget;
     return;
   }
-  if(cmd==='games'||cmd==='open games'){
-    add('jarvesh','Opening JARVESH Games section...');
-    window.location.href='/games';
-    return;
-  }
-  if(cmd.includes('body')){startBody();return;}
-  if(cmd.includes('stop body')){stopBody();return;}
-  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
-  if(cmd.includes('stop hand')){stopHand();return;}
-  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
-  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
-  if(cmd==='dm chat'||cmd.includes('login')||cmd.includes('direct chat')){showDM();return;}
-  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
-  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
-  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
-  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
-  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+
+  const cleaned=cleanText(raw);
+  if(cleaned==='clear chat'){chat.innerHTML='';return;}
+  if(cleaned==='body language'){startBody();return;}
+  if(cleaned==='stop body'){stopBody();return;}
+  if(cleaned==='hand gesture'){startHand('basic');return;}
+  if(cleaned==='sign language'){startHand('sign');return;}
+  if(cleaned==='stop hand'){stopHand();return;}
+  if(cleaned==='object detection'){showFeaturePanel('objectPanel');return;}
+  if(cleaned==='image reader'){showFeaturePanel('imagePanel');return;}
+  if(cleaned==='study mode'){showFeaturePanel('studyPanel');return;}
+  if(cleaned==='avatar'){showFeaturePanel('avatarPanel');return;}
+  if(cleaned==='smart memory'){showFeaturePanel('memoryPanel');return;}
+  if(cleaned==='chat room'){showFeaturePanel('roomPanel');return;}
+  if(cleaned==='plant doctor'||cleaned==='plant scan'){showFeaturePanel('plantPanel');return;}
+  if(cleaned==='colour detect'||cleaned==='color detect'){showFeaturePanel('colorSelectPanel');return;}
 
   try{
-    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
+    const res=await fetch('/api/command',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({command:raw})
+    });
     const data=await res.json();
-    add('jarvesh',data.reply||'OK');
-    say(data.reply||'OK');
+    const reply=data.reply||'No reply';
+    add('jarvesh',reply);
+    say(reply);
   }catch(err){
-    add('jarvesh','Server se connect nahi ho paya.');
+    add('jarvesh','Error: '+err.message);
   }
 });
 
 // MIC
-const micBtn=document.getElementById('mic');
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SR){
-  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
+document.getElementById('mic').addEventListener('click',()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){add('jarvesh','Browser mic speech support nahi karta.');return;}
+  micEnabled=!micEnabled;
+  const btn=document.getElementById('mic');
+  if(!micEnabled){
+    btn.textContent='START MIC';
+    if(rec){try{rec.stop();}catch(e){}}
+    return;
+  }
+  btn.textContent='STOP MIC';
+  rec=new SR();
+  rec.lang='hi-IN';
   rec.onresult=ev=>{
     const txt=ev.results[0][0].transcript;
     input.value=txt;
     document.getElementById('form').requestSubmit();
   };
   rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
-  micBtn.onclick=()=>{
-    micEnabled=!micEnabled;
-    micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
-    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
-    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
-  };
-}
+  rec.onerror=()=>{micBusy=false;};
+  try{rec.start();micBusy=true;}catch(e){}
+});
 </script>
 </body>
 </html>
