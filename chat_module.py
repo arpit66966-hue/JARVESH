@@ -88,9 +88,27 @@ def init_db():
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;")
-        # Purane database mein display_name NOT NULL tha, use nullable karein
-        conn.execute("ALTER TABLE users ALTER COLUMN display_name DROP NOT NULL;")
-        conn.execute("UPDATE users SET display_name = username WHERE display_name IS NULL;")
+
+        # Purane schema ke extra columns (jaise display_name, pw_salt, password)
+        # agar NOT NULL hain to unhe nullable kar dein, taaki signup fail na ho.
+        conn.execute(
+            """
+            DO $$
+            DECLARE r record;
+            BEGIN
+                FOR r IN
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'users'
+                      AND is_nullable = 'NO'
+                      AND column_name NOT IN ('id', 'username', 'password_hash', 'verified', 'created_at')
+                LOOP
+                    EXECUTE format('ALTER TABLE users ALTER COLUMN %I DROP NOT NULL', r.column_name);
+                END LOOP;
+            END $$;
+            """
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -209,7 +227,6 @@ def signup(payload: AuthPayload, response: Response):
         if existing:
             raise HTTPException(status_code=409, detail="Username already exists")
 
-        # Columns and values are built together so the INSERT always matches.
         insert_cols = ["username", "display_name", "password_hash", "verified"]
         insert_vals = [username, username, pw_hash, is_admin]
 
