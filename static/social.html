@@ -17,6 +17,7 @@ body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;bac
 .tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
 .tab .ic{font-size:22px;position:relative;line-height:1}
 .tab.active{color:var(--tick);font-weight:700}
+.tab.has-unread .ic{animation:unreadPulse 1.6s ease-in-out infinite}
 .badge{position:absolute;top:-4px;right:-10px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
 main{max-width:560px;margin:0 auto;padding:12px}
 body.chat-mode main{max-width:100%;padding:0}
@@ -71,9 +72,22 @@ textarea{resize:vertical;min-height:70px}
 .dm-img-bar img{height:44px;width:44px;object-fit:cover;border-radius:8px}
 .ig-composer{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
 
-.thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
+.thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer;margin-bottom:4px}
 .thread:hover{background:#16253c}
 .thread.active{background:#182b47;outline:1px solid var(--tick)}
+.thread.unread{
+  background:linear-gradient(90deg,rgba(37,99,235,.24),rgba(56,189,248,.1));
+  border:1px solid rgba(56,189,248,.75);
+  animation:unreadPulse 1.8s ease-in-out infinite;
+}
+.thread.unread .last-msg{color:#f8fafc;font-weight:700}
+.thread.unread .time-lbl{color:var(--tick);font-weight:700}
+.unread-dot{width:9px;height:9px;border-radius:50%;background:var(--tick);box-shadow:0 0 8px var(--tick);flex:0 0 auto}
+@keyframes unreadPulse{
+  0%,100%{box-shadow:0 0 5px rgba(56,189,248,.22)}
+  50%{box-shadow:0 0 18px rgba(56,189,248,.72)}
+}
+
 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#17253b;color:var(--tick);border:1px solid var(--border)}
 .overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
 .modal,.callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(540px,100%);max-height:85vh;overflow:auto}
@@ -203,7 +217,7 @@ let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = 
 let replyTarget = null, pendingDmImage = null;
 let searchTimer, dmSearchTimer, wsRetryTimer = null, pollTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
-let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set();
+let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set(), unreadMap = new Map();
 const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -271,11 +285,23 @@ function resizeImage(file, max, quality) {
   });
 }
 
-function setBadge(id, n) { const b = $(id); b.textContent = n; b.classList.toggle("hidden", !n); }
+function setBadge(id, n) {
+  const b = $(id);
+  b.textContent = n;
+  b.classList.toggle("hidden", !n);
+  if (id === "bMsg") {
+    const msgTab = document.querySelector('.tab[data-view="messages"]');
+    if (msgTab) msgTab.classList.toggle("has-unread", Boolean(n));
+  }
+}
+
 async function refreshBadges() {
   try {
     const n = await api("/notifications"); setBadge("bNotif", n.unread);
-    const t = await api("/dm/threads"); setBadge("bMsg", (t.threads || []).reduce((a, x) => a + (x.unread || 0), 0));
+    const t = await api("/dm/threads");
+    const threads = t.threads || [];
+    unreadMap = new Map(threads.map(x => [String(x.username || "").toLowerCase(), Number(x.unread || 0)]));
+    setBadge("bMsg", threads.reduce((a, x) => a + (Number(x.unread) || 0), 0));
   } catch (e) {}
 }
 
@@ -323,7 +349,7 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(() => {
     if (currentView === "messages" && dmPartner) fetchMessages(dmPartner, false);
-    if (currentView === "messages") syncOnlineList();
+    if (currentView === "messages") { syncOnlineList(); loadThreads(); }
   }, 4000);
 }
 function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
@@ -367,7 +393,7 @@ function logout() {
   notifyParentAuth(null);
   clearTimeout(wsRetryTimer); stopPolling();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear();
+  endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
   me = null; dmPartner = null; replyTarget = null; pendingDmImage = null;
   document.body.classList.remove("chat-mode");
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
@@ -506,19 +532,36 @@ async function loadAlerts() {
 async function loadThreads() {
   const d = await api("/dm/threads");
   const threads = d.threads || [];
-  threads.forEach(t => { if (t.online) onlineSet.add(String(t.username).toLowerCase()); });
-  $("threads").innerHTML = threads.map(t => `
-    <div class="thread ${dmPartner === t.username ? "active" : ""}" data-act="message" data-u="${esc(t.username)}">
-      ${av(t)}
-      <div style="flex:1;min-width:0">
-        <div class="row" style="justify-content:space-between">
-          <span><b>${esc(t.display_name)}</b>${tickHtml(t)}${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</span>
-          <span class="muted">${esc(t.created_at || "")}</span>
+  unreadMap = new Map();
+  threads.forEach(t => {
+    const u = String(t.username || "").toLowerCase();
+    if (t.online) onlineSet.add(u);
+    const cnt = (dmPartner === u) ? 0 : Number(t.unread || 0);
+    unreadMap.set(u, cnt);
+  });
+  setBadge("bMsg", Array.from(unreadMap.values()).reduce((a, b) => a + b, 0));
+
+  $("threads").innerHTML = threads.map(t => {
+    const u = String(t.username || "").toLowerCase();
+    const isActive = dmPartner === u;
+    const cnt = unreadMap.get(u) || 0;
+    const isUnread = !isActive && cnt > 0;
+    return `
+      <div class="thread ${isActive ? "active" : ""} ${isUnread ? "unread" : ""}" data-act="message" data-u="${esc(u)}">
+        ${av(t)}
+        <div style="flex:1;min-width:0">
+          <div class="row" style="justify-content:space-between">
+            <span class="row" style="gap:6px">
+              <b>${esc(t.display_name)}</b>${tickHtml(t)}
+              ${isUnread ? `<span class="badge" style="position:static">${cnt}</span>` : ""}
+            </span>
+            <span class="muted time-lbl">${esc(t.created_at || "")}</span>
+          </div>
+          <div class="muted last-msg" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>
         </div>
-        <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>
-      </div>
-    </div>
-  `).join("") || '<div class="muted" style="padding:12px">Abhi koi chat nahi.</div>';
+        ${isUnread ? `<span class="unread-dot" title="New message"></span>` : ""}
+      </div>`;
+  }).join("") || '<div class="muted" style="padding:12px">Abhi koi chat nahi.</div>';
   syncOnlineUI();
 }
 
@@ -549,11 +592,18 @@ function setDmImage(dataUrl) {
   else { img.src = ""; bar.classList.add("hidden"); }
 }
 
+async function fetchMessages(username, markRead = true) {
+  const msgs = await api("/messages/" + enc(username));
+  msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id, Boolean(m.read_at), m.image, m.reply_to));
+  if (markRead && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "read", to: username }));
+}
+
 async function openChat(username) {
   const clean = String(username || "").trim().toLowerCase();
   if (!clean) return;
   show("messages");
   dmPartner = clean;
+  unreadMap.set(clean, 0);
   replyTarget = null;
   pendingDmImage = null;
   $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
@@ -588,88 +638,54 @@ async function openChat(username) {
       </div>
       <form class="ig-composer" onsubmit="sendDM(event)">
         <label class="btn ghost sm pick" title="Photo">📷<input id="dmImg" type="file" accept="image/*" hidden></label>
-        <input id="dmInput" maxlength="1000" placeholder="Message likho ya Ctrl+V photo paste karo" autocomplete="off">
+        <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
         <button id="dmSendBtn" class="btn">Send</button>
       </form>
     </div>`;
-  $("dmImg").addEventListener("change", async e => {
-    const f = e.target.files[0]; if (!f) return;
-    setDmImage(await resizeImage(f, 1024, 0.8));
-  });
   await fetchMessages(clean, true);
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "read", to: clean }));
-  $("dmInput").focus();
-  loadThreads();
+  $("dmInput")?.focus();
+  await loadThreads();
   refreshBadges();
 }
 
-async function fetchMessages(username, resetBox) {
-  const raw = await api("/messages/" + enc(username));
-  const list = Array.isArray(raw) ? raw : (raw.messages || []);
-  const box = $("chatbox");
-  if (!box) return;
-  if (resetBox) { box.innerHTML = ""; seenMsgIds.clear(); }
-  list.forEach(m => bubble({
-    id: m.id,
-    sender: m.sender,
-    body: m.body,
-    image: m.image,
-    created_at: m.created_at,
-    seen: Boolean(m.read_at),
-    reply_sender: m.reply_sender,
-    reply_body: m.reply_body,
-  }));
-}
-
-function bubble(m) {
+function bubble(sender, text, createdAt = "", msgId = null, seen = false, image = "", replyTo = null) {
   const box = $("chatbox"); if (!box) return;
-  if (m.id != null) {
-    const k = "m_" + m.id;
-    if (seenMsgIds.has(k)) return;
-    seenMsgIds.add(k);
-  }
-  const isMe = m.sender === me.username;
+  if (msgId != null) { const k = "m_" + msgId; if (seenMsgIds.has(k)) return; seenMsgIds.add(k); }
+  const isMe = sender === me.username;
   const wrap = document.createElement("div");
   wrap.className = "msg-wrap " + (isMe ? "me" : "them");
 
-  if (m.reply_body) {
+  if (replyTo && (replyTo.body || replyTo.sender)) {
     const q = document.createElement("div");
     q.className = "msg-quote";
-    q.textContent = `@${m.reply_sender || ""}: ${m.reply_body}`;
+    q.textContent = `@${replyTo.sender || ""}: ${replyTo.body || "[Photo]"}`;
     wrap.appendChild(q);
   }
 
   const b = document.createElement("div");
   b.className = "bubble";
-  if (m.body) {
-    const t = document.createElement("div");
-    t.textContent = m.body;
-    b.appendChild(t);
-  }
-  const imgSrc = safeImgSrc(m.image);
+  if (text) { const t = document.createElement("div"); t.textContent = text; b.appendChild(t); }
+  const imgSrc = safeImgSrc(image);
   if (imgSrc) {
-    const img = document.createElement("img");
-    img.className = "dm-img";
-    img.src = imgSrc;
-    img.alt = "";
-    img.onclick = () => window.open(imgSrc, "_blank");
-    b.appendChild(img);
+    const im = document.createElement("img");
+    im.className = "dm-img"; im.src = imgSrc; im.alt = "";
+    im.onclick = () => window.open(imgSrc, "_blank");
+    b.appendChild(im);
   }
   wrap.appendChild(b);
 
   const metaRow = document.createElement("div");
   metaRow.className = "msg-meta-row";
-  const metaTxt = document.createElement("span");
-  metaTxt.textContent = [m.created_at || "", isMe ? (m.seen ? "Seen" : "Sent") : ""].filter(Boolean).join(" · ");
-  const repBtn = document.createElement("button");
-  repBtn.type = "button";
-  repBtn.className = "msg-reply-btn";
-  repBtn.textContent = "Reply";
-  repBtn.onclick = () => setReply(m);
-  metaRow.appendChild(metaTxt);
-  metaRow.appendChild(repBtn);
-  wrap.appendChild(metaRow);
+  const m = document.createElement("span");
+  m.textContent = [createdAt, isMe ? (seen ? "Seen" : "Sent") : ""].filter(Boolean).join(" · ");
+  metaRow.appendChild(m);
 
+  const repBtn = document.createElement("button");
+  repBtn.type = "button"; repBtn.className = "msg-reply-btn"; repBtn.textContent = "Reply";
+  repBtn.onclick = () => setReply({ id: msgId, sender, body: text });
+  metaRow.appendChild(repBtn);
+
+  wrap.appendChild(metaRow);
   box.appendChild(wrap);
   box.scrollTop = box.scrollHeight;
 }
@@ -679,27 +695,11 @@ async function sendDM(e) {
   const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
   if ((!body && !pendingDmImage) || !dmPartner) return;
   btn.disabled = true;
-  const payload = {
-    content: body,
-    body,
-    image: pendingDmImage,
-    reply_to_id: replyTarget ? replyTarget.id : null,
-  };
   try {
+    const payload = { body, image: pendingDmImage, reply_to_id: replyTarget ? replyTarget.id : null };
     const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: payload });
-    bubble({
-      id: res.id,
-      sender: me.username,
-      body,
-      image: res.image || pendingDmImage,
-      created_at: res.created_at || "Just now",
-      seen: false,
-      reply_sender: res.reply_preview?.sender || replyTarget?.sender,
-      reply_body: res.reply_preview?.body || replyTarget?.body,
-    });
-    el.value = "";
-    setDmImage(null);
-    clearReply();
+    bubble(me.username, body, res.created_at || "Just now", res.id, false, pendingDmImage, replyTarget);
+    el.value = ""; clearReply(); setDmImage(null);
     loadThreads();
   } catch (err) {
     alert("Message send nahi hua: " + err.message);
@@ -709,66 +709,33 @@ async function sendDM(e) {
   }
 }
 
-document.addEventListener("paste", async e => {
-  if (currentView !== "messages" || !dmPartner) return;
-  const items = e.clipboardData?.items || [];
-  for (const it of items) {
-    if (it.type && it.type.startsWith("image/")) {
-      const file = it.getAsFile();
-      if (!file) continue;
-      e.preventDefault();
-      setDmImage(await resizeImage(file, 1024, 0.8));
-      break;
-    }
-  }
-});
-
 function connectWS() {
   if (!token()) return; clearTimeout(wsRetryTimer);
   const base = API_BASE ? API_BASE.replace(/^http/, "ws").replace(/\/+$/, "") : ((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
-  const sock = new WebSocket(base + "/api/ws/" + enc(token()));
+  const sock = new WebSocket(base + "/api/ws/" + token());
   ws = sock;
   sock.onopen = () => { if (ws === sock) { setWSStatus("live"); syncOnlineList(); } };
   sock.onmessage = ev => {
-    const m = JSON.parse(ev.data || "{}");
+    const m = JSON.parse(ev.data);
     if (m.error) { alert(m.error); return; }
-    if (m.type === "presence_snapshot") {
-      onlineSet = new Set((m.online || []).map(u => String(u).toLowerCase()));
-      syncOnlineUI();
-    } else if (m.type === "presence") {
-      const u = String(m.user || "").toLowerCase();
-      if (m.online) onlineSet.add(u); else onlineSet.delete(u);
+    if (m.type === "presence") {
+      onlineSet = new Set((m.online || []).map(x => String(x).toLowerCase()));
       syncOnlineUI();
     } else if (m.type === "dm") {
-      const partner = m.from === me.username ? m.to : m.from;
+      const partner = String(m.from === me.username ? m.to : m.from).toLowerCase();
       if (currentView === "messages" && dmPartner === partner) {
-        bubble({
-          id: m.id,
-          sender: m.from,
-          body: m.body,
-          image: m.image,
-          created_at: m.created_at,
-          seen: false,
-          reply_sender: m.reply_preview?.sender,
-          reply_body: m.reply_preview?.body,
-        });
+        bubble(m.from, m.body, m.created_at, m.id, false, m.image, m.reply_to);
         if (m.from !== me.username && sock.readyState === 1) sock.send(JSON.stringify({ type: "read", to: partner }));
+      } else if (m.from !== me.username) {
+        unreadMap.set(partner, (unreadMap.get(partner) || 0) + 1);
       }
       if (currentView === "messages") loadThreads();
       refreshBadges();
-    } else if (m.type === "typing" && currentView === "messages" && dmPartner === m.from) {
-      const st = $("roomStatus");
-      if (st) {
-        if (m.is_typing) { st.dataset.typing = "1"; st.textContent = "typing..."; }
-        else { delete st.dataset.typing; syncOnlineUI(); }
-      }
-    } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
+    } else if (m.type === "read" && currentView === "messages" && dmPartner === String(m.by || "").toLowerCase()) {
       document.querySelectorAll("#chatbox .msg-wrap.me .msg-meta-row span").forEach(el => {
         if (!el.textContent.includes("Seen")) el.textContent = el.textContent ? el.textContent.replace("Sent", "Seen") : "Seen";
       });
-    } else if (m.type === "signal" || m.type === "call_signal") {
-      onSignal(m);
-    }
+    } else if (m.type === "signal") onSignal(m);
   };
   sock.onclose = () => { if (ws === sock) { ws = null; setWSStatus("reconnecting"); } if (token()) wsRetryTimer = setTimeout(connectWS, 4000); };
   sock.onerror = () => { if (ws === sock) setWSStatus("offline"); };
@@ -794,7 +761,7 @@ async function startCall(kind) {
   catch (e) { alert("Call shuru nahi hua: " + e.message); endCall(false); }
 }
 async function onSignal(m) {
-  const d = m.data || m;
+  const d = m.data;
   if (d.type === "offer") { if (RTC.pc || RTC.offer) { sendTo(m.from, { type: "decline" }, m.kind); return; } RTC.partner = m.from; RTC.kind = m.kind || "voice"; RTC.offer = { type: "offer", sdp: d.sdp }; $("vids").classList.add("hidden"); showCall("Incoming call: @" + m.from, `<button class="btn ok" onclick="acceptCall()">Accept</button><button class="btn danger" onclick="declineCall()">Decline</button>`); }
   else if (d.type === "answer" && RTC.pc) { await RTC.pc.setRemoteDescription({ type: "answer", sdp: d.sdp }); await flushCands(); }
   else if (d.type === "candidate") { if (RTC.pc && RTC.pc.remoteDescription) { try { await RTC.pc.addIceCandidate(d.candidate); } catch (e) {} } else RTC.cands.push(d.candidate); }
@@ -802,73 +769,74 @@ async function onSignal(m) {
   else if (d.type === "end") endCall(false);
 }
 async function acceptCall() {
-  try { await openMedia(RTC.kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); await RTC.pc.setRemoteDescription(RTC.offer); await flushCands(); const ans = await RTC.pc.createAnswer(); await RTC.pc.setLocalDescription(ans); sendSig({ type: "answer", sdp: ans.sdp }); $("vids").classList.toggle("hidden", RTC.kind === "voice"); showCall("In call: @" + RTC.partner, endBtn()); RTC.offer = null; }
-  catch (e) { alert("Call accept nahi hua: " + e.message); endCall(false); }
+  try { await openMedia(RTC.kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); await RTC.pc.setRemoteDescription(RTC.offer); const ans = await RTC.pc.createAnswer(); await RTC.pc.setLocalDescription(ans); sendSig({ type: "answer", sdp: ans.sdp }); RTC.offer = null; await flushCands(); $("vids").classList.toggle("hidden", RTC.kind === "voice"); showCall("In call: @" + RTC.partner, endBtn()); }
+  catch (e) { alert("Call accept nahi hua: " + e.message); endCall(true); }
 }
-function declineCall() { sendTo(RTC.partner, { type: "decline" }, RTC.kind); endCall(false); }
+function declineCall() { sendSig({ type: "decline" }); endCall(false); }
 function endCall(notify) {
   if (notify && RTC.partner) sendSig({ type: "end" });
-  if (RTC.pc) { RTC.pc.close(); RTC.pc = null; }
-  if (RTC.stream) { RTC.stream.getTracks().forEach(t => t.stop()); RTC.stream = null; }
-  $("localVid").srcObject = null; $("remoteVid").srcObject = null; $("remoteAudio").srcObject = null;
-  RTC.partner = null; RTC.offer = null; RTC.cands = []; $("call").classList.add("hidden");
+  if (RTC.pc) RTC.pc.close(); if (RTC.stream) RTC.stream.getTracks().forEach(t => t.stop());
+  Object.assign(RTC, { pc: null, stream: null, partner: null, offer: null, cands: [] });
+  $("localVid").srcObject = null; $("remoteVid").srcObject = null; $("remoteAudio").srcObject = null; $("call").classList.add("hidden");
 }
+
+async function runSearch(query, target, renderFn) {
+  const q = query.trim(); if (!q) { target.innerHTML = ""; return; }
+  const list = await api("/search?q=" + enc(q)).catch(() => []);
+  target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
+}
+$("searchQ").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300); });
+$("dmSearch").addEventListener("input", () => { clearTimeout(dmSearchTimer); dmSearchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
 
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
-  const act = el.dataset.act, u = el.dataset.u;
-  if (act === "profile") { closeListModal(); openProfile(u); }
-  else if (act === "message") { closeListModal(); openChat(u); }
-  else if (act === "followers" || act === "following") showUsersModal(act, u);
-  else if (act === "follow" || act === "unfollow") {
-    el.disabled = true;
-    try {
-      await api("/follow/" + enc(u), { method: act === "follow" ? "POST" : "DELETE" });
+  const u = el.dataset.u, act = el.dataset.act;
+  try {
+    closeListModal();
+    if (act === "profile") openProfile(u);
+    else if (act === "message") openChat(u);
+    else if (act === "follow") {
+      await api("/follow/" + enc(u), { method: "POST" });
       await syncFollowSets();
-      if (!$("listModal").classList.contains("hidden")) {
-        const curKind = $("listTitle").textContent.toLowerCase().includes("following") ? "following" : "followers";
-        await showUsersModal(curKind, profileUser || me.username);
-      }
-      refreshCurrent();
-    } catch (err) { alert(err.message); el.disabled = false; }
-  }
+      if (currentView === "profile") renderProfile(profileUser || u);
+      else if (currentView === "alerts") loadAlerts();
+      else if (currentView === "search") runSearch($("searchQ").value, $("searchRes"), userRow);
+      else if (currentView === "feed") loadFeed();
+    }
+    else if (act === "unfollow") {
+      await api("/follow/" + enc(u), { method: "DELETE" });
+      await syncFollowSets();
+      if (currentView === "profile") renderProfile(profileUser || u);
+      else if (currentView === "alerts") loadAlerts();
+      else if (currentView === "search") runSearch($("searchQ").value, $("searchRes"), userRow);
+      else if (currentView === "feed") loadFeed();
+    }
+    else if (act === "followers" || act === "following") showUsersModal(act, u);
+  } catch (err) { if (err.message !== "login") alert(err.message); }
 });
 
-$("postImg").addEventListener("change", async e => {
-  const f = e.target.files[0]; if (!f) return;
-  pendingPostImage = await resizeImage(f, 1280, 0.82);
-  $("postImgName").textContent = f.name; $("postPreview").src = pendingPostImage; $("postPreview").classList.remove("hidden");
-});
 document.addEventListener("change", async e => {
-  if (e.target.id !== "pAvatar") return;
-  const f = e.target.files[0]; if (!f) return;
-  pendingAvatar = await resizeImage(f, 360, 0.82);
-  $("pHint").textContent = "Nayi PFP ready — Save dabao";
-});
-$("searchQ").addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(async () => {
-    const q = $("searchQ").value.trim(); if (!q) { $("searchRes").innerHTML = ""; return; }
-    const users = await api("/search?q=" + enc(q));
-    $("searchRes").innerHTML = users.map(userRow).join("") || '<div class="card muted">Koi user nahi mila.</div>';
-  }, 250);
-});
-$("dmSearch").addEventListener("input", () => {
-  clearTimeout(dmSearchTimer);
-  dmSearchTimer = setTimeout(async () => {
-    const q = $("dmSearch").value.trim(); if (!q) { $("dmSearchRes").innerHTML = ""; return; }
-    const users = await api("/search?q=" + enc(q));
-    $("dmSearchRes").innerHTML = users.map(u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`).join("") || '<div class="muted">Koi nahi.</div>';
-  }, 250);
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try {
+    if (e.target.id === "postImg") { pendingPostImage = await resizeImage(f, 1080, 0.8); $("postPreview").src = pendingPostImage; $("postPreview").classList.remove("hidden"); $("postImgName").textContent = "Photo ready ✓"; }
+    else if (e.target.id === "pAvatar") { pendingAvatar = await resizeImage(f, 256, 0.85); $("pHint").textContent = "PFP ready, Save dabayein"; }
+    else if (e.target.id === "dmImg") { setDmImage(await resizeImage(f, 900, 0.8)); e.target.value = ""; }
+  } catch (err) { alert("Photo load nahi hui"); }
 });
 
-window.addEventListener("message", e => {
-  const d = e.data; if (!d || d.type !== "jarvesh_auth") return;
-  if (d.token && d.token !== token()) { localStorage.setItem(KEY, d.token); if (!me) afterLogin().catch(() => {}); }
-  else if (!d.token && me) logout();
+window.addEventListener("message", ev => {
+  const d = ev.data;
+  if (!d || d.type !== "jarvesh_open_dm" || !d.username) return;
+  const target = String(d.username).trim().toLowerCase();
+  if (me) openChat(target);
+  else sessionStorage.setItem("jarvesh_pending_dm", target);
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeListModal(); });
-if (token()) afterLogin().catch(() => logout());
+
+const toParam = (new URLSearchParams(location.search).get("to") || "").trim().toLowerCase();
+if (toParam) sessionStorage.setItem("jarvesh_pending_dm", toParam);
+
+setInterval(() => { if (token() && me) { refreshBadges(); syncOnlineList(); } }, 20000);
+if (token()) afterLogin().catch(() => {});
 </script>
 </body>
 </html>
