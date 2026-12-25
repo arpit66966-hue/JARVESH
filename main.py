@@ -48,8 +48,52 @@ app.include_router(games_router)
 app.include_router(parkour_router)
 app.include_router(chat_router)
 
+
+def ensure_social_schema() -> None:
+    """Repair legacy Neon/Postgres columns if chat_module.init_db() missed them."""
+    db_url = (os.getenv("DATABASE_URL") or "").strip()
+    if not db_url:
+        return
+    try:
+        import psycopg
+    except Exception:
+        return
+
+    statements = [
+        "ALTER TABLE posts ADD COLUMN IF NOT EXISTS user_id INTEGER",
+        "ALTER TABLE posts ADD COLUMN IF NOT EXISTS image TEXT",
+        "ALTER TABLE posts ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        "CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id)",
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'author_id'
+            ) THEN
+                EXECUTE 'UPDATE posts SET user_id = author_id WHERE user_id IS NULL';
+            ELSIF EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'owner_id'
+            ) THEN
+                EXECUTE 'UPDATE posts SET user_id = owner_id WHERE user_id IS NULL';
+            END IF;
+        END $$;
+        """,
+    ]
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            for stmt in statements:
+                try:
+                    cur.execute(stmt)
+                except Exception as e:
+                    print("schema repair skip:", repr(e))
+
+
 try:
     init_db()
+    ensure_social_schema()
     print("init_db OK")
 except Exception as e:
     print("init_db failed:", repr(e))
@@ -273,6 +317,11 @@ async def home():
 @app.post("/api/command")
 async def command_api(data: Command):
     return {"reply": answer(data.command)}
+
+
+@app.get("/api/health")
+async def api_health():
+    return {"status": "ok", "db_configured": bool((os.getenv("DATABASE_URL") or "").strip())}
 
 
 @app.get("/health")
