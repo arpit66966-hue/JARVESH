@@ -2,6 +2,7 @@ import base64
 import datetime
 import secrets
 import string
+from collections import defaultdict
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -9,7 +10,7 @@ import cv2
 import numpy as np
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from games import router as games_router
@@ -109,11 +110,14 @@ def answer(raw: str) -> str:
             "open /parkour"
         )
 
+    if "pvp" in text:
+        return "JARVESH PvP (Solo Bot & Multiplayer, Mobile + PC): open /pvp"
+
     if "games" in text or "game" in text:
         return (
             "Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, "
-            "Chess, Hangman, Number Guess, Parkour Rush. Open them here: /games "
-            "(Solo ya Multiplayer dono available hain)."
+            "Chess, Hangman, Number Guess, Parkour Rush, JARVESH PvP. "
+            "Open them here: /games (Solo ya Multiplayer dono available hain)."
         )
 
     if "help" in text:
@@ -138,6 +142,46 @@ def answer(raw: str) -> str:
         return "Good night!"
 
     return "I am JARVESH. Please try another command."
+
+
+# ---------------- PVP ARENA & MULTIPLAYER ----------------
+
+pvp_rooms: dict[str, list[WebSocket]] = defaultdict(list)
+
+
+@app.get("/pvp")
+async def pvp_page():
+    pvp_file = STATIC_DIR / "pvp.html"
+    if not pvp_file.exists():
+        return HTMLResponse("static/pvp.html not found", status_code=404)
+    return FileResponse(str(pvp_file))
+
+
+@app.websocket("/ws/pvp/{room_id}")
+async def pvp_websocket(websocket: WebSocket, room_id: str):
+    await websocket.accept()
+    pvp_rooms[room_id].append(websocket)
+    try:
+        while True:
+            text = await websocket.receive_text()
+            dead = []
+            for peer in list(pvp_rooms[room_id]):
+                if peer is websocket:
+                    continue
+                try:
+                    await peer.send_text(text)
+                except Exception:
+                    dead.append(peer)
+            for peer in dead:
+                if peer in pvp_rooms[room_id]:
+                    pvp_rooms[room_id].remove(peer)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if websocket in pvp_rooms[room_id]:
+            pvp_rooms[room_id].remove(websocket)
+        if not pvp_rooms[room_id]:
+            pvp_rooms.pop(room_id, None)
 
 
 # ---------------- CHAT ROOM SYSTEM ----------------
