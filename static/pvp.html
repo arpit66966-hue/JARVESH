@@ -9,23 +9,26 @@
 html,body{margin:0;height:100%;background:#080f1b;color:#eaf2ff;font-family:Segoe UI,Arial,sans-serif;overflow:hidden}
 #game{position:fixed;inset:0}
 canvas{display:block}
-.cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;opacity:.85;pointer-events:none}
+.cross{position:fixed;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;opacity:.8;pointer-events:none;box-shadow:0 0 4px #000}
 .top{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
-.brand{font-size:22px;font-weight:800;color:#36b7ff;letter-spacing:2px}
+.brand{font-size:22px;font-weight:800;color:#36b7ff;letter-spacing:2px;text-shadow:0 2px 6px #000a}
 .back{pointer-events:auto;color:#7dd3fc;text-decoration:none;background:#101b2bcc;border:1px solid #29415e;padding:8px 12px;border-radius:9px;font-weight:bold}
 .bars{position:fixed;top:64px;left:14px;width:260px;pointer-events:none}
-.bar-label{font-size:12px;color:#9ab0c9;margin-top:8px}
-.bar-bg{height:14px;background:#0b1523;border:1px solid #29415e;border-radius:7px;overflow:hidden}
+.bar-label{font-size:12px;color:#c2d5e9;margin-top:8px;text-shadow:0 1px 3px #000}
+.bar-bg{height:14px;background:#0b1523cc;border:1px solid #29415e;border-radius:7px;overflow:hidden}
 .bar-fill{height:100%;width:100%;transition:width .2s}
-.you-fill{background:#22c55e}
-.bot-fill{background:#ef4444}
+.you-fill{background:linear-gradient(90deg,#16a34a,#22c55e)}
+.bot-fill{background:linear-gradient(90deg,#b91c1c,#ef4444)}
 .score{position:fixed;top:64px;right:14px;background:#101b2bcc;border:1px solid #29415e;border-radius:10px;padding:10px 14px;font-size:14px;pointer-events:none}
 .hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#101b2bcc;border:1px solid #29415e;padding:8px 14px;border-radius:9px;font-size:13px;color:#c2d5e9;white-space:nowrap;pointer-events:none}
-.flash{position:fixed;inset:0;background:#ef4444;opacity:0;transition:opacity .15s;pointer-events:none}
+.flash{position:fixed;inset:0;background:radial-gradient(circle,transparent 45%,#ef4444aa);opacity:0;transition:opacity .15s;pointer-events:none}
 .overlay{position:fixed;inset:0;background:#080f1bdd;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding:20px}
 .overlay.hidden{display:none}
 .overlay h1{color:#36b7ff;margin:0;font-size:34px;letter-spacing:2px}
-.overlay p{color:#9ab0c9;margin:0;max-width:420px;line-height:1.5}
+.overlay p{color:#9ab0c9;margin:0;max-width:440px;line-height:1.5}
+.ctrl{color:#c2d5e9;font-size:14px;line-height:1.8;background:#101b2b;border:1px solid #29415e;border-radius:10px;padding:12px 16px;max-width:440px}
+.settings{display:none;color:#c2d5e9;font-size:14px;background:#101b2b;border:1px solid #29415e;border-radius:10px;padding:12px 16px;max-width:440px}
+.settings input{width:220px;vertical-align:middle}
 .btn{background:#168bd0;color:#fff;border:0;border-radius:9px;padding:12px 26px;font-weight:bold;font-size:16px;cursor:pointer}
 .btn.green{background:#176b4d}
 </style>
@@ -48,24 +51,41 @@ canvas{display:block}
 </div>
 
 <div class="score" id="score">Kills: 0 · Deaths: 0</div>
-<div class="hint">WASD chalo · Space jump · Mouse dekho · Click = talwar · Esc = pause</div>
+<div class="hint">WASD chalo · Shift daudo · Ctrl jhuko · Space jump · Left click = talwar · Right click (hold) = dhal · Esc = pause</div>
 <div class="flash" id="flash"></div>
 
 <div class="overlay" id="overlay">
 <h1 id="ovTitle">JARVESH PvP</h1>
-<p id="ovMsg">Bot ke saath Minecraft jaisi PvP fight. Ye laptop/PC par best chalega, phone par mouse control kaam nahi karega.</p>
+<p id="ovMsg">Bot ke saath Minecraft jaisi PvP fight.</p>
+<div class="ctrl" id="ovCtrl">
+WASD = chalna · Shift = daudna · Ctrl = jhukna · Space = jump<br>
+Mouse = dekhna · Left click = talwar · Right click (hold) = dhal<br>
+Esc = pause
+</div>
+<div class="settings" id="ovSettings">
+Mouse sensitivity: <input type="range" id="sens" min="0.4" max="3" step="0.1" value="1"> <span id="sensVal">1.0</span>
+</div>
 <button class="btn green" id="ovBtn">PLAY</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+// ---------- SETTINGS ----------
+let sens = 1;
+const sensInput = document.getElementById('sens');
+sensInput.addEventListener('input', () => {
+  sens = parseFloat(sensInput.value);
+  document.getElementById('sensVal').textContent = sens.toFixed(1);
+});
+
 // ---------- WORLD ----------
-const WORLD = 24;
+const WORLD = 28;
+const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
 const heights = [];
 for (let i = 0; i < WORLD; i++) {
   heights.push([]);
   for (let j = 0; j < WORLD; j++) {
-    const h = Math.round(2 + Math.sin(i * 0.6) * 0.9 + Math.cos(j * 0.5) * 0.9 + (Math.random() - 0.5) * 0.6);
+    const h = Math.round(2 + Math.sin(i * 0.5) * 0.9 + Math.cos(j * 0.45) * 0.9 + (Math.random() - 0.5) * 0.7);
     heights[i].push(Math.max(1, Math.min(3, h)));
   }
 }
@@ -79,8 +99,8 @@ const STEP = 1.1;
 
 // ---------- THREE SETUP ----------
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fd3f5);
-scene.fog = new THREE.Fog(0x9fd3f5, 25, 55);
+scene.background = new THREE.Color(0x8ecbf2);
+scene.fog = new THREE.Fog(0x8ecbf2, 24, 62);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
 camera.rotation.order = 'YXZ';
@@ -89,22 +109,40 @@ scene.add(camera);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 document.getElementById('game').appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-sun.position.set(10, 20, 10);
+// Lighting: sky light + warm sun with soft shadows
+scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x4a3b2a, 0.7));
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.15);
+sun.position.set(12, 22, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 70 });
+sun.shadow.bias = -0.0008;
 scene.add(sun);
 
-// Minecraft-style pixel textures
-function makeTexture(base, noise) {
+// Ground beyond the map
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(300, 300),
+  new THREE.MeshStandardMaterial({ color: 0x3f7a34, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Pixel textures (Minecraft style)
+function makeTex(draw) {
   const c = document.createElement('canvas');
   c.width = c.height = 16;
   const g = c.getContext('2d');
   for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
-    const n = (Math.random() - 0.5) * noise;
-    const col = base.map(v => Math.max(0, Math.min(255, Math.round(v + n))));
-    g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+    const [r, gr, b, n] = draw(x, y);
+    const v = (Math.random() - 0.5) * n;
+    g.fillStyle = `rgb(${clamp(r + v)},${clamp(gr + v)},${clamp(b + v)})`;
     g.fillRect(x, y, 1, 1);
   }
   const t = new THREE.CanvasTexture(c);
@@ -112,46 +150,59 @@ function makeTexture(base, noise) {
   t.minFilter = THREE.NearestFilter;
   return t;
 }
-const makeMat = (base, noise) => new THREE.MeshLambertMaterial({ map: makeTexture(base, noise) });
-const grassMat = makeMat([96, 168, 64], 30);
-const dirtMat = makeMat([134, 96, 67], 28);
-const stoneMat = makeMat([128, 128, 128], 24);
+const blockMat = map => new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
+const grassTop = blockMat(makeTex(() => [86, 160, 58, 40]));
+const dirt = blockMat(makeTex(() => [134, 96, 67, 30]));
+const grassSide = blockMat(makeTex((x, y) => y < 4 ? [86, 160, 58, 40] : [134, 96, 67, 30]));
+const stone = blockMat(makeTex(() => [125, 125, 128, 26]));
 
 // Face order: +x, -x, +y(top), -y(bottom), +z, -z
-const topArr = [dirtMat, dirtMat, grassMat, dirtMat, dirtMat, dirtMat];
-const midArr = [dirtMat, dirtMat, dirtMat, dirtMat, dirtMat, dirtMat];
-const stoneArr = [stoneMat, stoneMat, stoneMat, stoneMat, stoneMat, stoneMat];
+const topMats = [grassSide, grassSide, grassTop, dirt, grassSide, grassSide];
+const midMats = [dirt, dirt, dirt, dirt, dirt, dirt];
+const bottomMats = [stone, stone, stone, stone, stone, stone];
 
 const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
 for (let ix = 0; ix < WORLD; ix++) for (let iz = 0; iz < WORLD; iz++) {
   const h = heights[ix][iz];
   const cx = ix - WORLD / 2 + 0.5, cz = iz - WORLD / 2 + 0.5;
   for (let k = 0; k < h; k++) {
-    const mats = k === h - 1 ? topArr : (k === 0 ? stoneArr : midArr);
+    const mats = k === h - 1 ? topMats : (k === 0 ? bottomMats : midMats);
     const m = new THREE.Mesh(cubeGeo, mats);
     m.position.set(cx, k + 0.5, cz);
+    m.castShadow = true;
+    m.receiveShadow = true;
     scene.add(m);
   }
 }
 
 // Talwar (camera ke saath)
 const sword = new THREE.Group();
-const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.08), new THREE.MeshLambertMaterial({ color: 0x6b4423 }));
+const handle = new THREE.Mesh(
+  new THREE.BoxGeometry(0.08, 0.3, 0.08),
+  new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8 })
+);
 handle.position.y = -0.15;
-const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.03), new THREE.MeshLambertMaterial({ color: 0xd9e2ea }));
+const blade = new THREE.Mesh(
+  new THREE.BoxGeometry(0.1, 0.7, 0.03),
+  new THREE.MeshStandardMaterial({ color: 0xd9e2ea, metalness: 0.8, roughness: 0.25 })
+);
 blade.position.y = 0.25;
+handle.castShadow = blade.castShadow = true;
 sword.add(handle, blade);
-sword.position.set(0.35, -0.3, -0.55);
 camera.add(sword);
+const SWORD_REST = new THREE.Vector3(0.35, -0.3, -0.55);
+const SWORD_BLOCK = new THREE.Vector3(0.05, -0.18, -0.45);
 
-// Character (bot ke liye)
+// Character figure (bot)
 function makeFigure(shirtColor) {
   const g = new THREE.Group();
-  const mat = c => new THREE.MeshLambertMaterial({ color: c });
-  const shirt = mat(shirtColor), skin = mat(0xf1c27d), pants = mat(0x2c3e70);
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.8 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.8 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x2c3e70, roughness: 0.9 });
   const add = (geo, m, x, y, z) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
+    mesh.castShadow = true;
     g.add(mesh);
   };
   add(new THREE.BoxGeometry(0.25, 0.7, 0.25), pants, -0.15, 0.35, 0);
@@ -167,16 +218,55 @@ function flashFigure(fig) {
   fig.userData.materials.forEach(m => m.emissive.setHex(0x770000));
   setTimeout(() => fig.userData.materials.forEach(m => m.emissive.setHex(0)), 120);
 }
-
 const botGroup = makeFigure(0xdc2626);
 scene.add(botGroup);
 
+// Hit particles
+const partGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+const partMat = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
+const particles = [];
+function spawnHit(x, y, z) {
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(partGeo, partMat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    particles.push({
+      m,
+      v: new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4),
+      life: 0.6
+    });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.v.y -= 12 * dt;
+    p.m.position.addScaledVector(p.v, dt);
+    p.m.rotation.x += dt * 8;
+    if (p.life <= 0) {
+      scene.remove(p.m);
+      particles.splice(i, 1);
+    }
+  }
+}
+
 // ---------- STATE ----------
-const player = { x: 0, y: 0, z: 0, vy: 0, onGround: true, hp: 100, cd: 0 };
-const bot = { x: 0, y: 0, z: 0, vy: 0, onGround: true, hp: 100, cd: 0, alive: true, respawnT: 0 };
-let yaw = 0, pitch = 0, swing = 1;
+const player = {
+  x: 0, y: 0, z: 0, vy: 0, onGround: true,
+  hp: 100, cd: 0, lastHit: 0,
+  eye: 1.6, crouch: false, sprint: false, moving: false, blocking: false
+};
+const bot = {
+  x: 0, y: 0, z: 0, vy: 0, onGround: true,
+  hp: 100, cd: 0, alive: true, respawnT: 0,
+  think: 0, strafe: 1, retreatT: 0
+};
+let yaw = 0, pitch = 0;
+let swingT = 1, blockAmt = 0, bobT = 0, bobAmt = 0;
 let kills = 0, deaths = 0;
 let state = 'menu'; // menu | playing | paused | dead
+let rmb = false;
 const keys = {};
 
 function placeEntity(e, x, z) {
@@ -186,7 +276,7 @@ function randomSpawnAwayFrom(x, z) {
   for (let i = 0; i < 60; i++) {
     const rx = (Math.random() - 0.5) * (WORLD - 4);
     const rz = (Math.random() - 0.5) * (WORLD - 4);
-    if (Math.hypot(rx - x, rz - z) > 9) return [rx, rz];
+    if (Math.hypot(rx - x, rz - z) > 10) return [rx, rz];
   }
   return [0, 0];
 }
@@ -207,17 +297,30 @@ function moveEntity(e, dx, dz, speed, dt) {
 }
 
 function updatePlayer(dt) {
-  let mx = 0, mz = 0;
+  const fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  const side = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  if (keys.KeyW) { mx += fx; mz += fz; }
-  if (keys.KeyS) { mx -= fx; mz -= fz; }
-  if (keys.KeyD) { mx += rx; mz += rz; }
-  if (keys.KeyA) { mx -= rx; mz -= rz; }
+  let mx = fx * fwd + rx * side;
+  let mz = fz * fwd + rz * side;
   const len = Math.hypot(mx, mz);
   if (len > 0) { mx /= len; mz /= len; }
-  if (keys.Space && player.onGround) { player.vy = 8.5; player.onGround = false; }
-  moveEntity(player, mx, mz, 5.5, dt);
+
+  player.moving = len > 0 && player.onGround;
+  player.crouch = !!(keys.ControlLeft || keys.ControlRight);
+  player.blocking = rmb && !player.crouch;
+  player.sprint = !!keys.ShiftLeft && fwd > 0 && !player.crouch && !player.blocking;
+
+  let speed = 5.2;
+  if (player.crouch) speed = 2.2;
+  else if (player.blocking) speed = 2.8;
+  else if (player.sprint) speed = 8.2;
+
+  if (keys.Space && player.onGround && !player.crouch) {
+    player.vy = 8.2;
+    player.onGround = false;
+  }
+  moveEntity(player, mx, mz, speed, dt);
   player.cd -= dt;
 }
 
@@ -227,36 +330,62 @@ function updateBot(dt) {
     if (bot.respawnT <= 0) {
       const [x, z] = randomSpawnAwayFrom(player.x, player.z);
       placeEntity(bot, x, z);
-      bot.hp = 100; bot.alive = true; bot.cd = 0;
-      botGroup.visible = true;
+      bot.hp = 100; bot.alive = true; bot.cd = 0; bot.retreatT = 0;
     }
     return;
   }
+
   const dx = player.x - bot.x, dz = player.z - bot.z;
   const d = Math.hypot(dx, dz) || 1;
+  const tx = dx / d, tz = dz / d;
   botGroup.rotation.y = Math.atan2(dx, dz);
-  if (d > 2.0) moveEntity(bot, dx / d, dz / d, 3.4, dt);
-  else gravity(bot, dt);
+
+  // Bot AI: circle around player, sometimes change direction
+  bot.think -= dt;
+  if (bot.think <= 0) {
+    bot.think = 0.6 + Math.random() * 0.8;
+    bot.strafe = Math.random() < 0.5 ? -1 : 1;
+  }
+
+  let mx = 0, mz = 0;
+  if (bot.retreatT > 0) {
+    bot.retreatT -= dt;
+    mx = -tx; mz = -tz;
+  } else {
+    if (d > 2.0) { mx = tx; mz = tz; }
+    else if (d < 1.4) { mx = -tx * 0.6; mz = -tz * 0.6; }
+    mx += -tz * bot.strafe * 0.7;
+    mz += tx * bot.strafe * 0.7;
+  }
+  const ml = Math.hypot(mx, mz) || 1;
+  const speed = bot.retreatT > 0 ? 4.2 : 3.4;
+  moveEntity(bot, mx / ml, mz / ml, speed, dt);
+
+  // Bot attacks when close, weaker if player is blocking
   bot.cd -= dt;
-  if (d <= 2.3 && bot.cd <= 0 && player.hp > 0) {
+  if (d <= 2.4 && bot.cd <= 0 && player.hp > 0) {
     bot.cd = 1.1;
-    damagePlayer(8);
+    damagePlayer(player.blocking ? 2.5 : 8);
   }
 }
 
 function playerAttack() {
-  if (state !== 'playing' || player.cd > 0) return;
+  if (state !== 'playing' || player.cd > 0 || player.blocking) return;
   player.cd = 0.45;
-  swing = 0;
+  swingT = 0;
   if (!bot.alive) return;
+
   const dx = bot.x - player.x, dz = bot.z - player.z;
   const d = Math.hypot(dx, dz) || 1;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   const facing = (dx * fx + dz * fz) / d;
+
   if (d <= 3.2 && facing > 0.5) {
     bot.hp = Math.max(0, bot.hp - 12);
-    bot.x = Math.max(-EDGE, Math.min(EDGE, bot.x + (dx / d) * 0.8));
-    bot.z = Math.max(-EDGE, Math.min(EDGE, bot.z + (dz / d) * 0.8));
+    spawnHit(bot.x, bot.y + 1.1, bot.z);
+    bot.x = Math.max(-EDGE, Math.min(EDGE, bot.x + (dx / d) * 0.6));
+    bot.z = Math.max(-EDGE, Math.min(EDGE, bot.z + (dz / d) * 0.6));
+    bot.retreatT = 0.6;
     flashFigure(botGroup);
     if (bot.hp <= 0) killBot();
   }
@@ -264,17 +393,18 @@ function playerAttack() {
 
 function killBot() {
   bot.alive = false;
-  bot.respawnT = 2.5;
-  botGroup.visible = false;
+  bot.respawnT = 3;
   kills++;
 }
 
 function damagePlayer(n) {
   if (state !== 'playing') return;
   player.hp = Math.max(0, player.hp - n);
+  player.lastHit = performance.now();
   const f = document.getElementById('flash');
-  f.style.opacity = '0.35';
+  f.style.opacity = '0.5';
   setTimeout(() => f.style.opacity = '0', 150);
+  spawnHit(player.x, player.y + 1.2, player.z);
   if (player.hp <= 0) die();
 }
 
@@ -283,12 +413,16 @@ const overlay = document.getElementById('overlay');
 const ovTitle = document.getElementById('ovTitle');
 const ovMsg = document.getElementById('ovMsg');
 const ovBtn = document.getElementById('ovBtn');
+const ovCtrl = document.getElementById('ovCtrl');
+const ovSettings = document.getElementById('ovSettings');
 
-function showOverlay(title, msg, btnText, onClick) {
+function showOverlay(title, msg, btnText, onClick, paused = false) {
   ovTitle.textContent = title;
   ovMsg.textContent = msg;
   ovBtn.textContent = btnText;
   ovBtn.onclick = onClick;
+  ovCtrl.style.display = paused ? 'none' : 'block';
+  ovSettings.style.display = paused ? 'block' : 'none';
   overlay.classList.remove('hidden');
 }
 function startFight() {
@@ -300,61 +434,114 @@ function die() {
   state = 'dead';
   player.hp = 0;
   deaths++;
+  rmb = false;
   document.exitPointerLock();
   showOverlay('Tum haar gaye', 'Bot ne tumhe maar diya. Phir se ladna chahte ho?', 'RESPAWN', respawn);
 }
 function respawn() {
   placeEntity(player, -8, -8);
-  player.hp = 100;
-  player.cd = 0;
+  player.hp = 100; player.cd = 0; player.lastHit = 0;
   placeEntity(bot, 8, 8);
-  bot.hp = 100; bot.alive = true; bot.cd = 0;
-  botGroup.visible = true;
+  bot.hp = 100; bot.alive = true; bot.cd = 0; bot.retreatT = 0;
   yaw = 0; pitch = 0;
   showOverlay('Taiyaar ho?', 'Ek baar phir fight shuru karein.', 'FIGHT', startFight);
 }
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
-  if (!locked && state === 'playing') {
-    state = 'paused';
-    showOverlay('Paused', 'Fight rok di gayi hai.', 'RESUME', startFight);
+  if (!locked) {
+    rmb = false;
+    for (const k in keys) keys[k] = false;
+    if (state === 'playing') {
+      state = 'paused';
+      showOverlay('Paused', 'Fight rok di gayi hai. Sensitivity badal sakte hain.', 'RESUME', startFight, true);
+    }
   }
 });
 
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== renderer.domElement) return;
-  yaw -= e.movementX * 0.0022;
-  pitch -= e.movementY * 0.0022;
+  yaw -= e.movementX * 0.0022 * sens;
+  pitch -= e.movementY * 0.0022 * sens;
   pitch = Math.max(-1.4, Math.min(1.4, pitch));
 });
 document.addEventListener('mousedown', e => {
-  if (e.button === 0 && document.pointerLockElement === renderer.domElement) playerAttack();
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) playerAttack();
+  if (e.button === 2) rmb = true;
 });
+document.addEventListener('mouseup', e => {
+  if (e.button === 2) rmb = false;
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault());
+
 addEventListener('keydown', e => {
-  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)) {
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ControlLeft', 'ControlRight'].includes(e.code)) {
     keys[e.code] = true;
     e.preventDefault();
   }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+  rmb = false;
+});
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 
+// ---------- CAMERA & SWORD ----------
+function updateCamera(dt) {
+  const eyeTarget = player.crouch ? 1.0 : 1.6;
+  player.eye += (eyeTarget - player.eye) * Math.min(1, dt * 12);
+
+  if (player.moving) bobT += dt * (player.sprint ? 14 : 9);
+  bobAmt += ((player.moving ? 1 : 0) - bobAmt) * Math.min(1, dt * 8);
+
+  camera.position.set(
+    player.x,
+    player.y + player.eye + Math.sin(bobT) * 0.04 * bobAmt,
+    player.z
+  );
+  camera.rotation.set(pitch, yaw, 0);
+
+  const fovTarget = player.sprint ? 82 : 75;
+  const newFov = camera.fov + (fovTarget - camera.fov) * Math.min(1, dt * 6);
+  if (Math.abs(newFov - camera.fov) > 0.01) {
+    camera.fov = newFov;
+    camera.updateProjectionMatrix();
+  }
+}
+
+function updateSword(dt) {
+  swingT = Math.min(1, swingT + dt * 5);
+  blockAmt += ((player.blocking ? 1 : 0) - blockAmt) * Math.min(1, dt * 10);
+  const s = Math.sin(swingT * Math.PI);
+  sword.position.lerpVectors(SWORD_REST, SWORD_BLOCK, blockAmt);
+  sword.rotation.x = -0.4 - s * 1.1 - blockAmt * 0.7;
+  sword.rotation.z = -s * 0.6 + blockAmt * 0.3;
+}
+
 // ---------- HUD ----------
 function updateHUD() {
   document.getElementById('youFill').style.width = player.hp + '%';
   document.getElementById('botFill').style.width = bot.hp + '%';
-  document.getElementById('score').textContent = `Kills: ${kills} · Deaths: ${deaths}`;
+  const block = player.blocking ? ' · DHAL' : '';
+  document.getElementById('score').textContent = `Kills: ${kills} · Deaths: ${deaths}${block}`;
 }
 
 // ---------- SETUP & LOOP ----------
 placeEntity(player, -8, -8);
 placeEntity(bot, 8, 8);
-showOverlay('JARVESH PvP', 'Bot ke saath Minecraft jaisi PvP fight. Ye laptop/PC par best chalega, phone par mouse control kaam nahi karega.', 'PLAY', startFight);
+showOverlay(
+  'JARVESH PvP',
+  'Bot ke saath Minecraft jaisi PvP fight. Ye laptop/PC par best chalega.',
+  'PLAY',
+  startFight
+);
 
 let last = performance.now();
 function loop(now) {
@@ -364,15 +551,18 @@ function loop(now) {
   if (state === 'playing') {
     updatePlayer(dt);
     updateBot(dt);
-    swing = Math.min(1, swing + dt * 4);
+    if (player.hp > 0 && player.hp < 100 && now - player.lastHit > 4000) {
+      player.hp = Math.min(100, player.hp + dt * 8);
+    }
   }
 
-  camera.position.set(player.x, player.y + 1.6, player.z);
-  camera.rotation.y = yaw;
-  camera.rotation.x = pitch;
-  sword.rotation.x = -0.9 - Math.sin(swing * Math.PI) * 0.9;
+  updateCamera(dt);
+  updateSword(dt);
+  updateParticles(dt);
 
   botGroup.position.set(bot.x, bot.y, bot.z);
+  botGroup.visible = bot.alive;
+
   updateHUD();
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
