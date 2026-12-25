@@ -48,11 +48,14 @@ input:-webkit-autofill,textarea:-webkit-autofill{-webkit-text-fill-color:#f1f5f9
 .comment{display:flex;gap:8px;margin-top:8px}
 .comment .txt{background:#0b1220;border-radius:10px;padding:7px 10px;flex:1;min-width:0}
 .bubble{max-width:75%;padding:8px 12px;border-radius:12px;margin:6px 0;word-break:break-word;white-space:pre-wrap}
+.bubble .meta{font-size:10px;opacity:.7;margin-top:3px;text-align:right}
 .me{background:#075985;margin-left:auto}
 .them{background:#1b2b40}
 .chatbox{height:50vh;max-height:420px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
 .thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
 .thread:hover{background:#16253c}
+.thread.active{background:#182b47;outline:1px solid var(--tick)}
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#17253b;color:var(--tick);border:1px solid var(--border)}
 .overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
 .callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(580px,100%);text-align:center}
 .vids{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
@@ -65,7 +68,10 @@ input:-webkit-autofill,textarea:-webkit-autofill{-webkit-text-fill-color:#f1f5f9
 
 <div class="topbar">
   <div class="brand" onclick="show('feed')">JARVESH</div>
-  <button id="logoutBtn" class="logout hidden" onclick="logout()">Logout</button>
+  <div class="row">
+    <span id="wsStatus" class="pill hidden">Offline</span>
+    <button id="logoutBtn" class="logout hidden" onclick="logout()">Logout</button>
+  </div>
 </div>
 
 <main>
@@ -106,6 +112,10 @@ input:-webkit-autofill,textarea:-webkit-autofill{-webkit-text-fill-color:#f1f5f9
 
     <section id="v-messages" class="hidden">
       <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <b>Direct Messages</b>
+          <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="loadThreads()">Refresh</button>
+        </div>
         <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
         <div id="dmSearchRes"></div>
         <div id="threads"></div>
@@ -145,10 +155,30 @@ const token = () => localStorage.getItem(KEY) || "";
 const enc = s => encodeURIComponent(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null, searchTimer, dmTimer;
+let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null, searchTimer, dmTimer, wsRetryTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
+const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+function setWSStatus(state) {
+  const el = $("wsStatus");
+  if (!me) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  if (state === "live") {
+    el.textContent = "Live";
+    el.style.color = "#4ade80";
+    el.style.borderColor = "#166534";
+  } else if (state === "reconnecting") {
+    el.textContent = "Reconnecting...";
+    el.style.color = "#facc15";
+    el.style.borderColor = "#854d0e";
+  } else {
+    el.textContent = "Offline";
+    el.style.color = "#fca5a5";
+    el.style.borderColor = "#991b1b";
+  }
+}
 
 // ---------- API ----------
 async function api(path, opts = {}) {
@@ -249,6 +279,7 @@ async function afterLogin() {
   $("app").classList.remove("hidden");
   $("nav").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
+  setWSStatus("reconnecting");
   connectWS();
   show("feed");
   refreshBadges();
@@ -263,10 +294,14 @@ function logout() {
     fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token() } }).catch(() => {});
   }
   localStorage.removeItem(KEY);
+  clearTimeout(wsRetryTimer);
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   endCall(false);
+  seenMsgIds.clear();
   me = null;
   dmPartner = null;
+  setWSStatus("offline");
+  $("wsStatus").classList.add("hidden");
   $("app").classList.add("hidden");
   $("nav").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
@@ -489,15 +524,18 @@ async function loadAlerts() {
   setBadge("bNotif", 0);
 }
 
-// ---------- MESSAGES ----------
+// ---------- MESSAGES (DM) ----------
 async function loadThreads() {
   const d = await api("/dm/threads");
   $("threads").innerHTML =
     d.threads.map(t => `
-      <div class="thread" data-act="message" data-u="${esc(t.username)}">
+      <div class="thread ${dmPartner === t.username ? "active" : ""}" data-act="message" data-u="${esc(t.username)}">
         ${av(t)}
         <div style="flex:1;min-width:0">
-          <div><b>${esc(t.display_name)}</b>${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</div>
+          <div class="row" style="justify-content:space-between">
+            <span><b>${esc(t.display_name)}</b>${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</span>
+            ${t.created_at ? `<span class="muted">${esc(t.created_at)}</span>` : ""}
+          </div>
           <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>
         </div>
       </div>`).join("") || '<div class="muted">Abhi koi chat nahi.</div>';
@@ -506,6 +544,8 @@ async function loadThreads() {
 async function openChat(username) {
   show("messages");
   dmPartner = username;
+  $("dmSearch").value = "";
+  $("dmSearchRes").innerHTML = "";
   const p = await api("/users/" + enc(username));
   const pane = $("chatPane");
   pane.classList.remove("hidden");
@@ -521,47 +561,82 @@ async function openChat(username) {
       <div id="chatbox" class="chatbox"></div>
       <form class="row" style="margin-top:8px" onsubmit="sendDM(event)">
         <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
-        <button class="btn">Send</button>
+        <button id="dmSendBtn" class="btn">Send</button>
       </form>
     </div>`;
   const msgs = await api("/messages/" + enc(username));
-  msgs.forEach(m => bubble(m.sender, m.body));
+  msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id));
+  $("dmInput").focus();
   loadThreads();
   refreshBadges();
 }
 
-function bubble(sender, text) {
+function bubble(sender, text, createdAt = "", msgId = null) {
   const box = $("chatbox");
   if (!box) return;
+  if (msgId != null) {
+    const key = "m_" + msgId;
+    if (seenMsgIds.has(key)) return;
+    seenMsgIds.add(key);
+  }
   const d = document.createElement("div");
   d.className = "bubble " + (sender === me.username ? "me" : "them");
-  d.textContent = text;
+  const bodyEl = document.createElement("div");
+  bodyEl.textContent = text;
+  d.appendChild(bodyEl);
+  if (createdAt) {
+    const metaEl = document.createElement("div");
+    metaEl.className = "meta";
+    metaEl.textContent = createdAt;
+    d.appendChild(metaEl);
+  }
   box.appendChild(d);
   box.scrollTop = box.scrollHeight;
 }
 
-function sendDM(e) {
+async function sendDM(e) {
   e.preventDefault();
   const el = $("dmInput");
+  const btn = $("dmSendBtn");
   const body = el.value.trim();
   if (!body || !dmPartner) return;
-  if (!ws || ws.readyState !== 1) { alert("Connection nahi hai, thodi der baad try karo"); return; }
-  ws.send(JSON.stringify({ to: dmPartner, body }));
-  el.value = "";
+
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ to: dmPartner, body }));
+    el.value = "";
+    return;
+  }
+
+  // Fallback to REST if WebSocket is temporarily down
+  btn.disabled = true;
+  try {
+    const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: { body } });
+    bubble(me.username, body, res.created_at || "Just now", res.id);
+    el.value = "";
+    loadThreads();
+  } catch (err) {
+    alert("Message send nahi hua: " + err.message);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // ---------- LIVE SOCKET ----------
 function connectWS() {
   if (!token()) return;
+  clearTimeout(wsRetryTimer);
   const proto = location.protocol === "https:" ? "wss://" : "ws://";
   const sock = new WebSocket(proto + location.host + "/api/ws/" + token());
   ws = sock;
+  sock.onopen = () => {
+    if (ws === sock) setWSStatus("live");
+  };
   sock.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.error) { alert(m.error); return; }
     if (m.type === "dm") {
       const partner = m.from === me.username ? m.to : m.from;
-      if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body);
+      if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body, m.created_at, m.id);
       if (currentView === "messages") loadThreads();
       refreshBadges();
     } else if (m.type === "signal") {
@@ -569,8 +644,14 @@ function connectWS() {
     }
   };
   sock.onclose = () => {
-    if (ws === sock) ws = null;
-    if (token()) setTimeout(connectWS, 4000);
+    if (ws === sock) {
+      ws = null;
+      setWSStatus("reconnecting");
+    }
+    if (token()) wsRetryTimer = setTimeout(connectWS, 4000);
+  };
+  sock.onerror = () => {
+    if (ws === sock) setWSStatus("offline");
   };
 }
 
@@ -640,7 +721,7 @@ async function onSignal(m) {
     if (RTC.pc || RTC.offer) { sendTo(m.from, { type: "decline" }, m.kind); return; }
     RTC.partner = m.from;
     RTC.kind = m.kind || "voice";
-    RTC.offer = d;
+    RTC.offer = { type: "offer", sdp: d.sdp };
     $("vids").classList.add("hidden");
     showCall(
       "Incoming " + (RTC.kind === "video" ? "video" : "voice") + " call: @" + m.from,
@@ -649,7 +730,7 @@ async function onSignal(m) {
     );
   } else if (d.type === "answer") {
     if (RTC.pc) {
-      await RTC.pc.setRemoteDescription(d);
+      await RTC.pc.setRemoteDescription({ type: "answer", sdp: d.sdp });
       await flushCands();
     }
   } else if (d.type === "candidate") {
