@@ -1,8 +1,6 @@
 import os
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 try:
@@ -13,44 +11,30 @@ except ImportError:
     dict_row = None
 
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
-ADMIN_USERNAME = (os.getenv("ADMIN_USERNAME") or "hacker_boyz_99").strip()
+ADMIN_USERNAME = (os.getenv("ADMIN_USERNAME") or "hacker_boyz_99").strip().lower()
 
-app = FastAPI(title="JARVESH Social")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-if os.path.isdir("static"):
-    app.mount("/static", StaticFiles(directory="static"), name="static")
+router = APIRouter(tags=["jarvesh-posts"])
+app = FastAPI(title="JARVESH Chat Module")
 
 
-def get_conn():
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL set nahi hai")
-    if psycopg is None:
-        raise RuntimeError("psycopg install nahi hai")
+def _default_get_conn():
+    if not DATABASE_URL or psycopg is None:
+        raise RuntimeError("DATABASE_URL ya psycopg configured nahi hai")
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
-def _extract_bearer_token(request: Request) -> str:
-    auth = request.headers.get("Authorization") or ""
+def _default_get_current_user(request: Request):
+    auth = (request.headers.get("Authorization") or "").strip()
+    token = ""
     if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
-    return (request.cookies.get("jarvesh_token") or "").strip()
-
-
-def get_current_user(request: Request):
-    token = _extract_bearer_token(request)
+        token = auth[7:].strip()
+    if not token:
+        token = (request.cookies.get("jarvesh_token") or request.cookies.get("token") or "").strip()
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login zaroori hai")
 
-    with get_conn() as conn:
-        row = conn.execute(
+    with _default_get_conn() as conn:
+        for query in (
             """
             SELECT u.id, u.username, COALESCE(u.verified, FALSE) AS verified
             FROM sessions s
@@ -58,35 +42,68 @@ def get_current_user(request: Request):
             WHERE s.token = %s
             LIMIT 1
             """,
-            (token,),
-        ).fetchone()
+            """
+            SELECT id, username, COALESCE(verified, FALSE) AS verified
+            FROM users
+            WHERE username = %s
+            LIMIT 1
+            """,
+        ):
+            try:
+                row = conn.execute(query, (token,)).fetchone()
+                if row:
+                    return dict(row)
+            except Exception:
+                continue
 
-        if not row:
-            # Fallback agar token directly username/id ho ya sessions table alag ho
-            row = conn.execute(
-                """
-                SELECT id, username, COALESCE(verified, FALSE) AS verified
-                FROM users
-                WHERE username = %s
-                LIMIT 1
-                """,
-                (token,),
-            ).fetchone()
-
-    if not row:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
-    return dict(row)
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
 
-def is_admin_user(user: dict) -> bool:
-    username = (user.get("username") or "").strip()
-    return bool(ADMIN_USERNAME and username == ADMIN_USERNAME)
+def _resolve_get_conn():
+    g = globals()
+    fn = g.get("get_conn")
+    return fn if callable(fn) else _default_get_conn
 
 
-def init_db():
-    if not DATABASE_URL or psycopg is None:
-        return
-    with get_conn() as conn:
+def _resolve_get_current_user():
+    g = globals()
+    fn = g.get("get_current_user")
+    return fn if callable(fn) else _default_get_current_user
+
+
+def _row_dict(row, cols):
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return dict(row)
+    if hasattr(row, "_mapping"):
+        return dict(row._mapping)
+    return {cols[i]: row[i] for i in range(len(cols))}
+
+
+def _user_id(user):
+    if isinstance(user, dict):
+        return user.get("id")
+    return getattr(user, "id", None)
+
+
+def _user_name(user) -> str:
+    val = user.get("username") if isinstance(user, dict) else getattr(user, "username", "")
+    return (val or "").strip()
+
+
+def _user_verified(user) -> bool:
+    val = user.get("verified", False) if isinstance(user, dict) else getattr(user, "verified", False)
+    return bool(val)
+
+
+def _is_admin(user) -> bool:
+    return bool(ADMIN_USERNAME and _user_name(user).lower() == ADMIN_USERNAME)
+
+
+def init_posts_table():
+    get_conn_fn = _resolve_get_conn()
+    with get_conn_fn() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS posts (
@@ -101,37 +118,26 @@ def init_db():
         conn.commit()
 
 
-@app.on_event("startup")
-def on_startup():
+@router.on_event("startup")
+def _on_startup():
     try:
-        init_db()
+        init_posts_table()
     except Exception as exc:
-        print(f"DB init warning: {exc}")
+        print(f"Posts table init warning: {exc}")
 
 
 class PostCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=1000)
 
 
-router = APIRouter(prefix="/api", tags=["jarvesh"])
+@router.get("/api/posts")
+def get_all_posts(request: Request):
+    user = _resolve_get_current_user()(request)
+    uid = _user_id(user)
+    admin = _is_admin(user)
+    cols = ["id", "user_id", "content", "created_at", "username", "verified"]
 
-
-@router.get("/me")
-def api_me(user=Depends(get_current_user)):
-    return {
-        "id": user["id"],
-        "username": user["username"],
-        "verified": bool(user.get("verified", False)),
-        "is_admin": is_admin_user(user),
-    }
-
-
-@router.get("/posts")
-def get_all_posts(user=Depends(get_current_user)):
-    current_id = user["id"]
-    admin = is_admin_user(user)
-
-    with get_conn() as conn:
+    with _resolve_get_conn()() as conn:
         rows = conn.execute(
             """
             SELECT
@@ -150,55 +156,62 @@ def get_all_posts(user=Depends(get_current_user)):
 
     posts = []
     for r in rows:
-        item = dict(r)
+        item = _row_dict(r, cols)
         item["verified"] = bool(item.get("verified", False))
-        item["is_owner"] = item.get("user_id") == current_id
-        item["can_delete"] = bool(admin or item["is_owner"])
+        item["can_delete"] = bool(admin or item.get("user_id") == uid)
         posts.append(item)
 
-    return {"posts": posts, "current_user_id": current_id, "is_admin": admin}
+    return {
+        "posts": posts,
+        "current_user": _user_name(user),
+        "current_user_id": uid,
+        "is_admin": admin,
+    }
 
 
-@router.post("/posts", status_code=status.HTTP_201_CREATED)
-def create_post(payload: PostCreate, user=Depends(get_current_user)):
+@router.post("/api/posts", status_code=status.HTTP_201_CREATED)
+def create_post(payload: PostCreate, request: Request):
+    user = _resolve_get_current_user()(request)
     content = payload.content.strip()
     if not content:
         raise HTTPException(status_code=400, detail="Post empty hai")
 
-    with get_conn() as conn:
+    uid = _user_id(user)
+    uname = _user_name(user)
+    verified = _user_verified(user)
+    cols = ["id", "user_id", "content", "created_at"]
+
+    with _resolve_get_conn()() as conn:
         row = conn.execute(
             """
             INSERT INTO posts (user_id, content)
             VALUES (%s, %s)
             RETURNING id, user_id, content, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
             """,
-            (user["id"], content),
+            (uid, content),
         ).fetchone()
         conn.commit()
 
-    post = dict(row)
-    post["username"] = user["username"]
-    post["verified"] = bool(user.get("verified", False))
-    post["is_owner"] = True
+    post = _row_dict(row, cols)
+    post["username"] = uname
+    post["verified"] = verified
     post["can_delete"] = True
     return {"post": post}
 
 
-@router.delete("/posts/{post_id}")
-def delete_post(post_id: int, user=Depends(get_current_user)):
-    current_id = user["id"]
-    admin = is_admin_user(user)
+@router.delete("/api/posts/{post_id}")
+def delete_post(post_id: int, request: Request):
+    user = _resolve_get_current_user()(request)
+    uid = _user_id(user)
+    admin = _is_admin(user)
 
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT id, user_id FROM posts WHERE id = %s",
-            (post_id,),
-        ).fetchone()
+    with _resolve_get_conn()() as conn:
+        row = conn.execute("SELECT id, user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Post nahi mila")
 
-        owner_id = row["user_id"]
-        if not (admin or owner_id == current_id):
+        data = _row_dict(row, ["id", "user_id"])
+        if not (admin or data.get("user_id") == uid):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Aap sirf apni post delete kar sakte ho",
@@ -210,13 +223,13 @@ def delete_post(post_id: int, user=Depends(get_current_user)):
     return {"deleted": True, "id": post_id}
 
 
-app.include_router(router)
-
-
-@app.get("/social", response_class=HTMLResponse)
+@router.get("/social", response_class=HTMLResponse)
 def social_page():
     path = os.path.join("static", "social.html")
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return HTMLResponse(f.read())
     return JSONResponse({"detail": "static/social.html nahi mila"}, status_code=404)
+
+
+app.include_router(router)
