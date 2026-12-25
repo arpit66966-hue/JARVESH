@@ -465,12 +465,7 @@ function hideFeaturePanels(){
   ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','dmPanel','plantPanel','avatarPanel','colorSelectPanel']
     .forEach(id=>{
       const el=document.getElementById(id);
-      if(!el)return;
-      if(el.classList.contains('feature-panel')||el.classList.contains('plant-panel')||el.classList.contains('avatar-panel')||el.classList.contains('color-select-panel')){
-        el.style.display='none';
-      }else{
-        el.style.display='none';
-      }
+      if(el)el.style.display='none';
     });
 }
 
@@ -644,6 +639,19 @@ function stopBody(){
 // HAND AI
 let handCamera=null, handModel=null, handRunning=false, handMode='basic', lastHandLabel='', lastHandTime=0, signText='', handStream=null;
 function updateSignOutput(){document.getElementById('signOutput').textContent=signText||'No gesture detected yet';}
+function onHandResults(res){
+  const g=res?.gestures?.[0]?.[0];
+  if(!g)return;
+  const label=g.categoryName||'Unknown';
+  const now=Date.now();
+  document.getElementById('handStatus').textContent='Detected: '+label;
+  updateLiveCamera(label,'Confidence: '+Math.round((g.score||0)*100)+'%');
+  if(handMode==='sign'&&label!==lastHandLabel&&now-lastHandTime>1200){
+    lastHandLabel=label; lastHandTime=now;
+    signText+=(signText?' ':'')+label;
+    updateSignOutput();
+  }
+}
 async function startHand(mode){
   if(handRunning)stopHand();
   handMode=mode; lastHandLabel=''; lastHandTime=0;
@@ -665,20 +673,8 @@ async function startHand(mode){
       }
     },width:640,height:480});
     handCamera.start();
-    openFullCamera('handVideo','JARVESH AI GESTURE RECOGNIZER');
-  }catch(e){stopHand();add('jarvesh','ai model could not load');}
-}
-function onHandResults(result){
-  if(!handRunning)return;
-  const g=result.gestures?.[0]?.[0];
-  if(!g||g.categoryName==='None'||g.score<0.55){updateLiveCamera('gesture not detected','show your hand clearly');return;}
-  const label=g.categoryName.toLowerCase();
-  updateLiveCamera('detected: '+label,Math.round(g.score*100)+'%');
-  const now=Date.now();
-  if(label===lastHandLabel&&now-lastHandTime<1800)return;
-  lastHandLabel=label; lastHandTime=now;
-  if(handMode==='basic'){document.getElementById('signOutput').textContent=label;say(label);}
-  else{signText+=label+' ';updateSignOutput();}
+    openFullCamera('handVideo','JARVESH AI HAND GESTURE');
+  }catch(e){stopHand();add('jarvesh','hand ai could not start');}
 }
 function stopHand(){
   handRunning=false;
@@ -693,241 +689,603 @@ function deleteSignLetter(){signText=signText.slice(0,-1);updateSignOutput();}
 function clearSignText(){signText='';updateSignOutput();}
 function speakSignText(){if(signText)say(signText);}
 
-// MEMORY & STUDY & OBJECT & IMAGE & COLOR & PLANT & ROOM stubs preserved
+// OBJECT DETECTION
+let objectStream=null, objectModel=null, objectLoopId=null;
+async function startObjectDetection(){
+  showFeaturePanel('objectPanel');
+  const video=document.getElementById('objectVideo');
+  const statusEl=document.getElementById('objectStatus');
+  const resultEl=document.getElementById('objectResult');
+  statusEl.textContent='Loading COCO-SSD model...';
+  try{
+    if(!objectModel)objectModel=await cocoSsd.load();
+    objectStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    video.srcObject=objectStream; await video.play();
+    statusEl.textContent='Object AI running';
+    const tick=async()=>{
+      if(!objectStream)return;
+      const preds=await objectModel.detect(video);
+      resultEl.textContent=preds.length?preds.map(p=>`${p.class} (${Math.round(p.score*100)}%)`).join(', '):'No object detected';
+      objectLoopId=requestAnimationFrame(tick);
+    };
+    tick();
+  }catch(e){statusEl.textContent='Could not start object camera.';}
+}
+function stopObjectDetection(){
+  if(objectLoopId)cancelAnimationFrame(objectLoopId);
+  objectLoopId=null;
+  if(objectStream){objectStream.getTracks().forEach(t=>t.stop());objectStream=null;}
+  document.getElementById('objectStatus').textContent='Object detection is off.';
+  document.getElementById('objectPanel').style.display='none';
+}
+
+// IMAGE READER
+async function readUploadedImage(){
+  const f=document.getElementById('readerFile').files?.[0];
+  const out=document.getElementById('readerResult');
+  if(!f){out.textContent='Please choose an image first.';return;}
+  out.textContent='Reading text...';
+  try{
+    const {data}=await Tesseract.recognize(f,'eng+hin');
+    out.textContent=data.text.trim()||'No text detected.';
+  }catch(e){out.textContent='OCR failed.';}
+}
+
+// SMART MEMORY
+const MEM_KEY='jarvesh_smart_memory_v1';
 function saveJarveshMemory(){
-  const v=document.getElementById('memoryInput').value.trim();
-  if(!v)return;
-  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  list.push(v); localStorage.setItem('jarvesh_mem',JSON.stringify(list));
+  const val=document.getElementById('memoryInput').value.trim();
+  if(!val)return;
+  const list=JSON.parse(localStorage.getItem(MEM_KEY)||'[]');
+  list.push({text:val,at:new Date().toLocaleString()});
+  localStorage.setItem(MEM_KEY,JSON.stringify(list));
+  document.getElementById('memoryInput').value='';
   showJarveshMemory();
 }
 function showJarveshMemory(){
-  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  document.getElementById('memoryResult').textContent=list.length?list.map((x,i)=>(i+1)+'. '+x).join('\n'):'No saved memory.';
+  const list=JSON.parse(localStorage.getItem(MEM_KEY)||'[]');
+  document.getElementById('memoryResult').textContent=list.length?list.map((m,i)=>`${i+1}. ${m.text} (${m.at})`).join('\n'):'No saved memories yet.';
 }
-function clearJarveshMemory(){localStorage.removeItem('jarvesh_mem');showJarveshMemory();}
-function askStudyMode(){
+function clearJarveshMemory(){
+  localStorage.removeItem(MEM_KEY);
+  document.getElementById('memoryResult').textContent='Memory cleared.';
+}
+
+// STUDY MODE
+async function askStudyMode(){
   const q=document.getElementById('studyQuestion').value.trim();
   if(!q)return;
-  input.value='study: '+q;
-  document.getElementById('form').requestSubmit();
+  hideFeaturePanels();
+  add('you',q);
+  await sendCommandToServer(q);
 }
 
-// DIRECT CHAT: LOGIN, SIGNUP, USERNAME SEARCH, 1-TO-1 MESSAGES
-let dmToken=localStorage.getItem('jarvesh_token')||'';
-let dmUser=localStorage.getItem('jarvesh_user')||'';
-let dmPartner='';
-let dmSocket=null;
-
-function dmStatus(text){document.getElementById('dmStatus').textContent=text;}
-
-function refreshDMView(){
-  const loggedIn=!!dmToken;
-  document.getElementById('dmAuth').style.display=loggedIn?'none':'block';
-  document.getElementById('dmMain').style.display=loggedIn?'block':'none';
-  document.getElementById('dmWhoami').textContent=loggedIn?'Logged in as @'+dmUser:'';
-  document.getElementById('dmChatBox').style.display=(loggedIn&&dmPartner)?'block':'none';
-  if(loggedIn)dmStatus(dmPartner?'Chatting with @'+dmPartner:'Search karke kisi user ko chuno.');
-  else dmStatus('Login ya signup karo.');
+// COLOUR DETECTOR
+const COLOR_PRESETS={
+  red:[255,0,0],orange:[255,128,0],yellow:[255,255,0],lime:[128,255,0],
+  green:[0,180,0],cyan:[0,220,220],blue:[0,90,255],navy:[0,0,140],
+  purple:[138,43,226],magenta:[255,0,255],pink:[255,105,180],brown:[139,69,19],
+  white:[245,245,245],grey:[128,128,128],black:[20,20,20]
+};
+let selectedRGB=COLOR_PRESETS.red, colorStream=null, colorLoopId=null, colorBeepTimer=null;
+function hexToRgb(hex){
+  const v=hex.replace('#','');
+  return [parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)];
 }
-
-function showDM(){
-  showFeaturePanel('dmPanel');
-  refreshDMView();
+function applyColorPreset(){
+  const sel=document.getElementById('colorPreset').value;
+  if(sel==='custom'){chooseCustomColor();return;}
+  selectedRGB=COLOR_PRESETS[sel]||COLOR_PRESETS.red;
+  updateColorUI(sel);
 }
-
-async function dmAuth(mode){
-  const username=document.getElementById('dmUsername').value.trim();
-  const password=document.getElementById('dmPassword').value;
-  if(!username||!password){dmStatus('Username aur password dono likho.');return;}
+function chooseCustomColor(){
+  document.getElementById('colorPreset').value='custom';
+  const hex=document.getElementById('customColor').value;
+  selectedRGB=hexToRgb(hex);
+  updateColorUI('custom ('+hex+')');
+}
+function updateColorUI(label){
+  const [r,g,b]=selectedRGB;
+  document.getElementById('colorSwatch').style.background=`rgb(${r},${g},${b})`;
+  document.getElementById('colorSelectedLabel').textContent='Selected colour: '+label;
+}
+function closeColorPicker(){document.getElementById('colorSelectPanel').style.display='none';}
+function playColorBeep(){
   try{
-    const res=await fetch('/api/'+mode,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({username,password})
-    });
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=ctx.createOscillator();
+    osc.frequency.value=880; osc.connect(ctx.destination);
+    osc.start(); setTimeout(()=>{osc.stop();ctx.close();},140);
+  }catch(e){}
+}
+async function startColorDetection(){
+  closeColorPicker();
+  const video=document.getElementById('colorVideo');
+  const canvas=document.getElementById('colorCanvas');
+  const ctx=canvas.getContext('2d');
+  const proc=document.createElement('canvas');
+  const pctx=proc.getContext('2d',{willReadFrequently:true});
+  try{
+    colorStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    video.srcObject=colorStream; await video.play();
+    document.getElementById('colorFullscreen').classList.add('active');
+    document.getElementById('colorStatus').textContent='Scanning...';
+    const [tr,tg,tb]=selectedRGB;
+    const scan=()=>{
+      if(!colorStream)return;
+      if(video.readyState>=2){
+        const w=160,h=120;
+        proc.width=w; proc.height=h;
+        pctx.drawImage(video,0,0,w,h);
+        const img=pctx.getImageData(0,0,w,h).data;
+        let minX=w,minY=h,maxX=-1,maxY=-1,hits=0;
+        for(let y=0;y<h;y+=2){
+          for(let x=0;x<w;x+=2){
+            const i=(y*w+x)*4;
+            const dist=Math.hypot(img[i]-tr,img[i+1]-tg,img[i+2]-tb);
+            if(dist<85){hits++;if(x<minX)minX=x;if(y<minY)minY=y;if(x>maxX)maxX=x;if(y>maxY)maxY=y;}
+          }
+        }
+        canvas.width=video.clientWidth||640; canvas.height=video.clientHeight||480;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        if(hits>35){
+          const sx=canvas.width/w, sy=canvas.height/h;
+          ctx.strokeStyle='#36b7ff'; ctx.lineWidth=3;
+          ctx.strokeRect(minX*sx,minY*sy,(maxX-minX)*sx,(maxY-minY)*sy);
+          document.getElementById('colorReadout').textContent=`Colour detected (${hits} samples)`;
+          if(!colorBeepTimer){playColorBeep();colorBeepTimer=setTimeout(()=>{colorBeepTimer=null;},1200);}
+        }else{
+          document.getElementById('colorReadout').textContent='Waiting for selected colour...';
+        }
+      }
+      colorLoopId=requestAnimationFrame(scan);
+    };
+    scan();
+  }catch(e){add('jarvesh','Could not open camera for colour detection.');}
+}
+function stopColorDetection(){
+  if(colorLoopId)cancelAnimationFrame(colorLoopId);
+  colorLoopId=null; clearTimeout(colorBeepTimer); colorBeepTimer=null;
+  if(colorStream){colorStream.getTracks().forEach(t=>t.stop());colorStream=null;}
+  document.getElementById('colorFullscreen').classList.remove('active');
+}
+
+// PLANT DOCTOR
+let plantStream=null, lastPlantReport='';
+function previewPlantImage(){
+  const f=document.getElementById('plantFile').files?.[0];
+  if(!f)return;
+  const img=document.getElementById('plantPreview');
+  img.src=URL.createObjectURL(f); img.style.display='block';
+}
+async function startPlantCamera(){
+  const v=document.getElementById('plantCameraVideo');
+  try{
+    plantStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    v.srcObject=plantStream; v.style.display='block'; await v.play();
+  }catch(e){add('jarvesh','Plant camera permission denied.');}
+}
+function stopPlantCamera(){
+  if(plantStream){plantStream.getTracks().forEach(t=>t.stop());plantStream=null;}
+  const v=document.getElementById('plantCameraVideo');
+  v.pause(); v.srcObject=null; v.style.display='none';
+}
+async function capturePlantCamera(){
+  const v=document.getElementById('plantCameraVideo');
+  if(!plantStream||v.readyState<2){add('jarvesh','Open camera first.');return;}
+  const c=document.getElementById('plantCameraCanvas');
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+  await uploadPlantBlob(blob);
+}
+async function scanPlant(){
+  const f=document.getElementById('plantFile').files?.[0];
+  if(!f){add('jarvesh','Choose a plant image first.');return;}
+  await uploadPlantBlob(f);
+}
+async function uploadPlantBlob(blob){
+  const rep=document.getElementById('plantReport');
+  rep.textContent='Scanning plant...';
+  const fd=new FormData();
+  fd.append('file',blob,'plant.jpg');
+  try{
+    const res=await fetch('/api/plant-scan',{method:'POST',body:fd});
     const data=await res.json();
-    if(!res.ok){dmStatus(data.detail||'Kuch galat ho gaya.');return;}
-
-    if(mode==='signup'){
-      dmStatus('Account ban gaya. Login ho raha hai...');
-      await dmAuth('login');
-      return;
+    if(!res.ok)throw new Error(data.detail||'Scan failed');
+    lastPlantReport=data.report||'';
+    rep.textContent=lastPlantReport;
+    if(data.image){
+      const m=document.getElementById('plantMarked');
+      m.src='data:image/jpeg;base64,'+data.image;
+      m.style.display='block';
     }
-
-    dmToken=data.token;
-    dmUser=username;
-    localStorage.setItem('jarvesh_token',dmToken);
-    localStorage.setItem('jarvesh_user',dmUser);
-    document.getElementById('dmPassword').value='';
-    refreshDMView();
-  }catch(e){
-    dmStatus('Server se connect nahi ho paya.');
-  }
+  }catch(e){rep.textContent='Scan error: '+e.message;}
 }
+function speakPlantReport(){if(lastPlantReport)say(lastPlantReport);}
+function closePlantDoctor(){stopPlantCamera();document.getElementById('plantPanel').style.display='none';}
 
-function dmLogout(){
-  if(dmSocket){dmSocket.close();dmSocket=null;}
-  dmToken='';dmUser='';dmPartner='';
-  localStorage.removeItem('jarvesh_token');
-  localStorage.removeItem('jarvesh_user');
-  document.getElementById('dmMsgs').innerHTML='';
-  document.getElementById('dmResults').innerHTML='';
-  refreshDMView();
-}
+// CHAT ROOM + WEBRTC
+let roomId=null, roomSocket=null, roomPC=null, roomStream=null, roomPendingOffer=null, roomPendingKind='voice', roomCallActive=false, roomMuted=false, roomCamOff=false;
+const ROOM_ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
 
-async function dmSearch(){
-  const q=document.getElementById('dmSearch').value.trim();
-  if(!q)return;
-  try{
-    const res=await fetch('/api/search?q='+encodeURIComponent(q),{
-      headers:{'Authorization':'Bearer '+dmToken}
-    });
-    if(res.status===401){dmLogout();dmStatus('Session khatam, dobara login karo.');return;}
-    const list=await res.json();
-    const box=document.getElementById('dmResults');
-    box.innerHTML='';
-    list.filter(u=>u.username.toLowerCase()!==dmUser.toLowerCase()).forEach(u=>{
-      const b=document.createElement('button');
-      b.className='btn';
-      b.textContent='@'+u.username+(u.display_name&&u.display_name!==u.username?' ('+u.display_name+')':'');
-      b.onclick=()=>openDM(u.username);
-      box.appendChild(b);
-    });
-    if(!box.children.length)box.textContent='Koi user nahi mila.';
-  }catch(e){
-    dmStatus('Search nahi ho paya.');
-  }
-}
-
-function dmBubble(who,text){
-  const box=document.getElementById('dmMsgs');
+function addRoomMsg(who,msg,time=''){
+  const box=document.getElementById('roomMessages');
   const d=document.createElement('div');
-  d.className='msg '+(who==='you'?'user':'bot');
-  const n=document.createElement('div');
-  n.className='who';
-  n.textContent=who==='you'?'you':'@'+who;
-  const t=document.createElement('div');
-  t.textContent=text;
-  d.append(n,t);
+  d.className='msg '+(who==='You'?'user':'bot');
+  d.innerHTML=`<div class="who">${who}${time?' · '+time:''}</div><div></div>`;
+  d.lastElementChild.textContent=msg;
   box.appendChild(d);
   box.scrollTop=box.scrollHeight;
 }
-
-async function openDM(username){
-  dmPartner=username;
-  document.getElementById('dmMsgs').innerHTML='';
-  document.getElementById('dmResults').innerHTML='';
-  document.getElementById('dmChatBox').style.display='block';
-  dmStatus('Chatting with @'+username);
-
-  try{
-    const res=await fetch('/api/messages/'+encodeURIComponent(username),{
-      headers:{'Authorization':'Bearer '+dmToken}
-    });
-    if(res.ok){
-      const list=await res.json();
-      list.forEach(m=>dmBubble(m.sender.toLowerCase()===dmUser.toLowerCase()?'you':m.sender,m.body));
-    }
-  }catch(e){}
-
-  connectDMSocket();
+function openRoomPanel(){showFeaturePanel('roomPanel');}
+function closeRoomPanel(){document.getElementById('roomPanel').style.display='none';}
+async function createRoom(){
+  const name=(document.getElementById('roomName').value||'Guest').trim();
+  const res=await fetch('/api/room/create',{method:'POST'});
+  const data=await res.json();
+  if(data.room_id)joinRoom(data.room_id,name);
 }
-
-function connectDMSocket(){
-  if(dmSocket)dmSocket.close();
-  const proto=location.protocol==='https:'?'wss://':'ws://';
-  dmSocket=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
-
-  dmSocket.onmessage=ev=>{
-    const m=JSON.parse(ev.data);
-    if(m.error){dmStatus(m.error);return;}
-    // Message received from the partner: "to" is my username.
-    if(String(m.to).toLowerCase()===dmUser.toLowerCase()){
-      dmBubble(dmPartner,m.body);
-    }else{
-      // Echo of my own message: "to" is the partner's username.
-      dmBubble('you',m.body);
-    }
-  };
-
-  dmSocket.onclose=()=>{
-    if(dmToken)dmStatus('Connection band ho gaya. Chat dobara kholo.');
+function joinRoomFromInput(){
+  const raw=(document.getElementById('roomJoinInput').value||'').trim();
+  const match=raw.match(/room=([A-Za-z0-9]+)/);
+  const id=match?match[1]:raw;
+  if(!id)return;
+  joinRoom(id,(document.getElementById('roomName').value||'Guest').trim()||'Guest');
+}
+function joinRoom(id,name){
+  leaveRoom(false);
+  roomId=id;
+  document.getElementById('roomSetup').style.display='none';
+  document.getElementById('roomActive').style.display='block';
+  document.getElementById('roomInfo').textContent='Room: '+id+' ('+name+')';
+  const link=`${location.origin}/?room=${id}`;
+  document.getElementById('roomLinkBox').value=link;
+  const proto=location.protocol==='https:'?'wss:':'ws:';
+  roomSocket=new WebSocket(`${proto}//${location.host}/ws/room/${id}`);
+  roomSocket.onmessage=async ev=>{
+    const d=JSON.parse(ev.data);
+    if(d.type==='history')(d.messages||[]).forEach(m=>addRoomMsg(m.username,m.message,m.time));
+    else if(d.type==='message')addRoomMsg(d.username,d.message,d.time);
+    else if(d.type==='presence')document.getElementById('roomStatus').textContent=`Connected users: ${d.count}/2`;
+    else if(d.type==='room_full'){alert(d.message);leaveRoom(false);}
+    else if(d.type==='signal')await handleRoomSignal(d.data);
   };
 }
-
-function sendDM(e){
+function sendRoomMessage(e){
   e.preventDefault();
-  const el=document.getElementById('dmInput');
-  const body=el.value.trim();
-  if(!body||!dmPartner)return false;
-  if(!dmSocket||dmSocket.readyState!==WebSocket.OPEN){
-    dmStatus('Connect ho raha hai, thodi der baad try karo.');
-    return false;
-  }
-  dmSocket.send(JSON.stringify({to:dmPartner,body}));
-  el.value='';
+  const inp=document.getElementById('roomMessageInput');
+  const text=inp.value.trim();
+  if(!text||!roomSocket||roomSocket.readyState!==1)return false;
+  const name=(document.getElementById('roomName').value||'Guest').trim()||'Guest';
+  roomSocket.send(JSON.stringify({type:'message',username:name,message:text}));
+  inp.value='';
   return false;
 }
+function copyRoomLink(){
+  const box=document.getElementById('roomLinkBox');
+  navigator.clipboard?.writeText(box.value).catch(()=>{});
+  document.getElementById('roomStatus').textContent='Link copied.';
+}
+function shareRoomLink(){
+  const link=document.getElementById('roomLinkBox').value;
+  if(navigator.share)navigator.share({title:'JARVESH Room',url:link}).catch(()=>{});
+  else copyRoomLink();
+}
+function leaveRoom(closeSocket=true){
+  endRoomCall(false,'');
+  if(closeSocket&&roomSocket)roomSocket.close();
+  roomSocket=null; roomId=null;
+  document.getElementById('roomActive').style.display='none';
+  document.getElementById('roomSetup').style.display='block';
+  document.getElementById('roomMessages').innerHTML='';
+}
+async function ensureRoomPC(kind){
+  if(roomPC)return roomPC;
+  roomStream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'});
+  document.getElementById('roomLocalVideo').srcObject=roomStream;
+  document.getElementById('roomCallVideos').classList.toggle('active',kind==='video');
+  roomPC=new RTCPeerConnection(ROOM_ICE);
+  roomStream.getTracks().forEach(t=>roomPC.addTrack(t,roomStream));
+  roomPC.onicecandidate=e=>{if(e.candidate&&roomSocket?.readyState===1)roomSocket.send(JSON.stringify({type:'signal',data:{type:'candidate',candidate:e.candidate}}));};
+  roomPC.ontrack=e=>{
+    document.getElementById('roomRemoteVideo').srcObject=e.streams[0];
+    document.getElementById('roomRemoteAudio').srcObject=e.streams[0];
+  };
+  return roomPC;
+}
+async function startRoomCall(kind){
+  if(!roomSocket||roomSocket.readyState!==1)return;
+  roomPendingKind=kind;
+  const pc=await ensureRoomPC(kind);
+  const offer=await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  roomSocket.send(JSON.stringify({type:'signal',data:{type:'offer',sdp:offer.sdp,kind}}));
+  roomCallActive=true;
+}
+async function handleRoomSignal(data){
+  if(!data)return;
+  if(data.type==='offer'){
+    roomPendingOffer=data; roomPendingKind=data.kind||'voice';
+    document.getElementById('roomIncomingText').textContent=`Incoming ${roomPendingKind} call`;
+    document.getElementById('roomIncoming').style.display='block';
+  }else if(data.type==='answer'&&roomPC){
+    await roomPC.setRemoteDescription({type:'answer',sdp:data.sdp});
+  }else if(data.type==='candidate'&&roomPC){
+    try{await roomPC.addIceCandidate(data.candidate);}catch(e){}
+  }else if(data.type==='end'){endRoomCall(false,'Call ended.');}
+}
+async function acceptRoomCall(){
+  document.getElementById('roomIncoming').style.display='none';
+  if(!roomPendingOffer)return;
+  const pc=await ensureRoomPC(roomPendingKind);
+  await pc.setRemoteDescription({type:'offer',sdp:roomPendingOffer.sdp});
+  const ans=await pc.createAnswer();
+  await pc.setLocalDescription(ans);
+  roomSocket.send(JSON.stringify({type:'signal',data:{type:'answer',sdp:ans.sdp}}));
+  roomPendingOffer=null; roomCallActive=true;
+}
+function declineRoomCall(){
+  document.getElementById('roomIncoming').style.display='none';
+  roomPendingOffer=null;
+  if(roomSocket?.readyState===1)roomSocket.send(JSON.stringify({type:'signal',data:{type:'end'}}));
+}
+function toggleRoomMute(){
+  if(!roomStream)return;
+  roomMuted=!roomMuted;
+  roomStream.getAudioTracks().forEach(t=>t.enabled=!roomMuted);
+  document.getElementById('roomMuteBtn').textContent=roomMuted?'UNMUTE':'MUTE';
+}
+function toggleRoomCamera(){
+  if(!roomStream)return;
+  roomCamOff=!roomCamOff;
+  roomStream.getVideoTracks().forEach(t=>t.enabled=!roomCamOff);
+  document.getElementById('roomCamBtn').textContent=roomCamOff?'CAMERA ON':'CAMERA OFF';
+}
+function endRoomCall(notify,msg){
+  if(notify&&roomSocket?.readyState===1)roomSocket.send(JSON.stringify({type:'signal',data:{type:'end'}}));
+  if(roomPC){roomPC.close();roomPC=null;}
+  if(roomStream){roomStream.getTracks().forEach(t=>t.stop());roomStream=null;}
+  document.getElementById('roomCallVideos').classList.remove('active');
+  document.getElementById('roomIncoming').style.display='none';
+  roomCallActive=false; roomMuted=false; roomCamOff=false;
+  if(msg)document.getElementById('roomStatus').textContent=msg;
+}
 
-// COMMAND SUBMIT
-document.getElementById('form').addEventListener('submit',async e=>{
+// DIRECT CHAT (WIRED TO JARVESH /api/* + /api/ws/<token>)
+const DM_TOKEN_KEY='jarvesh_token';
+let dmToken=localStorage.getItem(DM_TOKEN_KEY)||'';
+let dmMe=null, dmPartner=null, dmWS=null;
+
+function dmHeaders(){
+  const h={'Content-Type':'application/json'};
+  if(dmToken)h.Authorization='Bearer '+dmToken;
+  return h;
+}
+function showDM(){
+  showFeaturePanel('dmPanel');
+  if(dmToken)initDMApp();
+  else setDMAuthView(true);
+}
+function setDMAuthView(showAuth){
+  document.getElementById('dmAuth').style.display=showAuth?'block':'none';
+  document.getElementById('dmMain').style.display=showAuth?'none':'block';
+}
+async function dmAuth(mode){
+  const username=document.getElementById('dmUsername').value.trim();
+  const password=document.getElementById('dmPassword').value;
+  const st=document.getElementById('dmStatus');
+  if(!username||!password){st.textContent='Username aur password dono daalo.';return;}
+  st.textContent='Please wait...';
+  try{
+    const res=await fetch('/api/'+mode,{method:'POST',headers:dmHeaders(),body:JSON.stringify({username,password})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(d.detail||'Auth failed');
+    dmToken=d.token;
+    localStorage.setItem(DM_TOKEN_KEY,dmToken);
+    document.getElementById('dmPassword').value='';
+    await initDMApp();
+  }catch(e){st.textContent=e.message;}
+}
+async function initDMApp(){
+  try{
+    const res=await fetch('/api/me',{headers:dmHeaders()});
+    if(!res.ok)throw new Error('Session expired');
+    dmMe=await res.json();
+    document.getElementById('dmWhoami').textContent=`Logged in as @${dmMe.username}`;
+    document.getElementById('dmStatus').textContent='Online';
+    setDMAuthView(false);
+    connectDMWS();
+    await loadDMThreads();
+  }catch(e){
+    dmToken=''; localStorage.removeItem(DM_TOKEN_KEY);
+    setDMAuthView(true);
+    document.getElementById('dmStatus').textContent='Login ya signup karo.';
+  }
+}
+async function loadDMThreads(){
+  const res=await fetch('/api/dm/threads',{headers:dmHeaders()});
+  if(!res.ok)return;
+  const d=await res.json();
+  const box=document.getElementById('dmResults');
+  box.innerHTML='';
+  (d.threads||[]).forEach(t=>{
+    const b=document.createElement('button');
+    b.className='btn';
+    b.textContent=`@${t.username}${t.unread?` (${t.unread})`:''} — ${t.last||''}`;
+    b.onclick=()=>openDMChat(t.username);
+    box.appendChild(b);
+  });
+}
+async function dmSearch(){
+  const q=document.getElementById('dmSearch').value.trim();
+  if(!q){await loadDMThreads();return;}
+  const res=await fetch('/api/search?q='+encodeURIComponent(q),{headers:dmHeaders()});
+  if(!res.ok)return;
+  const list=await res.json();
+  const box=document.getElementById('dmResults');
+  box.innerHTML='';
+  list.forEach(u=>{
+    const b=document.createElement('button');
+    b.className='btn green';
+    b.textContent=`${u.display_name||u.username} (@${u.username})`;
+    b.onclick=()=>openDMChat(u.username);
+    box.appendChild(b);
+  });
+}
+async function openDMChat(username){
+  dmPartner=username;
+  document.getElementById('dmChatBox').style.display='block';
+  const msgsBox=document.getElementById('dmMsgs');
+  msgsBox.innerHTML='';
+  const res=await fetch('/api/messages/'+encodeURIComponent(username),{headers:dmHeaders()});
+  if(!res.ok)return;
+  const msgs=await res.json();
+  msgs.forEach(m=>appendDMBubble(m.sender,m.body));
+}
+function appendDMBubble(sender,text){
+  const box=document.getElementById('dmMsgs');
+  if(!box)return;
+  const d=document.createElement('div');
+  d.className='msg '+(dmMe&&sender===dmMe.username?'user':'bot');
+  d.innerHTML=`<div class="who"></div><div></div>`;
+  d.firstElementChild.textContent=sender;
+  d.lastElementChild.textContent=text;
+  box.appendChild(d);
+  box.scrollTop=box.scrollHeight;
+}
+async function sendDM(e){
   e.preventDefault();
-  const cmd=cleanText(input.value);
-  if(!cmd)return;
-  input.value='';
-  add('you',cmd);
+  const inp=document.getElementById('dmInput');
+  const body=inp.value.trim();
+  if(!body||!dmPartner)return false;
+  if(dmWS&&dmWS.readyState===1){
+    dmWS.send(JSON.stringify({to:dmPartner,body}));
+    inp.value='';
+    return false;
+  }
+  const res=await fetch('/api/messages/'+encodeURIComponent(dmPartner),{
+    method:'POST',headers:dmHeaders(),body:JSON.stringify({body})
+  });
+  if(res.ok){
+    appendDMBubble(dmMe?.username||'you',body);
+    inp.value='';
+    loadDMThreads();
+  }
+  return false;
+}
+function connectDMWS(){
+  if(!dmToken)return;
+  if(dmWS){dmWS.onclose=null;dmWS.close();dmWS=null;}
+  const proto=location.protocol==='https:'?'wss://':'ws://';
+  const sock=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
+  dmWS=sock;
+  sock.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.type==='dm'&&dmMe){
+      const partner=m.from===dmMe.username?m.to:m.from;
+      if(dmPartner===partner)appendDMBubble(m.from,m.body);
+      loadDMThreads();
+    }
+  };
+  sock.onclose=()=>{
+    if(dmWS===sock)dmWS=null;
+    if(dmToken)setTimeout(connectDMWS,4000);
+  };
+}
+function dmLogout(){
+  if(dmToken)fetch('/api/logout',{method:'POST',headers:dmHeaders()}).catch(()=>{});
+  dmToken=''; dmMe=null; dmPartner=null;
+  localStorage.removeItem(DM_TOKEN_KEY);
+  if(dmWS){dmWS.onclose=null;dmWS.close();dmWS=null;}
+  document.getElementById('dmChatBox').style.display='none';
+  setDMAuthView(true);
+}
 
-  if(cmd.includes('parkour')){
-    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
-    window.location.href='/parkour';
-    return;
-  }
-  if(cmd==='games'||cmd==='open games'){
-    add('jarvesh','Opening JARVESH Games section...');
-    window.location.href='/games';
-    return;
-  }
-  if(cmd.includes('body')){startBody();return;}
-  if(cmd.includes('stop body')){stopBody();return;}
-  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
-  if(cmd.includes('stop hand')){stopHand();return;}
-  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
-  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
-  if(cmd==='dm chat'||cmd.includes('login')||cmd.includes('direct chat')){showDM();return;}
-  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
-  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
-  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
-  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
-  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+// COMMAND ROUTING
+async function sendCommandToServer(raw){
+  const q=cleanText(raw);
+  if(!q)return;
+  if(q==='clear chat'){chat.innerHTML='';return;}
+  if(q==='body language'){startBody();return;}
+  if(q==='stop body'){stopBody();add('jarvesh','body camera stopped');return;}
+  if(q==='hand gesture'){startHand('basic');return;}
+  if(q==='sign language'){startHand('sign');return;}
+  if(q==='stop hand'){stopHand();add('jarvesh','hand ai camera stopped');return;}
+  if(q==='object detection'){startObjectDetection();return;}
+  if(q==='stop object detection'){stopObjectDetection();add('jarvesh','object ai stopped');return;}
+  if(q==='image reader'){showFeaturePanel('imagePanel');return;}
+  if(q==='study mode'){showFeaturePanel('studyPanel');return;}
+  if(q==='avatar'){showFeaturePanel('avatarPanel');return;}
+  if(q==='smart memory'){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
+  if(q==='colour detect'||q==='color detect'){showFeaturePanel('colorSelectPanel');return;}
+  if(q==='stop color detection'||q==='stop colour detection'){stopColorDetection();return;}
+  if(q==='plant doctor'||q==='plant scan'){showFeaturePanel('plantPanel');return;}
+  if(q==='chat room'){openRoomPanel();return;}
+  if(q==='dm chat'){showDM();return;}
 
   try{
-    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
-    const data=await res.json();
-    add('jarvesh',data.reply||'OK');
-    say(data.reply||'OK');
-  }catch(err){
-    add('jarvesh','Server se connect nahi ho paya.');
+    const res=await fetch('/api/command',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({command:raw})
+    });
+    const d=await res.json();
+    const reply=d.reply||'No response.';
+    add('jarvesh',reply);
+    say(reply);
+  }catch(e){
+    add('jarvesh','Server error: '+e.message);
   }
+}
+
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const text=input.value.trim();
+  if(!text)return;
+  add('you',text);
+  input.value='';
+  await sendCommandToServer(text);
 });
 
-// MIC
+// VOICE MIC
 const micBtn=document.getElementById('mic');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){
-  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
-  rec.onresult=ev=>{
-    const txt=ev.results[0][0].transcript;
-    input.value=txt;
-    document.getElementById('form').requestSubmit();
+  rec=new SR();
+  rec.lang='en-IN';
+  rec.interimResults=false;
+  rec.onresult=e=>{
+    const transcript=e.results[e.results.length-1][0].transcript||'';
+    if(transcript.trim()){
+      add('you',transcript);
+      sendCommandToServer(transcript);
+    }
   };
-  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
-  micBtn.onclick=()=>{
-    micEnabled=!micEnabled;
-    micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
-    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
-    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
-  };
+  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(600);};
+  rec.onerror=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(1000);};
+}
+micBtn.onclick=()=>{
+  if(!rec){add('jarvesh','Speech recognition not supported in this browser.');return;}
+  micEnabled=!micEnabled;
+  if(micEnabled){
+    micBtn.textContent='STOP MIC'; micBtn.className='btn red';
+    try{rec.start();micBusy=true;}catch(e){}
+  }else{
+    micBtn.textContent='START MIC'; micBtn.className='btn green';
+    clearTimeout(restartTimer);
+    try{rec.stop();}catch(e){}
+  }
+};
+
+// Auto-join room from ?room=...
+const initialRoom=new URLSearchParams(location.search).get('room');
+if(initialRoom){
+  openRoomPanel();
+  document.getElementById('roomJoinInput').value=initialRoom;
+}
+if(dmToken){
+  initDMApp().catch(()=>{});
 }
 </script>
 </body>
