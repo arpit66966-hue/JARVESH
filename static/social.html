@@ -31,7 +31,7 @@
       border-bottom: 1px solid var(--border);
       background: var(--panel);
     }
-    .brand { font-size: 22px; font-weight: 800; color: #38bdf8; letter-spacing: 1px; }
+    .brand { font-size: 22px; font-weight: 800; color: var(--tick); letter-spacing: 1px; }
     .header-actions { display: flex; gap: 10px; align-items: center; }
     .icon-btn {
       background: #18263d;
@@ -65,15 +65,11 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .tab.active { color: #fff; border-bottom-color: #38bdf8; }
+    .tab.active { color: #fff; border-bottom-color: var(--tick); }
     main { max-width: 820px; margin: 20px auto; padding: 0 16px; }
     .view { display: none; }
     .view.active { display: block; }
-    .composer {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
+    .composer { display: flex; gap: 10px; margin-bottom: 12px; }
     .composer input {
       flex: 1;
       padding: 12px 14px;
@@ -122,11 +118,11 @@
     }
     .del-btn:hover { background: var(--danger); color: #fff; }
     .post-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
-    .profile-box {
+    .box {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 20px;
+      padding: 18px;
     }
   </style>
 </head>
@@ -149,11 +145,11 @@
 
   <main>
     <section id="viewChats" class="view">
-      <div class="profile-box">CHATS section yahan active hai.</div>
+      <div class="box">CHATS section yahan hai.</div>
     </section>
 
     <section id="viewLogs" class="view">
-      <div class="profile-box">LOGS & notifications yahan dikhenge.</div>
+      <div class="box">LOGS & notifications yahan dikhenge.</div>
     </section>
 
     <section id="viewPosts" class="view active">
@@ -172,30 +168,34 @@
     </section>
 
     <section id="viewSearch" class="view">
-      <div class="profile-box">SEARCH users section.</div>
+      <div class="box">SEARCH section yahan hai.</div>
     </section>
 
     <section id="viewProfile" class="view">
-      <div id="profileCard" class="profile-box">Loading profile...</div>
+      <div id="profileBox" class="box">Profile load ho rahi hai...</div>
     </section>
   </main>
 
   <script>
-    const TOKEN_KEY = "jarvesh_token";
-    let currentUser = null;
+    const TOKEN_KEYS = ["jarvesh_token", "token", "access_token", "auth_token"];
 
-    function getToken() {
-      return (
-        localStorage.getItem(TOKEN_KEY) ||
-        localStorage.getItem("token") ||
-        localStorage.getItem("access_token") ||
-        ""
-      );
+    function getSavedToken() {
+      const params = new URLSearchParams(location.search);
+      const urlToken = params.get("token");
+      if (urlToken) {
+        localStorage.setItem("jarvesh_token", urlToken);
+        return urlToken;
+      }
+      for (const k of TOKEN_KEYS) {
+        const val = localStorage.getItem(k) || sessionStorage.getItem(k);
+        if (val) return val;
+      }
+      return "";
     }
 
     function authHeaders(extra = {}) {
       const headers = { ...extra };
-      const t = getToken();
+      const t = getSavedToken();
       if (t) headers.Authorization = `Bearer ${t}`;
       return headers;
     }
@@ -217,37 +217,11 @@
         search: ["tabSearch", "viewSearch"],
         profile: ["tabProfile", "viewProfile"],
       };
-
-      Object.entries(map).forEach(([key, [tabId, viewId]]) => {
-        document.getElementById(tabId)?.classList.toggle("active", key === tab);
-        document.getElementById(viewId)?.classList.toggle("active", key === tab);
+      Object.entries(map).forEach(([key, [tId, vId]]) => {
+        document.getElementById(tId)?.classList.toggle("active", key === tab);
+        document.getElementById(vId)?.classList.toggle("active", key === tab);
       });
-
       if (tab === "posts") loadAllPosts();
-      if (tab === "profile") renderProfile();
-    }
-
-    async function loadMe() {
-      try {
-        const res = await fetch("/api/me", { headers: authHeaders() });
-        if (!res.ok) return;
-        currentUser = await res.json();
-        renderProfile();
-      } catch {}
-    }
-
-    function renderProfile() {
-      const box = document.getElementById("profileCard");
-      if (!box) return;
-      if (!currentUser) {
-        box.innerHTML = "Session nahi mila. Kripya login karein.";
-        return;
-      }
-      const tick = currentUser.verified ? '<span class="tick">✔</span>' : "";
-      box.innerHTML = `
-        <h2>@${escapeHtml(currentUser.username)}${tick}</h2>
-        <p style="color:var(--muted)">Role: ${currentUser.is_admin ? "Admin" : "Member"}</p>
-      `;
     }
 
     async function loadAllPosts() {
@@ -257,18 +231,27 @@
 
       status.textContent = "Posts load ho rahe hain...";
       try {
-        const res = await fetch("/api/posts", { headers: authHeaders() });
-        const data = await res.json();
-        if (!res.ok) {
-          status.textContent = data.detail || "Posts load nahi ho sake.";
+        const res = await fetch("/api/posts", {
+          headers: authHeaders(),
+          credentials: "include",
+        });
+
+        if (res.status === 401) {
+          status.textContent = "Session nahi mila — login page se open karo.";
           return;
         }
 
+        const data = await res.json();
         const posts = data.posts || [];
         status.textContent = posts.length ? `Total ${posts.length} posts` : "";
 
+        const profileBox = document.getElementById("profileBox");
+        if (profileBox && data.current_user) {
+          profileBox.innerHTML = `<h3>@${escapeHtml(data.current_user)}</h3><p style="color:var(--muted)">Role: ${data.is_admin ? "Admin" : "Member"}</p>`;
+        }
+
         if (!posts.length) {
-          list.innerHTML = `<div class="post-card"><div class="post-body">Abhi koi post nahi hai. Pehli post aap daalo!</div></div>`;
+          list.innerHTML = `<div class="post-card"><div class="post-body">Abhi koi post nahi hai.</div></div>`;
           return;
         }
 
@@ -310,6 +293,7 @@
         const res = await fetch("/api/posts", {
           method: "POST",
           headers: authHeaders({ "Content-Type": "application/json" }),
+          credentials: "include",
           body: JSON.stringify({ content }),
         });
         const data = await res.json().catch(() => ({}));
@@ -333,6 +317,7 @@
         const res = await fetch(`/api/posts/${postId}`, {
           method: "DELETE",
           headers: authHeaders(),
+          credentials: "include",
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -347,13 +332,13 @@
     }
 
     function logout() {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem("token");
-      localStorage.removeItem("access_token");
-      location.reload();
+      TOKEN_KEYS.forEach((k) => {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      });
+      location.href = "/";
     }
 
-    loadMe();
     loadAllPosts();
   </script>
 </body>
