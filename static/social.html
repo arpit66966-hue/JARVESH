@@ -277,8 +277,12 @@ function logout() {
 async function loadFeed() {
   const box = $("feedList");
   box.innerHTML = '<div class="muted">Loading...</div>';
-  const d = await api("/posts");
-  box.innerHTML = d.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>';
+  try {
+    const d = await api("/posts");
+    box.innerHTML = d.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>';
+  } catch (e) {
+    box.innerHTML = `<div class="card" style="color:#fca5a5">Feed load nahi hua: ${esc(e.message)}</div>`;
+  }
 }
 
 function postCard(p) {
@@ -380,37 +384,45 @@ function openProfile(username) {
 
 async function renderProfile(username) {
   profileUser = username;
-  const u = await api("/users/" + enc(username));
-  const posts = await api("/users/" + enc(username) + "/posts");
+  const box = $("profileBox");
+  box.innerHTML = '<div class="card muted">Profile load ho rahi hai...</div>';
+  try {
+    const u = await api("/users/" + enc(username));
+    const posts = await api("/users/" + enc(username) + "/posts");
 
-  let actions = "";
-  if (!u.is_me) {
-    actions = u.is_following
-      ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Unfollow</button>`
-      : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
-    actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
-  }
+    let actions = "";
+    if (!u.is_me) {
+      actions = u.is_following
+        ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Unfollow</button>`
+        : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
+      actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
+    }
 
-  $("profileBox").innerHTML = `
-    <div class="card">
-      <div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">
-        ${av(u, true)}
-        <div style="flex:1;min-width:200px">
-          <div style="font-size:20px;font-weight:800">${esc(u.display_name)}<span class="tick">✔</span></div>
-          <div class="muted">@${esc(u.username)}</div>
-          <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
-          <div class="row" style="gap:8px;flex-wrap:wrap">
-            <span><b>${u.posts}</b> posts</span>
-            <button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button>
-            <button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button>
+    box.innerHTML = `
+      <div class="card">
+        <div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">
+          ${av(u, true)}
+          <div style="flex:1;min-width:200px">
+            <div style="font-size:20px;font-weight:800">${esc(u.display_name)}<span class="tick">✔</span></div>
+            <div class="muted">@${esc(u.username)}</div>
+            <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <span><b>${u.posts}</b> posts</span>
+              <button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button>
+              <button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button>
+            </div>
+            <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
           </div>
-          <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
         </div>
       </div>
-    </div>
-    ${u.is_me ? editBox(u) : ""}
-    <div id="profileList"></div>
-    ${posts.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
+      ${u.is_me ? editBox(u) : ""}
+      <div id="profileList"></div>
+      ${posts.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
+  } catch (e) {
+    if (e.message !== "login") {
+      box.innerHTML = `<div class="card" style="color:#fca5a5">Profile load nahi hui: ${esc(e.message)}</div>`;
+    }
+  }
 }
 
 function editBox(u) {
