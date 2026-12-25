@@ -8,7 +8,7 @@
 :root{--bg:#060c16;--panel:#0d1727;--card:#122036;--border:#243856;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--ok:#0f766e;--danger:#b91c1c;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
-.wrap{max-width:920px;margin:0 auto;padding:16px}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
 .top{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px 16px}
 .brand{font-size:20px;font-weight:800;color:var(--tick);letter-spacing:1px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -38,7 +38,7 @@ video{width:100%;max-height:240px;background:#000;border-radius:10px}
   <div class="top">
     <div class="brand">JARVESH</div>
     <div class="row">
-      <button class="btn ok" type="button" onclick="openSocialModal()">Social & DM</button>
+      <button class="btn ok" type="button" onclick="openSocialModal()">Social &amp; DM</button>
       <a class="btn ghost" href="/static/social.html">Open Social Page</a>
       <button class="btn ghost" type="button" onclick="createRoom()">Create Room</button>
       <button class="btn ghost" type="button" onclick="toggleVoice()">Voice: <span id="voiceState">OFF</span></button>
@@ -50,6 +50,7 @@ video{width:100%;max-height:240px;background:#000;border-radius:10px}
     <form class="row" style="margin-top:10px" onsubmit="sendCmd(event)">
       <div style="flex:1;min-width:200px"><input id="cmdInput" placeholder="Command likho (time, date, games, parkour, help)..."></div>
       <button class="btn" type="submit">Send</button>
+      <button class="btn ghost" type="button" onclick="startMic()">Mic</button>
     </form>
   </div>
 
@@ -115,6 +116,18 @@ function speak(text) {
 function toggleVoice() {
   voiceEnabled = !voiceEnabled;
   $("voiceState").textContent = voiceEnabled ? "ON" : "OFF";
+}
+
+function startMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return alert("Browser mic speech support nahi karta");
+  const rec = new SR();
+  rec.lang = "hi-IN";
+  rec.onresult = e => {
+    $("cmdInput").value = e.results[0][0].transcript;
+    $("cmdInput").focus();
+  };
+  rec.start();
 }
 
 async function sendCmd(e) {
@@ -238,6 +251,13 @@ async function scanPlant() {
     $("plantResult").style.display = "block";
   }
 }
+
+window.addEventListener("message", ev => {
+  if (ev.origin !== SOCIAL_ORIGIN) return;
+  if (ev.data && ev.data.type === "jarvesh_auth") {
+    addMsg(ev.data.token ? "Social session connected." : "Social logged out.", "bot");
+  }
+});
 
 const roomParam = new URLSearchParams(location.search).get("room");
 if (roomParam) { $("roomInput").value = roomParam; joinRoom(); }
