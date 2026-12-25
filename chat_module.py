@@ -87,6 +87,10 @@ def init_db():
         )
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE;")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;")
+        # Purane database mein display_name NOT NULL tha, use nullable karein
+        conn.execute("ALTER TABLE users ALTER COLUMN display_name DROP NOT NULL;")
+        conn.execute("UPDATE users SET display_name = username WHERE display_name IS NULL;")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -205,24 +209,23 @@ def signup(payload: AuthPayload, response: Response):
         if existing:
             raise HTTPException(status_code=409, detail="Username already exists")
 
+        # Columns and values are built together so the INSERT always matches.
+        insert_cols = ["username", "display_name", "password_hash", "verified"]
+        insert_vals = [username, username, pw_hash, is_admin]
+
         if "password" in cols:
-            user = conn.execute(
-                """
-                INSERT INTO users (username, password, password_hash, verified)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id, username, COALESCE(verified, FALSE) AS verified
-                """,
-                (username, pw_hash, pw_hash, is_admin),
-            ).fetchone()
-        else:
-            user = conn.execute(
-                """
-                INSERT INTO users (username, password_hash, verified)
-                VALUES (%s, %s, %s)
-                RETURNING id, username, COALESCE(verified, FALSE) AS verified
-                """,
-                (username, pw_hash, is_admin),
-            ).fetchone()
+            insert_cols.insert(3, "password")
+            insert_vals.insert(3, pw_hash)
+
+        placeholders = ", ".join(["%s"] * len(insert_cols))
+        user = conn.execute(
+            f"""
+            INSERT INTO users ({', '.join(insert_cols)})
+            VALUES ({placeholders})
+            RETURNING id, username, COALESCE(verified, FALSE) AS verified
+            """,
+            tuple(insert_vals),
+        ).fetchone()
 
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
