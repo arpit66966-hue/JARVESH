@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>JARVESH PvP - Ultra Multiplayer</title>
+<title>JARVESH PvP - Public & 1v1 Arenas</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
 html,body{margin:0;height:100%;background:#080f1b;color:#eaf2ff;font-family:'Segoe UI',Arial,sans-serif;overflow:hidden}
@@ -120,13 +120,14 @@ input,select{background:#101b2b;color:#eaf2ff;border:1px solid #29415e;border-ra
 
 <div class="overlay" id="overlay">
   <h1 id="ovTitle">JARVESH PvP</h1>
-  <p id="ovMsg">Bot Solo ya WebSocket Multiplayer — Phone & PC dono par supported.</p>
+  <p id="ovMsg">Solo Bot, Public Arena (sab join karein), ya 1v1 Duel (sirf 2 players) — Phone & PC dono par supported.</p>
   <div class="row">
     <input id="nick" placeholder="Naam" maxlength="14" value="Arpit">
-    <input id="room" placeholder="Room Code" maxlength="10" value="JARVESH1">
+    <input id="room" placeholder="Room Code (1v1)" maxlength="12" value="DUEL1">
     <select id="mode">
       <option value="bot">Solo vs Bot</option>
-      <option value="mp">Multiplayer (WebSocket)</option>
+      <option value="public">Public Arena (Sab Join Karein)</option>
+      <option value="1v1">1v1 Duel (Sirf 2 Players)</option>
     </select>
   </div>
   <div class="settings">
@@ -175,6 +176,23 @@ document.getElementById('sens').addEventListener('input', e => {
   sens = parseFloat(e.target.value);
   document.getElementById('sensVal').textContent = sens.toFixed(1);
 });
+
+const modeEl = document.getElementById('mode');
+const roomEl = document.getElementById('room');
+function syncRoomInput() {
+  if (modeEl.value === 'public') {
+    roomEl.disabled = true;
+    roomEl.placeholder = 'Public Arena (Auto)';
+  } else if (modeEl.value === '1v1') {
+    roomEl.disabled = false;
+    roomEl.placeholder = '1v1 Room Code';
+  } else {
+    roomEl.disabled = true;
+    roomEl.placeholder = 'Bot Mode';
+  }
+}
+modeEl.addEventListener('change', syncRoomInput);
+syncRoomInput();
 
 // World
 const WORLD = 28, EDGE = WORLD / 2 - 0.6, STEP = 1.1;
@@ -342,6 +360,10 @@ let kills = 0, deaths = 0, combo = 0, comboT = 0;
 let running = false, mode = 'bot', nick = 'Arpit', ws = null, rmb = false;
 const keys = {}, joyVec = { x: 0, y: 0 };
 
+function isMP() {
+  return mode === 'public' || mode === '1v1';
+}
+
 function selectSlot(s) {
   player.slot = ((s % 5) + 5) % 5;
   sword.visible = player.slot === 0;
@@ -352,17 +374,34 @@ function selectSlot(s) {
 }
 document.querySelectorAll('.slot').forEach(el => el.addEventListener('click', () => selectSlot(+el.dataset.s)));
 
+// Clear old remote meshes when switching rooms
+function clearRemotes() {
+  for (const [, mesh] of remoteMeshes) scene.remove(mesh);
+  remoteMeshes.clear();
+}
+
 // WebSocket Multiplayer
-function connectWS(room, name) {
+function connectWS(room, name, label) {
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  clearRemotes();
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}/ws/pvp/${encodeURIComponent(room)}`);
   document.getElementById('netStatus').textContent = 'Connecting...';
   ws.onopen = () => {
-    document.getElementById('netStatus').textContent = `Room: ${room}`;
+    document.getElementById('netStatus').textContent = label;
     ws.send(JSON.stringify({ type: 'join', id: player.id, nick: name }));
   };
   ws.onmessage = ev => {
     const msg = JSON.parse(ev.data);
+    if (msg.type === 'room_full') {
+      running = false;
+      document.exitPointerLock?.();
+      document.getElementById('ovTitle').textContent = '1v1 Arena Full';
+      document.getElementById('ovMsg').textContent = msg.message || 'Dusra room code try karein.';
+      document.getElementById('overlay').classList.remove('hidden');
+      document.getElementById('netStatus').textContent = '1v1 Full';
+      return;
+    }
     if (msg.type === 'state' && msg.id !== player.id) {
       let mesh = remoteMeshes.get(msg.id);
       if (!mesh) { mesh = makeFigure(0xf97316); scene.add(mesh); remoteMeshes.set(msg.id, mesh); }
@@ -378,7 +417,11 @@ function connectWS(room, name) {
       if (player.hp <= 0) { deaths++; combo = 0; player.hp = 100; player.x = -8; player.z = -8; }
     }
   };
-  ws.onclose = () => { document.getElementById('netStatus').textContent = 'Offline (Bot)'; };
+  ws.onclose = () => {
+    if (document.getElementById('netStatus').textContent !== '1v1 Full') {
+      document.getElementById('netStatus').textContent = 'Disconnected';
+    }
+  };
 }
 function sendState() {
   if (ws && ws.readyState === 1) {
@@ -415,7 +458,7 @@ function usePrimary() {
   if (player.slot === 0) {
     if (player.blocking) return;
     player.cd = 0.42; swingT = 0; SFX.swing();
-    if (mode === 'mp' && ws && ws.readyState === 1) {
+    if (isMP() && ws && ws.readyState === 1) {
       for (const [id, mesh] of remoteMeshes) {
         if (mesh.position.distanceTo(new THREE.Vector3(player.x, player.y, player.z)) < 3.6) {
           ws.send(JSON.stringify({ type: 'hit', target: id, dmg: 14 }));
@@ -530,13 +573,27 @@ document.getElementById('btnCam').onclick = () => { thirdPerson = !thirdPerson; 
 
 document.getElementById('playBtn').onclick = () => {
   nick = document.getElementById('nick').value.trim() || 'Arpit';
-  const room = document.getElementById('room').value.trim() || 'JARVESH1';
+  const rawRoom = (document.getElementById('room').value.trim() || 'DUEL1').toUpperCase();
   mode = document.getElementById('mode').value;
+  document.getElementById('ovTitle').textContent = 'JARVESH PvP';
   document.getElementById('overlay').classList.add('hidden');
   running = true;
   if (!isTouch) renderer.domElement.requestPointerLock();
-  if (mode === 'mp') { botGroup.visible = false; connectWS(room, nick); }
-  else { botGroup.visible = true; document.getElementById('enemyName').textContent = 'JARVESH Bot'; document.getElementById('netStatus').textContent = 'Mode: Bot'; }
+
+  if (mode === 'public') {
+    botGroup.visible = false;
+    connectWS('PUBLIC', nick, 'Public Arena');
+  } else if (mode === '1v1') {
+    botGroup.visible = false;
+    const room = (rawRoom.startsWith('1V1-') || rawRoom.startsWith('DUEL-')) ? rawRoom : ('1V1-' + rawRoom);
+    connectWS(room, nick, `1v1: ${room}`);
+  } else {
+    if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    clearRemotes();
+    botGroup.visible = true;
+    document.getElementById('enemyName').textContent = 'JARVESH Bot';
+    document.getElementById('netStatus').textContent = 'Mode: Bot';
+  }
 };
 
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -576,7 +633,7 @@ function loop(now) {
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i]; b.life -= dt; b.m.position.addScaledVector(b.v, dt);
       let hit = b.life <= 0 || b.m.position.y < groundAt(b.m.position.x, b.m.position.z);
-      if (!hit && mode === 'mp' && ws && ws.readyState === 1) {
+      if (!hit && isMP() && ws && ws.readyState === 1) {
         for (const [id, mesh] of remoteMeshes) {
           if (mesh.position.distanceTo(b.m.position) < 1.1) { ws.send(JSON.stringify({ type: 'hit', target: id, dmg: 16 })); hit = true; break; }
         }
@@ -592,7 +649,7 @@ function loop(now) {
       if (bm.m.position.y < gy) { bm.m.position.y = gy; bm.v.y *= -0.45; }
       if (bm.fuse <= 0) {
         SFX.boom(); shakeAmt = 0.24; spawnParticles(bm.m.position.x, bm.m.position.y + 0.5, bm.m.position.z, 0xf97316, 22, 8);
-        if (mode === 'mp' && ws && ws.readyState === 1) {
+        if (isMP() && ws && ws.readyState === 1) {
           for (const [id, mesh] of remoteMeshes) {
             const d = mesh.position.distanceTo(bm.m.position);
             if (d < 5.5) ws.send(JSON.stringify({ type: 'hit', target: id, dmg: Math.round((5.5 - d) * 14 + 20) }));
