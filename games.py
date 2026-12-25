@@ -23,6 +23,7 @@ GAMES = [
     {"id": "chess", "name": "Chess", "emoji": "♟️"},
     {"id": "hangman", "name": "Hangman", "emoji": "🔤"},
     {"id": "numguess", "name": "Number Guess", "emoji": "🔢"},
+    {"id": "pvp", "name": "JARVESH PvP", "emoji": "⚔️", "url": "/pvp"},
 ]
 WORDS = ["python", "jarvesh", "robot", "kanpur", "computer", "keyboard", "internet", "rocket"]
 WIN3 = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]
@@ -363,6 +364,14 @@ class CreateBody(BaseModel):
 @router.get("/games")
 def games_page():
     return FileResponse(BASE_DIR / "static" / "games.html")
+
+
+@router.get("/pvp")
+def pvp_page():
+    path = BASE_DIR / "static" / "pvp.html"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="pvp.html not found")
+    return FileResponse(path)
 
 
 @router.get("/parkour")
