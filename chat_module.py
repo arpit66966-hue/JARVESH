@@ -1,10 +1,16 @@
 import hashlib
+import hmac
 import os
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 import psycopg
 from psycopg.rows import dict_row
+
+try:
+    import bcrypt
+except ImportError:
+    bcrypt = None
 
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
 ADMIN_USERNAME = (os.getenv("ADMIN_USERNAME") or "hacker_boyz_99").strip().lower()
@@ -64,7 +70,7 @@ def init_auth_posts_tables():
 
 class AuthPayload(BaseModel):
     username: str = Field(..., min_length=2, max_length=40)
-    password: str = Field(..., min_length=4, max_length=128)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class PostCreate(BaseModel):
@@ -118,16 +124,32 @@ def _get_user_columns(conn) -> set[str]:
 def _verify_stored_password(password: str, stored: str | None) -> bool:
     if not stored:
         return False
+    stored = stored.strip()
+
+    if stored.startswith(("$2a$", "$2b$", "$2y$")):
+        if bcrypt is None:
+            return False
+        try:
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        except Exception:
+            return False
+
     if "$" in stored:
         salt, expected = stored.split("$", 1)
-        return _hash_password(password, salt) == expected
+        if salt and expected:
+            actual = _hash_password(password, salt)
+            return hmac.compare_digest(actual, expected)
+
     sha256_hex = hashlib.sha256(password.encode()).hexdigest()
-    return stored == password or stored == sha256_hex
+    return hmac.compare_digest(stored, sha256_hex) or hmac.compare_digest(stored, password)
 
 
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
 def signup(payload: AuthPayload):
     username = payload.username.strip().lower()
+    if len(payload.password) < 4:
+        raise HTTPException(status_code=400, detail="Password kam se kam 4 characters ka hona chahiye")
+
     salt = secrets.token_hex(16)
     pw_hash = f"{salt}${_hash_password(payload.password, salt)}"
     token = secrets.token_urlsafe(32)
@@ -135,7 +157,10 @@ def signup(payload: AuthPayload):
 
     with get_conn() as conn:
         cols = _get_user_columns(conn)
-        existing = conn.execute("SELECT id FROM users WHERE username = %s", (username,)).fetchone()
+        existing = conn.execute(
+            "SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
+            (username,),
+        ).fetchone()
         if existing:
             raise HTTPException(status_code=409, detail="Username already exists")
 
@@ -167,7 +192,6 @@ def signup(payload: AuthPayload):
 @router.post("/login")
 def login(payload: AuthPayload):
     username = payload.username.strip().lower()
-    is_admin = username == ADMIN_USERNAME
 
     with get_conn() as conn:
         cols = _get_user_columns(conn)
@@ -178,15 +202,26 @@ def login(payload: AuthPayload):
             select_cols.append("password")
 
         user = conn.execute(
-            f"SELECT {', '.join(select_cols)} FROM users WHERE username = %s LIMIT 1",
+            f"SELECT {', '.join(select_cols)} FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
             (username,),
         ).fetchone()
         if not user:
-            raise HTTPException(status_code=401, detail="Invalid credentials")
+            raise HTTPException(status_code=401, detail="User nahi mila — pehle signup karo")
 
         stored = user.get("password_hash") or user.get("password")
+        if not stored:
+            raise HTTPException(
+                status_code=401,
+                detail="Is account ka password DB mein set nahi hai — naya signup ya reset karo",
+            )
+
         if not _verify_stored_password(payload.password, stored):
-            raise HTTPException(status_code=401, detail="Invalid credentials")
+            raise HTTPException(status_code=401, detail="Password galat hai")
+
+        is_admin = (user["username"] or "").strip().lower() == ADMIN_USERNAME
+        if is_admin and not user.get("verified"):
+            conn.execute("UPDATE users SET verified = TRUE WHERE id = %s", (user["id"],))
+            user["verified"] = True
 
         if "password_hash" in cols and not user.get("password_hash"):
             salt = secrets.token_hex(16)
