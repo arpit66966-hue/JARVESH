@@ -121,9 +121,10 @@ def history(username: str, authorization: str = Header(...)):
         if not other:
             raise HTTPException(404, "User nahi mila")
         rows = c.execute("""
-            SELECT sender_id, body, created_at FROM messages
-            WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?)
-            ORDER BY id DESC LIMIT 50""", (me, other["id"], other["id"], me)).fetchall()
+            SELECT u.username AS sender, m.body, m.created_at
+            FROM messages m JOIN users u ON u.id = m.sender_id
+            WHERE (m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?)
+            ORDER BY m.id DESC LIMIT 50""", (me, other["id"], other["id"], me)).fetchall()
     return [dict(r) for r in reversed(rows)]
 
 
