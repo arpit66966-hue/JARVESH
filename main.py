@@ -3,6 +3,7 @@ import datetime
 import secrets
 import string
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,9 +14,10 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSock
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
 from games import router as games_router
 from parkour import router as parkour_router
-from chat_module import router as chat_router
+from chat_module import init_db, router as chat_router
 
 
 # ---------------- APP SETUP ----------------
@@ -23,7 +25,17 @@ from chat_module import router as chat_router
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
-app = FastAPI(title="JARVESH")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        init_db()
+    except Exception as exc:
+        print(f"DB init warning: {exc}")
+    yield
+
+
+app = FastAPI(title="JARVESH", lifespan=lifespan)
 
 app.include_router(games_router)
 app.include_router(parkour_router)
@@ -456,6 +468,16 @@ async def plant_scan(file: UploadFile = File(...)):
         "brown_percent": brown_percent,
         "image": image_base64
     }
+
+
+# ---------------- SOCIAL PAGE ----------------
+
+@app.get("/social", response_class=HTMLResponse)
+async def social_page():
+    social_file = STATIC_DIR / "social.html"
+    if not social_file.exists():
+        return HTMLResponse("static/social.html not found", status_code=404)
+    return FileResponse(str(social_file))
 
 
 # ---------------- HOME PAGE ----------------
