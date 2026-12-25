@@ -1,285 +1,733 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JARVESH Social</title>
-  <style>
-    :root {
-      --bg: #070d18;
-      --panel: #0d1626;
-      --card: #111d32;
-      --border: #23344d;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #2563eb;
-      --tick: #38bdf8;
-      --danger: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 20px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand { font-size: 22px; font-weight: 800; color: var(--tick); letter-spacing: 1px; }
-    .logout-btn {
-      background: #b91c1c;
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 8px 14px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    main { max-width: 780px; margin: 24px auto; padding: 0 16px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 12px;
-    }
-    .row { display: flex; gap: 10px; margin-bottom: 10px; }
-    input {
-      flex: 1;
-      padding: 11px 13px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #0b1220;
-      color: var(--text);
-      outline: none;
-    }
-    input:focus { border-color: var(--tick); }
-    button.primary {
-      padding: 11px 18px;
-      border-radius: 10px;
-      border: none;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    button.del {
-      background: rgba(239, 68, 68, 0.15);
-      color: #fca5a5;
-      border: 1px solid var(--danger);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    button.del:hover { background: var(--danger); color: #fff; }
-    .tick { color: var(--tick); margin-left: 4px; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVESH Social</title>
+<style>
+:root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
+nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+nav button{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:9px;padding:7px 11px;cursor:pointer;font-size:15px;position:relative}
+nav button.active{background:var(--accent);border-color:var(--accent)}
+.badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;display:inline-block}
+main{max-width:780px;margin:20px auto;padding:0 14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
+input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:var(--text);font:inherit;outline:none}
+textarea{resize:vertical;min-height:60px}
+input:focus,textarea:focus{border-color:var(--tick)}
+.btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px}
+.btn.ok{background:var(--ok)}
+.btn.danger{background:#b91c1c}
+.btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center}
+.muted{color:var(--muted);font-size:13px}
+.tick{color:var(--tick);margin-left:4px}
+.av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;overflow:hidden;flex:0 0 auto;cursor:pointer}
+.av img{width:100%;height:100%;object-fit:cover}
+.av.big{width:100px;height:100px;font-size:38px}
+.name{font-weight:700;cursor:pointer}
+.name:hover{text-decoration:underline}
+.post-img{width:100%;max-height:520px;object-fit:contain;border-radius:10px;background:#000;margin-top:8px}
+.actions{display:flex;gap:16px;margin-top:10px;font-size:15px}
+.actions button{background:none;border:none;color:var(--text);cursor:pointer;padding:0}
+.liked{color:#f43f5e}
+.comment{display:flex;gap:8px;margin-top:8px}
+.comment .txt{background:#0b1220;border-radius:10px;padding:7px 10px;flex:1;min-width:0}
+.bubble{max-width:75%;padding:8px 12px;border-radius:12px;margin:6px 0;word-break:break-word;white-space:pre-wrap}
+.me{background:#075985;margin-left:auto}
+.them{background:#1b2b40}
+.chatbox{height:340px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
+.thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
+.thread:hover,.thread.sel{background:#16253c}
+.hidden{display:none!important}
+.overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+.callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(580px,100%);text-align:center}
+.vids{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.vids video{width:100%;max-height:260px;background:#000;border-radius:10px}
+@media(max-width:600px){.vids{grid-template-columns:1fr}.bubble{max-width:90%}}
+</style>
 </head>
 <body>
-  <header>
-    <div class="brand">JARVESH</div>
-    <button id="logoutBtn" class="logout-btn" style="display:none;" type="button" onclick="logout()">LOGOUT</button>
-  </header>
 
-  <main>
-    <section id="authBox" class="card">
-      <h3 style="margin-top:0;">Login / Signup</h3>
-      <div class="row"><input id="authUser" placeholder="Username" autocomplete="username" /></div>
-      <div class="row"><input id="authPass" type="password" placeholder="Password" autocomplete="current-password" /></div>
-      <div class="row" style="margin-bottom:0;">
-        <button id="loginBtn" class="primary" type="button" onclick="authAction('login')">LOGIN</button>
-        <button id="signupBtn" class="primary" style="background:#0f766e;" type="button" onclick="authAction('signup')">SIGNUP</button>
-      </div>
-      <div id="authMsg" class="muted" style="margin-top:10px;"></div>
-    </section>
+<header>
+  <div class="brand" onclick="show('feed')">JARVESH</div>
+  <nav id="nav" class="hidden">
+    <button data-view="feed" onclick="show('feed')">🏠</button>
+    <button data-view="search" onclick="show('search')">🔍</button>
+    <button data-view="alerts" onclick="show('alerts')">❤️<span id="bNotif" class="badge hidden"></span></button>
+    <button data-view="messages" onclick="show('messages')">✉️<span id="bMsg" class="badge hidden"></span></button>
+    <button data-view="profile" onclick="openProfile(me.username)">👤</button>
+    <button onclick="logout()">Logout</button>
+  </nav>
+</header>
 
-    <section id="appBox" style="display:none;">
+<main>
+  <section id="auth" class="card">
+    <h3 style="margin-top:0">Login / Signup</h3>
+    <input id="authUser" placeholder="Username" autocomplete="username" style="margin-bottom:8px">
+    <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" style="margin-bottom:8px">
+    <div class="row">
+      <button class="btn" onclick="authAction('login')">LOGIN</button>
+      <button class="btn ok" onclick="authAction('signup')">SIGNUP</button>
+    </div>
+    <div id="authMsg" class="muted" style="margin-top:10px"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section id="v-feed">
       <div class="card">
-        <div class="row" style="margin-bottom:0;">
-          <input
-            id="postInput"
-            maxlength="1000"
-            placeholder="Write a post..."
-            onkeydown="if (event.key === 'Enter') createPost()"
-          />
-          <button id="postBtn" class="primary" type="button" onclick="createPost()">POST</button>
+        <textarea id="postText" maxlength="1000" placeholder="Kya chal raha hai?"></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:8px;flex-wrap:wrap">
+          <label class="btn ghost" style="cursor:pointer">📷 Photo<input id="postImg" type="file" accept="image/*" hidden></label>
+          <span id="postImgName" class="muted"></span>
+          <button id="postBtn" class="btn" onclick="createPost()">Post</button>
         </div>
       </div>
-      <div id="postsStatus" class="muted" style="margin-bottom:10px;"></div>
-      <div id="postsList"></div>
+      <div id="feedList"></div>
     </section>
-  </main>
 
-  <script>
-    const KEY = "jarvesh_token";
-    const getToken = () => localStorage.getItem(KEY) || "";
-    const headers = (extra = {}) => {
-      const h = { ...extra };
-      const t = getToken();
-      if (t) h.Authorization = `Bearer ${t}`;
-      return h;
+    <section id="v-search" class="hidden">
+      <div class="card"><input id="searchQ" placeholder="Username ya naam se search karo"></div>
+      <div id="searchRes"></div>
+    </section>
+
+    <section id="v-alerts" class="hidden"><div id="alertList"></div></section>
+
+    <section id="v-messages" class="hidden">
+      <div class="card" style="display:flex;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:220px">
+          <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
+          <div id="dmSearchRes"></div>
+          <div id="threads"></div>
+        </div>
+        <div id="chatPane" style="flex:2;min-width:260px"><div class="muted">Koi chat chuno.</div></div>
+      </div>
+    </section>
+
+    <section id="v-profile" class="hidden"><div id="profileBox"></div></section>
+  </div>
+</main>
+
+<div id="call" class="overlay hidden">
+  <div class="callbox">
+    <div id="callTitle" style="font-size:18px;margin-bottom:8px"></div>
+    <div id="vids" class="vids hidden">
+      <video id="remoteVid" autoplay playsinline></video>
+      <video id="localVid" autoplay playsinline muted></video>
+    </div>
+    <audio id="remoteAudio" autoplay></audio>
+    <div id="callBtns" class="row" style="justify-content:center;flex-wrap:wrap"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = "jarvesh_token";
+const token = () => localStorage.getItem(KEY) || "";
+const enc = s => encodeURIComponent(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
+let pendingPostImage = null, pendingAvatar = null;
+const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
+const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+// ---------- API ----------
+async function api(path, opts = {}) {
+  const headers = {};
+  if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(opts.body);
+  }
+  if (token()) headers.Authorization = "Bearer " + token();
+  const res = await fetch("/api" + path, { ...opts, headers });
+  if (res.status === 401 && path !== "/login" && path !== "/signup") {
+    logout();
+    throw new Error("login");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Error " + res.status);
+  return data;
+}
+
+// ---------- HELPERS ----------
+function av(u, big) {
+  const name = u.display_name || u.username || "?";
+  const inner = u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc(name.charAt(0).toUpperCase());
+  return `<div class="av${big ? " big" : ""}" data-act="profile" data-u="${esc(u.username)}">${inner}</div>`;
+}
+
+function resizeImage(file, max, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * s);
+      c.height = Math.round(img.height * s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", quality));
     };
-    const esc = (s) =>
-      String(s ?? "").replace(/[&<>"']/g, (c) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      }[c]));
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
 
-    function setAuthDisabled(disabled) {
-      document.getElementById("loginBtn").disabled = disabled;
-      document.getElementById("signupBtn").disabled = disabled;
+function setBadge(id, n) {
+  const b = $(id);
+  b.textContent = n;
+  b.classList.toggle("hidden", !n);
+}
+
+async function refreshBadges() {
+  try {
+    const n = await api("/notifications");
+    setBadge("bNotif", n.unread);
+    const t = await api("/dm/threads");
+    setBadge("bMsg", t.threads.reduce((a, x) => a + (x.unread || 0), 0));
+  } catch (e) {}
+}
+
+function show(view) {
+  currentView = view;
+  ["feed", "search", "alerts", "messages", "profile"].forEach(v =>
+    $("v-" + v).classList.toggle("hidden", v !== view));
+  document.querySelectorAll("nav button[data-view]").forEach(b =>
+    b.classList.toggle("active", b.dataset.view === view));
+  if (view === "feed") loadFeed();
+  if (view === "alerts") loadAlerts();
+  if (view === "messages") loadThreads();
+  if (view === "search") $("searchQ").focus();
+}
+
+function refreshCurrent() {
+  if (currentView === "feed") loadFeed();
+  else if (currentView === "profile" && profileUser) renderProfile(profileUser);
+}
+
+// ---------- AUTH ----------
+async function authAction(mode) {
+  const username = $("authUser").value.trim();
+  const password = $("authPass").value;
+  const msg = $("authMsg");
+  if (!username || !password) { msg.textContent = "Username aur password dono daalo."; return; }
+  msg.textContent = "Please wait...";
+  try {
+    const d = await api("/" + mode, { method: "POST", body: { username, password } });
+    localStorage.setItem(KEY, d.token);
+    $("authPass").value = "";
+    msg.textContent = "";
+    await afterLogin();
+  } catch (e) {
+    msg.textContent = e.message;
+  }
+}
+
+async function afterLogin() {
+  await loadMe();
+  $("auth").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("nav").classList.remove("hidden");
+  connectWS();
+  show("feed");
+  refreshBadges();
+}
+
+async function loadMe() {
+  me = await api("/me");
+}
+
+function logout() {
+  if (token()) {
+    fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token() } }).catch(() => {});
+  }
+  localStorage.removeItem(KEY);
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  endCall(false);
+  me = null;
+  dmPartner = null;
+  $("app").classList.add("hidden");
+  $("nav").classList.add("hidden");
+  $("auth").classList.remove("hidden");
+}
+
+// ---------- FEED & POSTS ----------
+async function loadFeed() {
+  const box = $("feedList");
+  box.innerHTML = '<div class="muted">Loading...</div>';
+  const d = await api("/posts");
+  box.innerHTML = d.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>';
+}
+
+function postCard(p) {
+  return `
+  <article class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        ${av(p)}
+        <div>
+          <span class="name" data-act="profile" data-u="${esc(p.username)}">${esc(p.display_name)}</span><span class="tick">✔</span>
+          <div class="muted">@${esc(p.username)} · ${esc(p.created_at)}</div>
+        </div>
+      </div>
+      ${p.can_delete ? `<button class="btn danger" onclick="deletePost(${p.id})">Delete</button>` : ""}
+    </div>
+    ${p.content ? `<div style="white-space:pre-wrap;margin-top:10px">${esc(p.content)}</div>` : ""}
+    ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="">` : ""}
+    <div class="actions">
+      <button class="${p.liked_by_me ? "liked" : ""}" onclick="toggleLike(${p.id})">${p.liked_by_me ? "♥" : "♡"} ${p.like_count}</button>
+      <button onclick="toggleComments(${p.id})">💬 ${p.comment_count}</button>
+    </div>
+    <div id="cm-${p.id}" class="hidden"></div>
+  </article>`;
+}
+
+async function createPost() {
+  const content = $("postText").value.trim();
+  if (!content && !pendingPostImage) return;
+  $("postBtn").disabled = true;
+  try {
+    await api("/posts", { method: "POST", body: { content, image: pendingPostImage } });
+    $("postText").value = "";
+    $("postImg").value = "";
+    $("postImgName").textContent = "";
+    pendingPostImage = null;
+    await loadFeed();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    $("postBtn").disabled = false;
+  }
+}
+
+async function deletePost(id) {
+  if (!confirm("Post delete karein?")) return;
+  await api("/posts/" + id, { method: "DELETE" });
+  refreshCurrent();
+}
+
+async function toggleLike(id) {
+  await api(`/posts/${id}/like`, { method: "POST" });
+  refreshCurrent();
+}
+
+async function toggleComments(id) {
+  const box = $("cm-" + id);
+  if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  await loadComments(id);
+}
+
+async function loadComments(id) {
+  const box = $("cm-" + id);
+  const d = await api(`/posts/${id}/comments`);
+  box.innerHTML =
+    d.comments.map(c => `
+      <div class="comment">
+        ${av(c)}
+        <div class="txt">
+          <span class="name" data-act="profile" data-u="${esc(c.username)}">${esc(c.display_name)}</span>
+          <span class="muted">${esc(c.created_at)}</span>
+          ${c.can_delete ? `<button class="btn ghost" style="padding:1px 7px;font-size:11px;margin-left:6px" onclick="deleteComment(${c.id},${id})">x</button>` : ""}
+          <div>${esc(c.content)}</div>
+        </div>
+      </div>`).join("") +
+    `<div class="row" style="margin-top:8px">
+       <input id="ci-${id}" maxlength="300" placeholder="Comment likho...">
+       <button class="btn" onclick="addComment(${id})">Send</button>
+     </div>`;
+}
+
+async function addComment(id) {
+  const content = $("ci-" + id).value.trim();
+  if (!content) return;
+  await api(`/posts/${id}/comments`, { method: "POST", body: { content } });
+  await loadComments(id);
+}
+
+async function deleteComment(cid, pid) {
+  await api("/comments/" + cid, { method: "DELETE" });
+  await loadComments(pid);
+}
+
+// ---------- PROFILE ----------
+function openProfile(username) {
+  show("profile");
+  renderProfile(username);
+}
+
+async function renderProfile(username) {
+  profileUser = username;
+  const u = await api("/users/" + enc(username));
+  const posts = await api("/users/" + enc(username) + "/posts");
+
+  let actions = "";
+  if (!u.is_me) {
+    actions = u.is_following
+      ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Unfollow</button>`
+      : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
+    actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
+  }
+
+  $("profileBox").innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">
+        ${av(u, true)}
+        <div style="flex:1;min-width:220px">
+          <div style="font-size:20px;font-weight:800">${esc(u.display_name)}<span class="tick">✔</span></div>
+          <div class="muted">@${esc(u.username)}</div>
+          <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
+          <div class="row" style="gap:10px;flex-wrap:wrap">
+            <span><b>${u.posts}</b> posts</span>
+            <button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button>
+            <button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button>
+          </div>
+          <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
+        </div>
+      </div>
+    </div>
+    ${u.is_me ? editBox(u) : ""}
+    <div id="profileList"></div>
+    ${posts.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
+}
+
+function editBox(u) {
+  return `
+  <div class="card">
+    <b>Profile edit karein</b>
+    <input id="pDisplay" maxlength="40" placeholder="Display name" value="${esc(u.display_name)}" style="margin-top:8px">
+    <textarea id="pBio" maxlength="160" placeholder="Bio" style="margin-top:8px">${esc(u.bio)}</textarea>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <label class="btn ghost" style="cursor:pointer">📷 Photo chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
+      <button class="btn ok" onclick="saveProfile(false)">Save</button>
+      <button class="btn danger" onclick="saveProfile(true)">Photo hatao</button>
+      <span id="pHint" class="muted"></span>
+    </div>
+  </div>`;
+}
+
+async function saveProfile(removeAvatar) {
+  const body = { display_name: $("pDisplay").value.trim(), bio: $("pBio").value.trim() };
+  if (removeAvatar) body.avatar = "";
+  else if (pendingAvatar) body.avatar = pendingAvatar;
+  try {
+    await api("/profile", { method: "PUT", body });
+    pendingAvatar = null;
+    await loadMe();
+    await renderProfile(me.username);
+  } catch (e) {
+    $("pHint").textContent = e.message;
+  }
+}
+
+async function showUsers(kind, username) {
+  const d = await api(`/${kind}/${enc(username)}`);
+  $("profileList").innerHTML =
+    `<div class="card"><b>${kind === "followers" ? "Followers" : "Following"}</b>` +
+    (d.users.map(userRow).join("") || '<div class="muted">Koi nahi.</div>') + "</div>";
+}
+
+function userRow(u) {
+  return `<div class="thread" data-act="profile" data-u="${esc(u.username)}">
+    ${av(u)}
+    <div><b>${esc(u.display_name)}</b><span class="tick">✔</span><div class="muted">@${esc(u.username)}</div></div>
+  </div>`;
+}
+
+// ---------- SEARCH ----------
+let searchTimer;
+$("searchQ") && 0;
+document.addEventListener("DOMContentLoaded", () => {});
+
+// ---------- ALERTS ----------
+async function loadAlerts() {
+  const d = await api("/notifications");
+  const text = { follow: "ne aapko follow kiya", like: "ne aapki post like ki", comment: "ne aapki post par comment kiya" };
+  $("alertList").innerHTML =
+    d.notifications.map(n => `
+      <div class="card row">
+        ${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar })}
+        <div style="flex:1">
+          <b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}
+          <div class="muted">${esc(n.created_at)}</div>
+        </div>
+      </div>`).join("") || '<div class="card muted">Koi notification nahi.</div>';
+  if (d.unread) await api("/notifications/read", { method: "POST" });
+  setBadge("bNotif", 0);
+}
+
+// ---------- MESSAGES ----------
+async function loadThreads() {
+  const d = await api("/dm/threads");
+  $("threads").innerHTML =
+    d.threads.map(t => `
+      <div class="thread ${t.username === dmPartner ? "sel" : ""}" data-act="message" data-u="${esc(t.username)}">
+        ${av(t)}
+        <div style="flex:1;min-width:0">
+          <div><b>${esc(t.display_name)}</b> ${t.unread ? `<span class="badge" style="position:static">${t.unread}</span>` : ""}</div>
+          <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>
+        </div>
+      </div>`).join("") || '<div class="muted">Abhi koi chat nahi.</div>';
+}
+
+async function openChat(username) {
+  show("messages");
+  dmPartner = username;
+  const p = await api("/users/" + enc(username));
+  $("chatPane").innerHTML = `
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <div class="row">${av(p)}<div><b>${esc(p.display_name)}</b><span class="tick">✔</span><div class="muted">@${esc(p.username)}</div></div></div>
+      <div class="row">
+        <button class="btn ok" onclick="startCall('voice')">📞</button>
+        <button class="btn ok" onclick="startCall('video')">🎥</button>
+      </div>
+    </div>
+    <div id="chatbox" class="chatbox"></div>
+    <form class="row" style="margin-top:8px" onsubmit="sendDM(event)">
+      <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+      <button class="btn">Send</button>
+    </form>`;
+  const msgs = await api("/messages/" + enc(username));
+  msgs.forEach(m => bubble(m.sender, m.body));
+  loadThreads();
+  refreshBadges();
+}
+
+function bubble(sender, text) {
+  const box = $("chatbox");
+  if (!box) return;
+  const d = document.createElement("div");
+  d.className = "bubble " + (sender === me.username ? "me" : "them");
+  d.textContent = text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+
+function sendDM(e) {
+  e.preventDefault();
+  const el = $("dmInput");
+  const body = el.value.trim();
+  if (!body || !dmPartner) return;
+  if (!ws || ws.readyState !== 1) { alert("Connection nahi hai, thodi der baad try karo"); return; }
+  ws.send(JSON.stringify({ to: dmPartner, body }));
+  el.value = "";
+}
+
+// ---------- LIVE SOCKET ----------
+function connectWS() {
+  if (!token()) return;
+  const proto = location.protocol === "https:" ? "wss://" : "ws://";
+  const sock = new WebSocket(proto + location.host + "/api/ws/" + token());
+  ws = sock;
+  sock.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.error) { alert(m.error); return; }
+    if (m.type === "dm") {
+      const partner = m.from === me.username ? m.to : m.from;
+      if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body);
+      if (currentView === "messages") loadThreads();
+      refreshBadges();
+    } else if (m.type === "signal") {
+      onSignal(m);
     }
+  };
+  sock.onclose = () => {
+    if (ws === sock) ws = null;
+    if (token()) setTimeout(connectWS, 4000);
+  };
+}
 
-    async function authAction(mode) {
-      const username = document.getElementById("authUser").value.trim();
-      const password = document.getElementById("authPass").value;
-      const msg = document.getElementById("authMsg");
-      if (!username || !password) {
-        msg.textContent = "Username aur password dono daalo.";
-        return;
-      }
+// ---------- CALLS (WebRTC) ----------
+function sendTo(to, data, kind) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "signal", to, kind: kind || RTC.kind, data }));
+}
+const sendSig = data => sendTo(RTC.partner, data, RTC.kind);
+const endBtn = (label = "End") => `<button class="btn danger" onclick="endCall(true)">${label}</button>`;
 
-      setAuthDisabled(true);
-      msg.textContent = "Please wait...";
-      try {
-        const res = await fetch(`/api/${mode}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          msg.textContent = data.detail || "Authentication failed.";
-          return;
-        }
-        localStorage.setItem(KEY, data.token);
-        document.getElementById("authPass").value = "";
-        msg.textContent = "";
-        await showApp();
-      } catch {
-        msg.textContent = "Network error.";
-      } finally {
-        setAuthDisabled(false);
-      }
+function showCall(title, btns) {
+  $("callTitle").textContent = title;
+  $("callBtns").innerHTML = btns;
+  $("call").classList.remove("hidden");
+}
+
+async function openMedia(kind) {
+  RTC.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+  $("localVid").srcObject = RTC.stream;
+}
+
+function makePC() {
+  const pc = new RTCPeerConnection(ICE);
+  pc.onicecandidate = e => { if (e.candidate) sendSig({ type: "candidate", candidate: e.candidate }); };
+  pc.ontrack = e => {
+    $("remoteVid").srcObject = e.streams[0];
+    $("remoteAudio").srcObject = e.streams[0];
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "connected") showCall("In call: @" + RTC.partner, endBtn());
+    if (pc.connectionState === "failed" || pc.connectionState === "closed") endCall(false);
+  };
+  return pc;
+}
+
+async function flushCands() {
+  while (RTC.cands.length) {
+    const c = RTC.cands.shift();
+    try { await RTC.pc.addIceCandidate(c); } catch (e) {}
+  }
+}
+
+async function startCall(kind) {
+  if (!dmPartner) return;
+  if (RTC.pc || RTC.offer) { alert("Pehle se call chal rahi hai"); return; }
+  if (!ws || ws.readyState !== 1) { alert("Connection nahi hai"); return; }
+  RTC.partner = dmPartner;
+  RTC.kind = kind;
+  try {
+    await openMedia(kind);
+    RTC.pc = makePC();
+    RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream));
+    const offer = await RTC.pc.createOffer();
+    await RTC.pc.setLocalDescription(offer);
+    sendSig({ type: "offer", sdp: offer.sdp });
+    $("vids").classList.toggle("hidden", kind === "voice");
+    showCall("Calling @" + RTC.partner + "...", endBtn("Cancel"));
+  } catch (e) {
+    alert("Call shuru nahi hua: " + e.message);
+    endCall(false);
+  }
+}
+
+async function onSignal(m) {
+  const d = m.data;
+  if (d.type === "offer") {
+    if (RTC.pc || RTC.offer) { sendTo(m.from, { type: "decline" }, m.kind); return; }
+    RTC.partner = m.from;
+    RTC.kind = m.kind || "voice";
+    RTC.offer = d;
+    $("vids").classList.add("hidden");
+    showCall(
+      "Incoming " + (RTC.kind === "video" ? "video" : "voice") + " call: @" + m.from,
+      `<button class="btn ok" onclick="acceptCall()">Accept</button>
+       <button class="btn danger" onclick="declineCall()">Decline</button>`
+    );
+  } else if (d.type === "answer") {
+    if (RTC.pc) {
+      await RTC.pc.setRemoteDescription(d);
+      await flushCands();
     }
-
-    function logout() {
-      localStorage.removeItem(KEY);
-      document.getElementById("appBox").style.display = "none";
-      document.getElementById("logoutBtn").style.display = "none";
-      document.getElementById("authBox").style.display = "block";
+  } else if (d.type === "candidate") {
+    if (RTC.pc && RTC.pc.remoteDescription) {
+      try { await RTC.pc.addIceCandidate(d.candidate); } catch (e) {}
+    } else {
+      RTC.cands.push(d.candidate);
     }
+  } else if (d.type === "decline") {
+    alert("@" + m.from + " ne call decline kar di");
+    endCall(false);
+  } else if (d.type === "end") {
+    endCall(false);
+  }
+}
 
-    async function showApp() {
-      document.getElementById("authBox").style.display = "none";
-      document.getElementById("appBox").style.display = "block";
-      document.getElementById("logoutBtn").style.display = "inline-block";
-      await loadPosts();
+async function acceptCall() {
+  try {
+    await openMedia(RTC.kind);
+    RTC.pc = makePC();
+    RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream));
+    await RTC.pc.setRemoteDescription(RTC.offer);
+    const ans = await RTC.pc.createAnswer();
+    await RTC.pc.setLocalDescription(ans);
+    sendSig({ type: "answer", sdp: ans.sdp });
+    RTC.offer = null;
+    await flushCands();
+    $("vids").classList.toggle("hidden", RTC.kind === "voice");
+    showCall("In call: @" + RTC.partner, endBtn());
+  } catch (e) {
+    alert("Call accept nahi hua: " + e.message);
+    endCall(true);
+  }
+}
+
+function declineCall() {
+  sendSig({ type: "decline" });
+  endCall(false);
+}
+
+function endCall(notify) {
+  if (notify && RTC.partner) sendSig({ type: "end" });
+  if (RTC.pc) RTC.pc.close();
+  if (RTC.stream) RTC.stream.getTracks().forEach(t => t.stop());
+  Object.assign(RTC, { pc: null, stream: null, partner: null, offer: null, cands: [] });
+  $("localVid").srcObject = null;
+  $("remoteVid").srcObject = null;
+  $("remoteAudio").srcObject = null;
+  $("call").classList.add("hidden");
+}
+
+// ---------- EVENTS ----------
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const u = el.dataset.u, act = el.dataset.act;
+  try {
+    if (act === "profile") openProfile(u);
+    else if (act === "message") openChat(u);
+    else if (act === "follow") { await api("/follow/" + enc(u), { method: "POST" }); renderProfile(u); }
+    else if (act === "unfollow") { await api("/follow/" + enc(u), { method: "DELETE" }); renderProfile(u); }
+    else if (act === "followers" || act === "following") showUsers(act, u);
+  } catch (err) {
+    if (err.message !== "login") alert(err.message);
+  }
+});
+
+document.addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    if (e.target.id === "postImg") {
+      pendingPostImage = await resizeImage(f, 1080, 0.8);
+      $("postImgName").textContent = "Photo ready ✓";
+    } else if (e.target.id === "pAvatar") {
+      pendingAvatar = await resizeImage(f, 256, 0.85);
+      $("pHint").textContent = "Photo select ho gayi, Save dabayein";
     }
+  } catch (err) {
+    alert("Photo load nahi hui");
+  }
+});
 
-    async function loadPosts() {
-      const status = document.getElementById("postsStatus");
-      const list = document.getElementById("postsList");
-      status.textContent = "Loading posts...";
+$("searchQ").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    const q = $("searchQ").value.trim();
+    if (!q) { $("searchRes").innerHTML = ""; return; }
+    const list = await api("/search?q=" + enc(q)).catch(() => []);
+    $("searchRes").innerHTML = list.map(userRow).join("") || '<div class="card muted">Koi user nahi mila.</div>';
+  }, 300);
+});
 
-      try {
-        const res = await fetch("/api/posts", { headers: headers() });
-        if (res.status === 401) {
-          logout();
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          status.textContent = data.detail || "Failed to load posts.";
-          return;
-        }
+let dmTimer;
+$("dmSearch").addEventListener("input", () => {
+  clearTimeout(dmTimer);
+  dmTimer = setTimeout(async () => {
+    const q = $("dmSearch").value.trim();
+    if (!q) { $("dmSearchRes").innerHTML = ""; return; }
+    const list = await api("/search?q=" + enc(q)).catch(() => []);
+    $("dmSearchRes").innerHTML = list.map(u => `
+      <div class="thread" data-act="message" data-u="${esc(u.username)}">
+        ${av(u)}<div><b>${esc(u.display_name)}</b><div class="muted">@${esc(u.username)}</div></div>
+      </div>`).join("");
+  }, 300);
+});
 
-        const posts = data.posts || [];
-        status.textContent = `Logged in as @${data.current_user}${data.is_admin ? " (Admin)" : ""} • ${posts.length} posts`;
-        list.innerHTML =
-          posts
-            .map(
-              (p) => `
-              <article class="card" id="p-${p.id}">
-                <div class="head">
-                  <strong>@${esc(p.username)}${p.verified ? '<span class="tick">✔</span>' : ""}</strong>
-                  <div style="display:flex;gap:8px;align-items:center;">
-                    <span class="muted">${esc(p.created_at || "")}</span>
-                    ${p.can_delete ? `<button class="del" type="button" onclick="deletePost(${p.id})">Delete</button>` : ""}
-                  </div>
-                </div>
-                <div class="body">${esc(p.content)}</div>
-              </article>
-            `
-            )
-            .join("") || `<div class="card muted">No posts yet.</div>`;
-      } catch {
-        status.textContent = "Network error while loading posts.";
-      }
-    }
+setInterval(() => { if (token() && me) refreshBadges(); }, 20000);
 
-    async function createPost() {
-      const input = document.getElementById("postInput");
-      const btn = document.getElementById("postBtn");
-      const status = document.getElementById("postsStatus");
-      const content = input.value.trim();
-      if (!content) return;
-
-      btn.disabled = true;
-      try {
-        const res = await fetch("/api/posts", {
-          method: "POST",
-          headers: headers({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ content }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          status.textContent = data.detail || "Post failed.";
-          return;
-        }
-        input.value = "";
-        await loadPosts();
-      } catch {
-        status.textContent = "Network error while posting.";
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    async function deletePost(id) {
-      if (!confirm("Delete this post?")) return;
-      const status = document.getElementById("postsStatus");
-      try {
-        const res = await fetch(`/api/posts/${id}`, {
-          method: "DELETE",
-          headers: headers(),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          status.textContent = data.detail || "Delete failed.";
-          return;
-        }
-        document.getElementById(`p-${id}`)?.remove();
-      } catch {
-        status.textContent = "Network error while deleting.";
-      }
-    }
-
-    if (getToken()) showApp();
-  </script>
+if (token()) afterLogin().catch(() => {});
+</script>
 </body>
 </html>
