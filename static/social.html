@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,19 +28,10 @@
       justify-content: space-between;
       align-items: center;
       padding: 14px 20px;
-      border-bottom: 1px solid var(--border);
       background: var(--panel);
+      border-bottom: 1px solid var(--border);
     }
     .brand { font-size: 22px; font-weight: 800; color: var(--tick); letter-spacing: 1px; }
-    .header-actions { display: flex; gap: 10px; align-items: center; }
-    .icon-btn {
-      background: #18263d;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 7px 12px;
-      cursor: pointer;
-    }
     .logout-btn {
       background: #b91c1c;
       color: #fff;
@@ -50,65 +41,37 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .tabs {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      border-bottom: 1px solid var(--border);
-      background: var(--panel);
-    }
-    .tab {
-      padding: 13px 8px;
-      background: transparent;
-      color: var(--muted);
-      border: none;
-      border-bottom: 2px solid transparent;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .tab.active { color: #fff; border-bottom-color: var(--tick); }
-    main { max-width: 820px; margin: 20px auto; padding: 0 16px; }
-    .view { display: none; }
-    .view.active { display: block; }
-    .composer { display: flex; gap: 10px; margin-bottom: 12px; }
-    .composer input {
-      flex: 1;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
+    main { max-width: 780px; margin: 24px auto; padding: 0 16px; }
+    .card {
       background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 10px; margin-bottom: 10px; }
+    input {
+      flex: 1;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b1220;
       color: var(--text);
       outline: none;
     }
-    .composer button {
-      padding: 12px 20px;
-      border-radius: 12px;
+    input:focus { border-color: var(--tick); }
+    button.primary {
+      padding: 11px 18px;
+      border-radius: 10px;
       border: none;
       background: var(--accent);
       color: #fff;
       font-weight: 700;
       cursor: pointer;
     }
-    .composer button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .status { font-size: 13px; color: var(--muted); margin-bottom: 12px; min-height: 18px; }
-    .post-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px 16px;
-      margin-bottom: 12px;
-    }
-    .post-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 8px;
-    }
-    .post-user { font-weight: 700; cursor: pointer; }
-    .tick { color: var(--tick); margin-left: 4px; }
-    .post-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
-    .del-btn {
-      background: rgba(239, 68, 68, 0.14);
+    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.del {
+      background: rgba(239, 68, 68, 0.15);
       color: #fca5a5;
       border: 1px solid var(--danger);
       border-radius: 8px;
@@ -116,165 +79,154 @@
       font-size: 12px;
       cursor: pointer;
     }
-    .del-btn:hover { background: var(--danger); color: #fff; }
-    .post-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
-    .box {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 18px;
-    }
+    button.del:hover { background: var(--danger); color: #fff; }
+    .tick { color: var(--tick); margin-left: 4px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">JARVESH</div>
-    <div class="header-actions">
-      <button class="icon-btn" type="button" onclick="switchTab('logs')">🔔</button>
-      <button class="logout-btn" type="button" onclick="logout()">LOGOUT</button>
-    </div>
+    <button id="logoutBtn" class="logout-btn" style="display:none;" type="button" onclick="logout()">LOGOUT</button>
   </header>
 
-  <nav class="tabs">
-    <button class="tab" id="tabChats" type="button" onclick="switchTab('chats')">CHATS</button>
-    <button class="tab" id="tabLogs" type="button" onclick="switchTab('logs')">LOGS</button>
-    <button class="tab active" id="tabPosts" type="button" onclick="switchTab('posts')">POSTS</button>
-    <button class="tab" id="tabSearch" type="button" onclick="switchTab('search')">SEARCH</button>
-    <button class="tab" id="tabProfile" type="button" onclick="switchTab('profile')">PROFILE</button>
-  </nav>
-
   <main>
-    <section id="viewChats" class="view">
-      <div class="box">CHATS section yahan hai.</div>
-    </section>
-
-    <section id="viewLogs" class="view">
-      <div class="box">LOGS & notifications yahan dikhenge.</div>
-    </section>
-
-    <section id="viewPosts" class="view active">
-      <div class="composer">
-        <input
-          id="postInput"
-          type="text"
-          maxlength="1000"
-          placeholder="Apni post likho..."
-          onkeydown="if (event.key === 'Enter') createPost()"
-        />
-        <button id="postBtn" type="button" onclick="createPost()">POST</button>
+    <section id="authBox" class="card">
+      <h3 style="margin-top:0;">Login / Signup</h3>
+      <div class="row"><input id="authUser" placeholder="Username" autocomplete="username" /></div>
+      <div class="row"><input id="authPass" type="password" placeholder="Password" autocomplete="current-password" /></div>
+      <div class="row" style="margin-bottom:0;">
+        <button id="loginBtn" class="primary" type="button" onclick="authAction('login')">LOGIN</button>
+        <button id="signupBtn" class="primary" style="background:#0f766e;" type="button" onclick="authAction('signup')">SIGNUP</button>
       </div>
-      <div id="postsStatus" class="status"></div>
-      <div id="allPostsList"></div>
+      <div id="authMsg" class="muted" style="margin-top:10px;"></div>
     </section>
 
-    <section id="viewSearch" class="view">
-      <div class="box">SEARCH section yahan hai.</div>
-    </section>
-
-    <section id="viewProfile" class="view">
-      <div id="profileBox" class="box">Profile load ho rahi hai...</div>
+    <section id="appBox" style="display:none;">
+      <div class="card">
+        <div class="row" style="margin-bottom:0;">
+          <input
+            id="postInput"
+            maxlength="1000"
+            placeholder="Write a post..."
+            onkeydown="if (event.key === 'Enter') createPost()"
+          />
+          <button id="postBtn" class="primary" type="button" onclick="createPost()">POST</button>
+        </div>
+      </div>
+      <div id="postsStatus" class="muted" style="margin-bottom:10px;"></div>
+      <div id="postsList"></div>
     </section>
   </main>
 
   <script>
-    const TOKEN_KEYS = ["jarvesh_token", "token", "access_token", "auth_token"];
+    const KEY = "jarvesh_token";
+    const getToken = () => localStorage.getItem(KEY) || "";
+    const headers = (extra = {}) => {
+      const h = { ...extra };
+      const t = getToken();
+      if (t) h.Authorization = `Bearer ${t}`;
+      return h;
+    };
+    const esc = (s) =>
+      String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[c]));
 
-    function getSavedToken() {
-      const params = new URLSearchParams(location.search);
-      const urlToken = params.get("token");
-      if (urlToken) {
-        localStorage.setItem("jarvesh_token", urlToken);
-        return urlToken;
+    function setAuthDisabled(disabled) {
+      document.getElementById("loginBtn").disabled = disabled;
+      document.getElementById("signupBtn").disabled = disabled;
+    }
+
+    async function authAction(mode) {
+      const username = document.getElementById("authUser").value.trim();
+      const password = document.getElementById("authPass").value;
+      const msg = document.getElementById("authMsg");
+      if (!username || !password) {
+        msg.textContent = "Username aur password dono daalo.";
+        return;
       }
-      for (const k of TOKEN_KEYS) {
-        const val = localStorage.getItem(k) || sessionStorage.getItem(k);
-        if (val) return val;
-      }
-      return "";
-    }
 
-    function authHeaders(extra = {}) {
-      const headers = { ...extra };
-      const t = getSavedToken();
-      if (t) headers.Authorization = `Bearer ${t}`;
-      return headers;
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
-    }
-
-    function switchTab(tab) {
-      const map = {
-        chats: ["tabChats", "viewChats"],
-        logs: ["tabLogs", "viewLogs"],
-        posts: ["tabPosts", "viewPosts"],
-        search: ["tabSearch", "viewSearch"],
-        profile: ["tabProfile", "viewProfile"],
-      };
-      Object.entries(map).forEach(([key, [tId, vId]]) => {
-        document.getElementById(tId)?.classList.toggle("active", key === tab);
-        document.getElementById(vId)?.classList.toggle("active", key === tab);
-      });
-      if (tab === "posts") loadAllPosts();
-    }
-
-    async function loadAllPosts() {
-      const list = document.getElementById("allPostsList");
-      const status = document.getElementById("postsStatus");
-      if (!list) return;
-
-      status.textContent = "Posts load ho rahe hain...";
+      setAuthDisabled(true);
+      msg.textContent = "Please wait...";
       try {
-        const res = await fetch("/api/posts", {
-          headers: authHeaders(),
-          credentials: "include",
+        const res = await fetch(`/api/${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          msg.textContent = data.detail || "Authentication failed.";
+          return;
+        }
+        localStorage.setItem(KEY, data.token);
+        document.getElementById("authPass").value = "";
+        msg.textContent = "";
+        await showApp();
+      } catch {
+        msg.textContent = "Network error.";
+      } finally {
+        setAuthDisabled(false);
+      }
+    }
 
+    function logout() {
+      localStorage.removeItem(KEY);
+      document.getElementById("appBox").style.display = "none";
+      document.getElementById("logoutBtn").style.display = "none";
+      document.getElementById("authBox").style.display = "block";
+    }
+
+    async function showApp() {
+      document.getElementById("authBox").style.display = "none";
+      document.getElementById("appBox").style.display = "block";
+      document.getElementById("logoutBtn").style.display = "inline-block";
+      await loadPosts();
+    }
+
+    async function loadPosts() {
+      const status = document.getElementById("postsStatus");
+      const list = document.getElementById("postsList");
+      status.textContent = "Loading posts...";
+
+      try {
+        const res = await fetch("/api/posts", { headers: headers() });
         if (res.status === 401) {
-          status.textContent = "Session nahi mila — login page se open karo.";
+          logout();
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          status.textContent = data.detail || "Failed to load posts.";
           return;
         }
 
-        const data = await res.json();
         const posts = data.posts || [];
-        status.textContent = posts.length ? `Total ${posts.length} posts` : "";
-
-        const profileBox = document.getElementById("profileBox");
-        if (profileBox && data.current_user) {
-          profileBox.innerHTML = `<h3>@${escapeHtml(data.current_user)}</h3><p style="color:var(--muted)">Role: ${data.is_admin ? "Admin" : "Member"}</p>`;
-        }
-
-        if (!posts.length) {
-          list.innerHTML = `<div class="post-card"><div class="post-body">Abhi koi post nahi hai.</div></div>`;
-          return;
-        }
-
-        list.innerHTML = posts
-          .map((p) => {
-            const tick = p.verified ? '<span class="tick">✔</span>' : "";
-            const delBtn = p.can_delete
-              ? `<button type="button" class="del-btn" onclick="deletePost(${p.id})">Delete</button>`
-              : "";
-            return `
-              <article class="post-card" id="post-${p.id}">
-                <div class="post-head">
-                  <span class="post-user" onclick="switchTab('profile')">@${escapeHtml(p.username)}${tick}</span>
-                  <div class="post-meta">
-                    <span>${escapeHtml(p.created_at || "")}</span>
-                    ${delBtn}
+        status.textContent = `Logged in as @${data.current_user}${data.is_admin ? " (Admin)" : ""} • ${posts.length} posts`;
+        list.innerHTML =
+          posts
+            .map(
+              (p) => `
+              <article class="card" id="p-${p.id}">
+                <div class="head">
+                  <strong>@${esc(p.username)}${p.verified ? '<span class="tick">✔</span>' : ""}</strong>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <span class="muted">${esc(p.created_at || "")}</span>
+                    ${p.can_delete ? `<button class="del" type="button" onclick="deletePost(${p.id})">Delete</button>` : ""}
                   </div>
                 </div>
-                <div class="post-body">${escapeHtml(p.content)}</div>
+                <div class="body">${esc(p.content)}</div>
               </article>
-            `;
-          })
-          .join("");
+            `
+            )
+            .join("") || `<div class="card muted">No posts yet.</div>`;
       } catch {
         status.textContent = "Network error while loading posts.";
       }
@@ -284,25 +236,23 @@
       const input = document.getElementById("postInput");
       const btn = document.getElementById("postBtn");
       const status = document.getElementById("postsStatus");
-      const content = (input?.value || "").trim();
+      const content = input.value.trim();
       if (!content) return;
 
       btn.disabled = true;
-      status.textContent = "Posting...";
       try {
         const res = await fetch("/api/posts", {
           method: "POST",
-          headers: authHeaders({ "Content-Type": "application/json" }),
-          credentials: "include",
+          headers: headers({ "Content-Type": "application/json" }),
           body: JSON.stringify({ content }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          status.textContent = data.detail || "Post fail ho gaya.";
+          status.textContent = data.detail || "Post failed.";
           return;
         }
         input.value = "";
-        await loadAllPosts();
+        await loadPosts();
       } catch {
         status.textContent = "Network error while posting.";
       } finally {
@@ -310,36 +260,26 @@
       }
     }
 
-    async function deletePost(postId) {
-      if (!confirm("Kya aap is post ko delete karna chahte ho?")) return;
+    async function deletePost(id) {
+      if (!confirm("Delete this post?")) return;
       const status = document.getElementById("postsStatus");
       try {
-        const res = await fetch(`/api/posts/${postId}`, {
+        const res = await fetch(`/api/posts/${id}`, {
           method: "DELETE",
-          headers: authHeaders(),
-          credentials: "include",
+          headers: headers(),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          status.textContent = data.detail || "Delete nahi ho saka.";
+          status.textContent = data.detail || "Delete failed.";
           return;
         }
-        document.getElementById(`post-${postId}`)?.remove();
-        status.textContent = "Post delete ho gayi.";
+        document.getElementById(`p-${id}`)?.remove();
       } catch {
         status.textContent = "Network error while deleting.";
       }
     }
 
-    function logout() {
-      TOKEN_KEYS.forEach((k) => {
-        localStorage.removeItem(k);
-        sessionStorage.removeItem(k);
-      });
-      location.href = "/";
-    }
-
-    loadAllPosts();
+    if (getToken()) showApp();
   </script>
 </body>
 </html>
