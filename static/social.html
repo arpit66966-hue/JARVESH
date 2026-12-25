@@ -151,8 +151,14 @@ const KEY = "jarvesh_token";
 const token = () => localStorage.getItem(KEY) || "";
 const enc = s => encodeURIComponent(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeImgSrc = src => {
+  const s = String(src || "").trim();
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  return "";
+};
 
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null, searchTimer, wsRetryTimer = null;
+let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
+let searchTimer, dmSearchTimer, wsRetryTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
 const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
@@ -177,7 +183,7 @@ async function api(path, opts = {}) {
   const headers = {};
   if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.body); }
   if (token()) headers.Authorization = "Bearer " + token();
-  const res = await fetch(apiUrl(path), { ...opts, headers });
+  const res = await fetch(apiUrl(path), { ...opts, headers, credentials: "include" });
   if (res.status === 401 && path !== "/login" && path !== "/signup") { logout(); throw new Error("login"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Error " + res.status);
@@ -186,22 +192,25 @@ async function api(path, opts = {}) {
 
 function av(u, big) {
   const name = u.display_name || u.username || "?";
-  const inner = u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc(name.charAt(0).toUpperCase());
+  const src = safeImgSrc(u.avatar);
+  const inner = src ? `<img src="${esc(src)}" alt="">` : esc(name.charAt(0).toUpperCase());
   return `<div class="av${big ? " big" : ""}" data-act="profile" data-u="${esc(u.username)}">${inner}</div>`;
 }
 
 function resizeImage(file, max, quality) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const url = URL.createObjectURL(file);
     img.onload = () => {
+      URL.revokeObjectURL(url);
       const s = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL("image/jpeg", quality));
     };
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    img.onerror = err => { URL.revokeObjectURL(url); reject(err); };
+    img.src = url;
   });
 }
 
@@ -230,13 +239,21 @@ function refreshCurrent() {
   else if (currentView === "profile" && profileUser) renderProfile(profileUser);
 }
 
+function notifyParentAuth(t) {
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: "jarvesh_auth", token: t || null }, "*"); } catch (e) {}
+  }
+}
+
 async function authAction(mode) {
   const username = $("authUser").value.trim(), password = $("authPass").value, msg = $("authMsg");
   if (!username || !password) { msg.textContent = "Username aur password dono daalo."; return; }
   msg.textContent = "Please wait...";
   try {
     const d = await api("/" + mode, { method: "POST", body: { username, password } });
-    localStorage.setItem(KEY, d.token); $("authPass").value = ""; msg.textContent = "";
+    localStorage.setItem(KEY, d.token);
+    notifyParentAuth(d.token);
+    $("authPass").value = ""; msg.textContent = "";
     await afterLogin();
   } catch (e) { msg.textContent = e.message; }
 }
@@ -248,8 +265,10 @@ async function afterLogin() {
 }
 
 function logout() {
-  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() } }).catch(() => {});
-  localStorage.removeItem(KEY); clearTimeout(wsRetryTimer);
+  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() }, credentials: "include" }).catch(() => {});
+  localStorage.removeItem(KEY);
+  notifyParentAuth(null);
+  clearTimeout(wsRetryTimer);
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   endCall(false); seenMsgIds.clear(); me = null; dmPartner = null;
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
@@ -265,6 +284,7 @@ async function loadFeed() {
 }
 
 function postCard(p) {
+  const imgSrc = safeImgSrc(p.image);
   return `
   <article class="card">
     <div class="row" style="justify-content:space-between">
@@ -272,7 +292,7 @@ function postCard(p) {
       ${p.can_delete ? `<button class="btn danger" onclick="deletePost(${p.id})">Delete</button>` : ""}
     </div>
     ${p.content ? `<div style="white-space:pre-wrap;margin-top:10px">${esc(p.content)}</div>` : ""}
-    ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="">` : ""}
+    ${imgSrc ? `<img class="post-img" src="${esc(imgSrc)}" alt="">` : ""}
     <div class="actions">
       <button class="${p.liked_by_me ? "liked" : ""}" onclick="toggleLike(${p.id})">${p.liked_by_me ? "♥" : "♡"} ${p.like_count}</button>
       <button onclick="toggleComments(${p.id})">💬 ${p.comment_count}</button>
@@ -416,6 +436,12 @@ function connectWS() {
       const partner = m.from === me.username ? m.to : m.from;
       if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body, m.created_at, m.id, false);
       if (currentView === "messages") loadThreads(); refreshBadges();
+    } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
+      document.querySelectorAll("#chatbox .bubble.me .meta").forEach(el => {
+        if (!el.textContent.includes("Seen")) {
+          el.textContent = el.textContent ? el.textContent.replace("Sent", "Seen") : "Seen";
+        }
+      });
     } else if (m.type === "signal") onSignal(m);
   };
   sock.onclose = () => { if (ws === sock) { ws = null; setWSStatus("reconnecting"); } if (token()) wsRetryTimer = setTimeout(connectWS, 4000); };
@@ -467,7 +493,7 @@ async function runSearch(query, target, renderFn) {
   target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
 }
 $("searchQ").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300); });
-$("dmSearch").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
+$("dmSearch").addEventListener("input", () => { clearTimeout(dmSearchTimer); dmSearchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
 
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
