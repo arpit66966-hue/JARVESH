@@ -139,7 +139,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
   <h1 id="ovTitle">JARVESH PvP</h1>
   <p id="ovMsg">Realistic 3D Arena — Sniper, Shield Indicators, Kill Inventory Reset, Public & 1v1.</p>
   <div class="row">
-    <input id="nick" placeholder="Naam" maxlength="14" value="Arpit">
+    <input id="nick" placeholder="Apna naam daalein" maxlength="14" value="">
     <input id="room" placeholder="Room Code (1v1)" maxlength="12" value="">
     <select id="mode">
       <option value="bot">Solo vs Bot</option>
@@ -369,7 +369,6 @@ function makeFigure(shirtColor, label) {
   const head = mk(new THREE.BoxGeometry(0.48, 0.48, 0.48), skin, 0, 1.66, 0);
   const goggle = mk(new THREE.BoxGeometry(0.5, 0.14, 0.1), visor, 0, 1.7, 0.22);
 
-  // Visible 3D Shield + HUD badge when blocking
   const shieldMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 1.25, 0.12),
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, emissive: 0x0284c7, emissiveIntensity: 0.5 })
@@ -443,7 +442,7 @@ const bot = { x: 9, y: 2, z: 9, vy: 0, onGround: true, hp: 100, cd: 0, alive: tr
 let yaw = 0, pitch = 0, thirdPerson = isTouch;
 let swingT = 1, gunRecoil = 0, blockAmt = 0, bobT = 0, bobAmt = 0, shakeAmt = 0;
 let kills = 0, deaths = 0, combo = 0, comboT = 0;
-let running = false, mode = 'bot', nick = 'Arpit', ws = null, rmb = false;
+let running = false, mode = 'bot', nick = '', ws = null, rmb = false;
 const keys = {}, joyVec = { x: 0, y: 0 };
 
 function resetInventory() {
@@ -727,7 +726,7 @@ document.getElementById('btnScope').onclick = () => {
 };
 
 document.getElementById('playBtn').onclick = () => {
-  nick = document.getElementById('nick').value.trim() || 'Arpit';
+  nick = document.getElementById('nick').value.trim() || 'Player';
   mode = modeEl.value; updateInviteUI();
   const rawRoom = (roomEl.value.trim() || make1v1Code()).toUpperCase();
   document.getElementById('ovTitle').textContent = 'JARVESH PvP';
