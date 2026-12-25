@@ -788,3 +788,29 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
         )
         conn.commit()
     return {"messages": [dict(r) for r in rows]}
+
+
+@router.post("/messages/{username}", status_code=201)
+async def send_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
+    body = (payload.content or payload.body or "").strip()
+    if not body:
+        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
+    result = _save_dm(user["id"], user["username"], username, body)
+    if not result.get("ok"):
+        err = result.get("error") or "Message send nahi hua"
+        status = 404 if "nahi mila" in err else 400
+        raise HTTPException(status_code=status, detail=err)
+    await _deliver_dm(result)
+    return {
+        "id": result["id"],
+        "sender_id": result["sender_id"],
+        "recipient_id": result["recipient_id"],
+        "sender": result["sender"],
+        "body": result["body"],
+        "created_at": result["created_at"],
+    }
+
+
+@router.post("/dm/{username}", status_code=201)
+async def send_dm_alias(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
+    return await send_dm_message(username, payload, user)
