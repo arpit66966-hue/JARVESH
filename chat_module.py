@@ -166,6 +166,9 @@ def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT",
             "ALTER TABLE posts ADD COLUMN IF NOT EXISTS image TEXT",
             "ALTER TABLE posts ALTER COLUMN content DROP NOT NULL",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS follower_id INTEGER",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS following_id INTEGER",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS actor_id INTEGER",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id INTEGER",
@@ -174,7 +177,21 @@ def init_db():
         ]:
             conn.execute(stmt)
 
-        # Purane schema ke extra NOT NULL columns (pw_salt, password) nullable karein.
+        # Purane 'followee_id' column se data copy karein aur uski NOT NULL restriction hatayein.
+        conn.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'follows' AND column_name = 'followee_id'
+                ) THEN
+                    EXECUTE 'UPDATE follows SET following_id = followee_id WHERE following_id IS NULL';
+                    EXECUTE 'ALTER TABLE follows ALTER COLUMN followee_id DROP NOT NULL';
+                END IF;
+            END $$;
+        """)
+
+        # Purane schema ke extra NOT NULL columns nullable karein (users table).
         conn.execute("""
             DO $$
             DECLARE r record;
