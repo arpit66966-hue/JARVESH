@@ -35,6 +35,7 @@
     const grid = $("gameGrid");
     grid.innerHTML = "";
     games.forEach((g) => {
+      if (g.id === "pvp" || g.url === "/pvp") return;
       const card = mk("div", "gcard");
       card.appendChild(mk("div", "gemoji", g.emoji));
       card.appendChild(mk("div", "gname", g.name));
@@ -48,6 +49,7 @@
       grid.appendChild(card);
     });
     addParkourCard(grid);
+    addPvpCard(grid);
   }
 
   // PARKOUR RUSH card: ye apne alag page (/parkour) par le jaata hai
@@ -58,7 +60,20 @@
     const row = mk("div", "row");
     const open = mk("button", "", "Play (Solo / Room)");
     open.onclick = () => { window.location.href = "/parkour"; };
-    row.appendChild(open);
+    row.append(open);
+    card.appendChild(row);
+    grid.appendChild(card);
+  }
+
+  // JARVESH PvP card: ye apne alag 3D arena (/pvp) par le jaata hai
+  function addPvpCard(grid) {
+    const card = mk("div", "gcard");
+    card.appendChild(mk("div", "gemoji", "⚔️"));
+    card.appendChild(mk("div", "gname", "JARVESH PvP"));
+    const row = mk("div", "row");
+    const open = mk("button", "", "Play (Bot / MP)");
+    open.onclick = () => { window.location.href = "/pvp"; };
+    row.append(open);
     card.appendChild(row);
     grid.appendChild(card);
   }
