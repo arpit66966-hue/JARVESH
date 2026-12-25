@@ -2,7 +2,6 @@ import base64
 import datetime
 import secrets
 import string
-from collections import defaultdict
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -10,12 +9,12 @@ import cv2
 import numpy as np
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from games import router as games_router
 from parkour import router as parkour_router
-from chat_module import router as chat_router
+from chat_module import router as chat_router, init_db
 
 
 # ---------------- APP SETUP ----------------
@@ -28,6 +27,13 @@ app = FastAPI(title="JARVESH")
 app.include_router(games_router)
 app.include_router(parkour_router)
 app.include_router(chat_router)
+
+# Database tables (users, sessions, posts, messages) ko app start par banayein.
+try:
+    init_db()
+    print("init_db OK")
+except Exception as e:
+    print("init_db failed:", repr(e))
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -110,14 +116,11 @@ def answer(raw: str) -> str:
             "open /parkour"
         )
 
-    if "pvp" in text:
-        return "JARVESH PvP (Solo Bot, Public Arena & 1v1 Duel, Mobile + PC): open /pvp"
-
     if "games" in text or "game" in text:
         return (
             "Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, "
-            "Chess, Hangman, Number Guess, Parkour Rush, JARVESH PvP. "
-            "Open them here: /games (Solo ya Multiplayer dono available hain)."
+            "Chess, Hangman, Number Guess, Parkour Rush. Open them here: /games "
+            "(Solo ya Multiplayer dono available hain)."
         )
 
     if "help" in text:
@@ -142,63 +145,6 @@ def answer(raw: str) -> str:
         return "Good night!"
 
     return "I am JARVESH. Please try another command."
-
-
-# ---------------- PVP ARENA & MULTIPLAYER ----------------
-
-MAX_1V1_PLAYERS = 2
-pvp_rooms: dict[str, dict[str, WebSocket]] = defaultdict(dict)
-
-
-def is_1v1_room(room_id: str) -> bool:
-    code = room_id.strip().upper()
-    return code.startswith("1V1-") or code.startswith("DUEL-")
-
-
-@app.get("/pvp")
-async def pvp_page():
-    pvp_file = STATIC_DIR / "pvp.html"
-    if not pvp_file.exists():
-        return HTMLResponse("static/pvp.html not found", status_code=404)
-    return FileResponse(str(pvp_file))
-
-
-@app.websocket("/ws/pvp/{room_id}")
-async def pvp_websocket(websocket: WebSocket, room_id: str):
-    code = room_id.strip().upper()
-    await websocket.accept()
-
-    room = pvp_rooms[code]
-    if is_1v1_room(code) and len(room) >= MAX_1V1_PLAYERS:
-        await websocket.send_json({
-            "type": "room_full",
-            "message": "1v1 Duel arena full hai (sirf 2 players allowed)."
-        })
-        await websocket.close(code=1008, reason="1v1 room full")
-        return
-
-    client_id = f"ws_{id(websocket)}"
-    room[client_id] = websocket
-
-    try:
-        while True:
-            text = await websocket.receive_text()
-            dead = []
-            for peer_id, peer in list(room.items()):
-                if peer_id == client_id:
-                    continue
-                try:
-                    await peer.send_text(text)
-                except Exception:
-                    dead.append(peer_id)
-            for peer_id in dead:
-                room.pop(peer_id, None)
-    except WebSocketDisconnect:
-        pass
-    finally:
-        room.pop(client_id, None)
-        if not room:
-            pvp_rooms.pop(code, None)
 
 
 # ---------------- CHAT ROOM SYSTEM ----------------
@@ -278,6 +224,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
     await websocket.accept()
 
+    # Enforce the two-person limit before adding this connection.
     if len(room["connections"]) >= MAX_ROOM_USERS:
         await websocket.send_json({
             "type": "room_full",
@@ -289,11 +236,13 @@ async def room_websocket(websocket: WebSocket, room_id: str):
     room["connections"].append(websocket)
 
     try:
+        # Send previous chat messages to the joining user.
         await websocket.send_json({
             "type": "history",
             "messages": room["messages"]
         })
 
+        # Tell both users how many people are connected.
         await send_to_room(room, {
             "type": "presence",
             "count": len(room["connections"])
@@ -307,6 +256,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
             message_type = str(data.get("type", "message"))
 
+            # -------- TEXT CHAT --------
             if message_type == "message":
                 username = str(data.get("username", "Guest")).strip()
                 message = str(data.get("message", "")).strip()
@@ -331,6 +281,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
                 await send_to_room(room, message_data)
 
+            # -------- WEBRTC SIGNALING --------
             elif message_type == "signal":
                 signal_data = data.get("data")
 
@@ -339,6 +290,7 @@ async def room_websocket(websocket: WebSocket, room_id: str):
 
                 signal_kind = str(signal_data.get("type", ""))
 
+                # Only relay the WebRTC messages needed by the frontend.
                 allowed_signal_types = {
                     "offer",
                     "answer",
@@ -350,6 +302,8 @@ async def room_websocket(websocket: WebSocket, room_id: str):
                 if signal_kind not in allowed_signal_types:
                     continue
 
+                # The room is limited to two users, so this forwards the
+                # offer/answer/ICE/end event only to the other participant.
                 await send_to_room(room, {
                     "type": "signal",
                     "data": signal_data
@@ -359,12 +313,14 @@ async def room_websocket(websocket: WebSocket, room_id: str):
         pass
 
     except Exception:
+        # A disconnected browser or malformed message should not crash the app.
         pass
 
     finally:
         if websocket in room["connections"]:
             room["connections"].remove(websocket)
 
+        # Tell the remaining participant that the other person left.
         await send_to_room(room, {
             "type": "signal",
             "data": {"type": "end"}
@@ -454,6 +410,8 @@ async def plant_scan(file: UploadFile = File(...)):
         "report": report,
         "yellow_percent": yellow_percent,
         "brown_percent": brown_percent,
+        # Frontend should display this as:
+        # "data:image/jpeg;base64," + data.image
         "image": image_base64
     }
 
