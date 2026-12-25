@@ -771,7 +771,7 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
 @router.post("/messages/{username}", status_code=201)
 async def post_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
     text = (payload.body or payload.content or "").strip()
-    res = _save_dm(user["id"], user["username"], username, text)
+    res = _save_dm(user["id"], user["username"], username.strip().lower(), text)
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Send failed"))
     await _deliver_dm(res)
@@ -797,7 +797,7 @@ async def social_websocket(websocket: WebSocket, token: str):
             if not isinstance(data, dict):
                 continue
             msg_type = str(data.get("type") or "dm")
-            to_username = str(data.get("to") or "").strip()
+            to_username = str(data.get("to") or "").strip().lower()
             if not to_username:
                 continue
             if msg_type == "signal":
@@ -814,6 +814,21 @@ async def social_websocket(websocket: WebSocket, token: str):
                         await sock.send_json(payload)
                     except Exception:
                         ws_clients.get(target["id"], set()).discard(sock)
+            elif msg_type == "read":
+                with get_conn() as conn:
+                    target = _get_user(conn, to_username)
+                    if target:
+                        conn.execute(
+                            "UPDATE dms SET read_at = CURRENT_TIMESTAMP "
+                            "WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
+                            (target["id"], uid),
+                        )
+                        conn.commit()
+                        for sock in list(ws_clients.get(target["id"], set())):
+                            try:
+                                await sock.send_json({"type": "read", "by": user["username"]})
+                            except Exception:
+                                ws_clients.get(target["id"], set()).discard(sock)
             else:
                 body = str(data.get("body") or data.get("content") or "").strip()
                 res = _save_dm(uid, user["username"], to_username, body)
