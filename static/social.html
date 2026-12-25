@@ -2,24 +2,29 @@
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>JARVESH Social</title>
 <style>
 :root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
-header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap}
-.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
-nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-nav button{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:9px;padding:7px 11px;cursor:pointer;font-size:15px;position:relative}
-nav button.active{background:var(--accent);border-color:var(--accent)}
-.badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;display:inline-block}
-main{max-width:780px;margin:20px auto;padding:0 14px}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.hidden{display:none!important}
+
+.topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
+.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px}
+.logout{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer}
+
+.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;align-items:center;height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
+.tab{background:none;border:0;color:var(--text);font-size:24px;cursor:pointer;position:relative;padding:8px 12px;line-height:1}
+.tab.active{transform:scale(1.1)}
+.badge{position:absolute;top:0;right:2px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
+
+main{max-width:500px;margin:0 auto;padding:12px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
 input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:var(--text);font:inherit;outline:none}
-textarea{resize:vertical;min-height:60px}
+textarea{resize:vertical;min-height:70px}
 input:focus,textarea:focus{border-color:var(--tick)}
-.btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px}
+.btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px;display:inline-block}
 .btn.ok{background:var(--ok)}
 .btn.danger{background:#b91c1c}
 .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
@@ -29,11 +34,11 @@ input:focus,textarea:focus{border-color:var(--tick)}
 .tick{color:var(--tick);margin-left:4px}
 .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;overflow:hidden;flex:0 0 auto;cursor:pointer}
 .av img{width:100%;height:100%;object-fit:cover}
-.av.big{width:100px;height:100px;font-size:38px}
+.av.big{width:96px;height:96px;font-size:36px}
 .name{font-weight:700;cursor:pointer}
 .name:hover{text-decoration:underline}
 .post-img{width:100%;max-height:520px;object-fit:contain;border-radius:10px;background:#000;margin-top:8px}
-.actions{display:flex;gap:16px;margin-top:10px;font-size:15px}
+.actions{display:flex;gap:18px;margin-top:10px;font-size:15px}
 .actions button{background:none;border:none;color:var(--text);cursor:pointer;padding:0}
 .liked{color:#f43f5e}
 .comment{display:flex;gap:8px;margin-top:8px}
@@ -41,30 +46,23 @@ input:focus,textarea:focus{border-color:var(--tick)}
 .bubble{max-width:75%;padding:8px 12px;border-radius:12px;margin:6px 0;word-break:break-word;white-space:pre-wrap}
 .me{background:#075985;margin-left:auto}
 .them{background:#1b2b40}
-.chatbox{height:340px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
+.chatbox{height:50vh;max-height:420px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
 .thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
-.thread:hover,.thread.sel{background:#16253c}
-.hidden{display:none!important}
+.thread:hover{background:#16253c}
 .overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
 .callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(580px,100%);text-align:center}
 .vids{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .vids video{width:100%;max-height:260px;background:#000;border-radius:10px}
+.pick{cursor:pointer}
 @media(max-width:600px){.vids{grid-template-columns:1fr}.bubble{max-width:90%}}
 </style>
 </head>
 <body>
 
-<header>
+<div class="topbar">
   <div class="brand" onclick="show('feed')">JARVESH</div>
-  <nav id="nav" class="hidden">
-    <button data-view="feed" onclick="show('feed')">🏠</button>
-    <button data-view="search" onclick="show('search')">🔍</button>
-    <button data-view="alerts" onclick="show('alerts')">❤️<span id="bNotif" class="badge hidden"></span></button>
-    <button data-view="messages" onclick="show('messages')">✉️<span id="bMsg" class="badge hidden"></span></button>
-    <button data-view="profile" onclick="openProfile(me.username)">👤</button>
-    <button onclick="logout()">Logout</button>
-  </nav>
-</header>
+  <button id="logoutBtn" class="logout hidden" onclick="logout()">Logout</button>
+</div>
 
 <main>
   <section id="auth" class="card">
@@ -80,15 +78,19 @@ input:focus,textarea:focus{border-color:var(--tick)}
 
   <div id="app" class="hidden">
     <section id="v-feed">
+      <div id="feedList"></div>
+    </section>
+
+    <section id="v-create" class="hidden">
       <div class="card">
+        <h3 style="margin-top:0">Naya post</h3>
         <textarea id="postText" maxlength="1000" placeholder="Kya chal raha hai?"></textarea>
-        <div class="row" style="justify-content:space-between;margin-top:8px;flex-wrap:wrap">
-          <label class="btn ghost" style="cursor:pointer">📷 Photo<input id="postImg" type="file" accept="image/*" hidden></label>
+        <div class="row" style="justify-content:space-between;margin-top:10px;flex-wrap:wrap">
+          <label class="btn ghost pick">📷 Photo<input id="postImg" type="file" accept="image/*" hidden></label>
           <span id="postImgName" class="muted"></span>
-          <button id="postBtn" class="btn" onclick="createPost()">Post</button>
+          <button id="postBtn" class="btn" onclick="createPost()">Share</button>
         </div>
       </div>
-      <div id="feedList"></div>
     </section>
 
     <section id="v-search" class="hidden">
@@ -99,19 +101,26 @@ input:focus,textarea:focus{border-color:var(--tick)}
     <section id="v-alerts" class="hidden"><div id="alertList"></div></section>
 
     <section id="v-messages" class="hidden">
-      <div class="card" style="display:flex;gap:12px;flex-wrap:wrap">
-        <div style="flex:1;min-width:220px">
-          <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
-          <div id="dmSearchRes"></div>
-          <div id="threads"></div>
-        </div>
-        <div id="chatPane" style="flex:2;min-width:260px"><div class="muted">Koi chat chuno.</div></div>
+      <div class="card">
+        <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
+        <div id="dmSearchRes"></div>
+        <div id="threads"></div>
       </div>
+      <div id="chatPane" class="hidden"></div>
     </section>
 
     <section id="v-profile" class="hidden"><div id="profileBox"></div></section>
   </div>
 </main>
+
+<nav id="nav" class="bottombar hidden">
+  <button class="tab" data-view="feed" onclick="show('feed')">🏠</button>
+  <button class="tab" data-view="search" onclick="show('search')">🔍</button>
+  <button class="tab" data-view="create" onclick="show('create')">➕</button>
+  <button class="tab" data-view="alerts" onclick="show('alerts')">❤️<span id="bNotif" class="badge hidden"></span></button>
+  <button class="tab" data-view="messages" onclick="show('messages')">✉️<span id="bMsg" class="badge hidden"></span></button>
+  <button class="tab" data-view="profile" onclick="openProfile(me.username)">👤</button>
+</nav>
 
 <div id="call" class="overlay hidden">
   <div class="callbox">
@@ -132,7 +141,7 @@ const token = () => localStorage.getItem(KEY) || "";
 const enc = s => encodeURIComponent(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
+let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null, searchTimer, dmTimer;
 let pendingPostImage = null, pendingAvatar = null;
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -193,16 +202,18 @@ async function refreshBadges() {
   } catch (e) {}
 }
 
+const VIEWS = ["feed", "search", "create", "alerts", "messages", "profile"];
 function show(view) {
   currentView = view;
-  ["feed", "search", "alerts", "messages", "profile"].forEach(v =>
-    $("v-" + v).classList.toggle("hidden", v !== view));
-  document.querySelectorAll("nav button[data-view]").forEach(b =>
+  VIEWS.forEach(v => $("v-" + v).classList.toggle("hidden", v !== view));
+  document.querySelectorAll(".tab[data-view]").forEach(b =>
     b.classList.toggle("active", b.dataset.view === view));
   if (view === "feed") loadFeed();
   if (view === "alerts") loadAlerts();
   if (view === "messages") loadThreads();
   if (view === "search") $("searchQ").focus();
+  if (view === "create") $("postText").focus();
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function refreshCurrent() {
@@ -233,6 +244,7 @@ async function afterLogin() {
   $("auth").classList.add("hidden");
   $("app").classList.remove("hidden");
   $("nav").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
   connectWS();
   show("feed");
   refreshBadges();
@@ -253,6 +265,7 @@ function logout() {
   dmPartner = null;
   $("app").classList.add("hidden");
   $("nav").classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
   $("auth").classList.remove("hidden");
 }
 
@@ -297,7 +310,7 @@ async function createPost() {
     $("postImg").value = "";
     $("postImgName").textContent = "";
     pendingPostImage = null;
-    await loadFeed();
+    show("feed");
   } catch (e) {
     alert(e.message);
   } finally {
@@ -378,11 +391,11 @@ async function renderProfile(username) {
     <div class="card">
       <div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">
         ${av(u, true)}
-        <div style="flex:1;min-width:220px">
+        <div style="flex:1;min-width:200px">
           <div style="font-size:20px;font-weight:800">${esc(u.display_name)}<span class="tick">✔</span></div>
           <div class="muted">@${esc(u.username)}</div>
           <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
-          <div class="row" style="gap:10px;flex-wrap:wrap">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
             <span><b>${u.posts}</b> posts</span>
             <button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button>
             <button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button>
@@ -403,7 +416,7 @@ function editBox(u) {
     <input id="pDisplay" maxlength="40" placeholder="Display name" value="${esc(u.display_name)}" style="margin-top:8px">
     <textarea id="pBio" maxlength="160" placeholder="Bio" style="margin-top:8px">${esc(u.bio)}</textarea>
     <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <label class="btn ghost" style="cursor:pointer">📷 Photo chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
+      <label class="btn ghost pick">📷 Photo chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
       <button class="btn ok" onclick="saveProfile(false)">Save</button>
       <button class="btn danger" onclick="saveProfile(true)">Photo hatao</button>
       <span id="pHint" class="muted"></span>
@@ -439,11 +452,6 @@ function userRow(u) {
   </div>`;
 }
 
-// ---------- SEARCH ----------
-let searchTimer;
-$("searchQ") && 0;
-document.addEventListener("DOMContentLoaded", () => {});
-
 // ---------- ALERTS ----------
 async function loadAlerts() {
   const d = await api("/notifications");
@@ -466,10 +474,10 @@ async function loadThreads() {
   const d = await api("/dm/threads");
   $("threads").innerHTML =
     d.threads.map(t => `
-      <div class="thread ${t.username === dmPartner ? "sel" : ""}" data-act="message" data-u="${esc(t.username)}">
+      <div class="thread" data-act="message" data-u="${esc(t.username)}">
         ${av(t)}
         <div style="flex:1;min-width:0">
-          <div><b>${esc(t.display_name)}</b> ${t.unread ? `<span class="badge" style="position:static">${t.unread}</span>` : ""}</div>
+          <div><b>${esc(t.display_name)}</b>${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</div>
           <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div>
         </div>
       </div>`).join("") || '<div class="muted">Abhi koi chat nahi.</div>';
@@ -479,19 +487,23 @@ async function openChat(username) {
   show("messages");
   dmPartner = username;
   const p = await api("/users/" + enc(username));
-  $("chatPane").innerHTML = `
-    <div class="row" style="justify-content:space-between;margin-bottom:8px">
-      <div class="row">${av(p)}<div><b>${esc(p.display_name)}</b><span class="tick">✔</span><div class="muted">@${esc(p.username)}</div></div></div>
-      <div class="row">
-        <button class="btn ok" onclick="startCall('voice')">📞</button>
-        <button class="btn ok" onclick="startCall('video')">🎥</button>
+  const pane = $("chatPane");
+  pane.classList.remove("hidden");
+  pane.innerHTML = `
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <div class="row">${av(p)}<div><b>${esc(p.display_name)}</b><span class="tick">✔</span><div class="muted">@${esc(p.username)}</div></div></div>
+        <div class="row">
+          <button class="btn ok" onclick="startCall('voice')">📞</button>
+          <button class="btn ok" onclick="startCall('video')">🎥</button>
+        </div>
       </div>
-    </div>
-    <div id="chatbox" class="chatbox"></div>
-    <form class="row" style="margin-top:8px" onsubmit="sendDM(event)">
-      <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
-      <button class="btn">Send</button>
-    </form>`;
+      <div id="chatbox" class="chatbox"></div>
+      <form class="row" style="margin-top:8px" onsubmit="sendDM(event)">
+        <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+        <button class="btn">Send</button>
+      </form>
+    </div>`;
   const msgs = await api("/messages/" + enc(username));
   msgs.forEach(m => bubble(m.sender, m.body));
   loadThreads();
@@ -669,6 +681,27 @@ function endCall(notify) {
   $("call").classList.add("hidden");
 }
 
+// ---------- SEARCH ----------
+async function runSearch(query, target, renderFn) {
+  const q = query.trim();
+  if (!q) { target.innerHTML = ""; return; }
+  const list = await api("/search?q=" + enc(q)).catch(() => []);
+  target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
+}
+
+$("searchQ").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300);
+});
+
+$("dmSearch").addEventListener("input", () => {
+  clearTimeout(dmTimer);
+  dmTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u =>
+    `<div class="thread" data-act="message" data-u="${esc(u.username)}">
+       ${av(u)}<div><b>${esc(u.display_name)}</b><div class="muted">@${esc(u.username)}</div></div>
+     </div>`), 300);
+});
+
 // ---------- EVENTS ----------
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]");
@@ -699,30 +732,6 @@ document.addEventListener("change", async e => {
   } catch (err) {
     alert("Photo load nahi hui");
   }
-});
-
-$("searchQ").addEventListener("input", () => {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(async () => {
-    const q = $("searchQ").value.trim();
-    if (!q) { $("searchRes").innerHTML = ""; return; }
-    const list = await api("/search?q=" + enc(q)).catch(() => []);
-    $("searchRes").innerHTML = list.map(userRow).join("") || '<div class="card muted">Koi user nahi mila.</div>';
-  }, 300);
-});
-
-let dmTimer;
-$("dmSearch").addEventListener("input", () => {
-  clearTimeout(dmTimer);
-  dmTimer = setTimeout(async () => {
-    const q = $("dmSearch").value.trim();
-    if (!q) { $("dmSearchRes").innerHTML = ""; return; }
-    const list = await api("/search?q=" + enc(q)).catch(() => []);
-    $("dmSearchRes").innerHTML = list.map(u => `
-      <div class="thread" data-act="message" data-u="${esc(u.username)}">
-        ${av(u)}<div><b>${esc(u.display_name)}</b><div class="muted">@${esc(u.username)}</div></div>
-      </div>`).join("");
-  }, 300);
 });
 
 setInterval(() => { if (token() && me) refreshBadges(); }, 20000);
