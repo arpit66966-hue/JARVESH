@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import hmac
 import json
@@ -21,14 +20,13 @@ except ImportError:
 
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
 COOKIE_NAME = "jarvesh_token"
+CROSS_SITE_COOKIE = (os.getenv("CROSS_SITE_COOKIE") or "").strip().lower() in {"1", "true", "yes"}
 MAX_TEXT = 1000
 MAX_POST_IMAGE = 1_500_000
 MAX_AVATAR = 400_000
 ALLOWED_SIGNAL_TYPES = {"offer", "answer", "candidate", "decline", "end"}
 
 router = APIRouter(prefix="/api", tags=["jarvesh"])
-
-# Live sockets: user_id -> set of WebSocket (ek hi server instance ke liye).
 ws_clients: dict[int, set] = {}
 
 USER_COLS = (
@@ -42,8 +40,6 @@ def get_conn():
         raise RuntimeError("DATABASE_URL is not set")
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
-
-# ---------------- PASSWORD ----------------
 
 def _hash_password(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
@@ -80,8 +76,6 @@ def _get_user_columns(conn) -> set:
     ).fetchall()
     return {r["column_name"] for r in rows}
 
-
-# ---------------- DATABASE ----------------
 
 def init_db():
     if not DATABASE_URL:
@@ -159,7 +153,6 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )""")
 
-        # Purane database ke liye missing columns add karein.
         for stmt in [
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE",
@@ -180,7 +173,6 @@ def init_db():
         ]:
             conn.execute(stmt)
 
-        # Purane posts columns se user_id backfill karein (agar exist karte hon).
         conn.execute("""
             DO $$
             BEGIN
@@ -198,7 +190,6 @@ def init_db():
             END $$;
         """)
 
-        # Purane 'followee_id' column se data copy karein aur uski NOT NULL restriction hatayein.
         conn.execute("""
             DO $$
             BEGIN
@@ -212,7 +203,6 @@ def init_db():
             END $$;
         """)
 
-        # Purane schema ke extra NOT NULL columns nullable karein (users table).
         conn.execute("""
             DO $$
             DECLARE r record;
@@ -240,8 +230,6 @@ def init_auth_posts_tables():
     init_db()
 
 
-# ---------------- MODELS ----------------
-
 class AuthPayload(BaseModel):
     username: str = Field(..., min_length=2, max_length=40)
     password: str = Field(..., min_length=1, max_length=128)
@@ -263,8 +251,6 @@ class ProfileUpdate(BaseModel):
     avatar: Optional[str] = Field(None, max_length=MAX_AVATAR)
 
 
-# ---------------- HELPERS ----------------
-
 def _verified(row) -> dict:
     d = dict(row)
     d["verified"] = True
@@ -279,7 +265,10 @@ def _extract_token(request: Request) -> str:
 
 
 def _set_auth_cookie(response: Response, token: str):
-    response.set_cookie(key=COOKIE_NAME, value=token, httponly=True, samesite="lax", path="/")
+    if CROSS_SITE_COOKIE:
+        response.set_cookie(key=COOKIE_NAME, value=token, httponly=True, samesite="none", secure=True, path="/")
+    else:
+        response.set_cookie(key=COOKIE_NAME, value=token, httponly=True, samesite="lax", path="/")
 
 
 def _user_from_token(token: str) -> Optional[dict]:
@@ -349,8 +338,6 @@ def _fetch_posts(conn, viewer_id: int, where: str = "", params: tuple = ()) -> l
     return out
 
 
-# ---------------- AUTH ----------------
-
 @router.get("/health")
 def health():
     return {"status": "ok", "db_configured": bool(DATABASE_URL)}
@@ -361,23 +348,17 @@ def signup(payload: AuthPayload, response: Response):
     username = payload.username.strip().lower()
     if len(payload.password) < 4:
         raise HTTPException(status_code=400, detail="Password kam se kam 4 characters ka hona chahiye")
-
     pw_hash = _make_password_hash(payload.password)
     token = secrets.token_urlsafe(32)
-
     with get_conn() as conn:
         cols = _get_user_columns(conn)
-        if conn.execute(
-            "SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)
-        ).fetchone():
+        if conn.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)).fetchone():
             raise HTTPException(status_code=409, detail="Username already exists")
-
         insert_cols = ["username", "display_name", "password_hash", "verified"]
         insert_vals = [username, username, pw_hash, True]
         if "password" in cols:
             insert_cols.insert(3, "password")
             insert_vals.insert(3, pw_hash)
-
         user = conn.execute(
             f"INSERT INTO users ({', '.join(insert_cols)}) "
             f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username",
@@ -385,7 +366,6 @@ def signup(payload: AuthPayload, response: Response):
         ).fetchone()
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
-
     _set_auth_cookie(response, token)
     return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
 
@@ -393,7 +373,6 @@ def signup(payload: AuthPayload, response: Response):
 @router.post("/login")
 def login(payload: AuthPayload, response: Response):
     username = payload.username.strip().lower()
-
     with get_conn() as conn:
         cols = _get_user_columns(conn)
         select_cols = ["id", "username"]
@@ -401,30 +380,22 @@ def login(payload: AuthPayload, response: Response):
             select_cols.append("password_hash")
         if "password" in cols:
             select_cols.append("password")
-
         user = conn.execute(
             f"SELECT {', '.join(select_cols)} FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
             (username,),
         ).fetchone()
         if not user:
             raise HTTPException(status_code=401, detail="User nahi mila, pehle signup karo")
-
         stored = user.get("password_hash") or user.get("password")
         if not stored:
             raise HTTPException(status_code=401, detail="Is account ka password DB mein set nahi hai")
         if not _verify_stored_password(payload.password, stored):
             raise HTTPException(status_code=401, detail="Password galat hai")
-
         if "password_hash" in cols and not user.get("password_hash"):
-            conn.execute(
-                "UPDATE users SET password_hash = %s WHERE id = %s",
-                (_make_password_hash(payload.password), user["id"]),
-            )
-
+            conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (_make_password_hash(payload.password), user["id"]))
         token = secrets.token_urlsafe(32)
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
-
     _set_auth_cookie(response, token)
     return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
 
@@ -445,8 +416,6 @@ def me(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         return _get_user(conn, user["username"])
 
-
-# ---------------- PROFILE ----------------
 
 @router.get("/users/{username}")
 def get_profile(username: str, user: dict = Depends(get_current_user)):
@@ -495,8 +464,6 @@ def update_profile(payload: ProfileUpdate, user: dict = Depends(get_current_user
     return {"updated": True}
 
 
-# ---------------- FOLLOW / SEARCH ----------------
-
 @router.post("/follow/{username}")
 def follow(username: str, user: dict = Depends(get_current_user)):
     with get_conn() as conn:
@@ -521,10 +488,7 @@ def unfollow(username: str, user: dict = Depends(get_current_user)):
         target = _get_user(conn, username)
         if not target:
             raise HTTPException(status_code=404, detail="User nahi mila")
-        conn.execute(
-            "DELETE FROM follows WHERE follower_id = %s AND following_id = %s",
-            (user["id"], target["id"]),
-        )
+        conn.execute("DELETE FROM follows WHERE follower_id = %s AND following_id = %s", (user["id"], target["id"]))
         conn.commit()
     return {"following": False}
 
@@ -536,8 +500,7 @@ def list_followers(username: str, user: dict = Depends(get_current_user)):
         if not target:
             raise HTTPException(status_code=404, detail="User nahi mila")
         rows = conn.execute(
-            f"""SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.follower_id
-                WHERE f.following_id = %s ORDER BY f.created_at DESC LIMIT 200""",
+            f"SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.following_id = %s ORDER BY f.created_at DESC LIMIT 200",
             (target["id"],),
         ).fetchall()
     return {"users": [_verified(r) for r in rows]}
@@ -550,8 +513,7 @@ def list_following(username: str, user: dict = Depends(get_current_user)):
         if not target:
             raise HTTPException(status_code=404, detail="User nahi mila")
         rows = conn.execute(
-            f"""SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.following_id
-                WHERE f.follower_id = %s ORDER BY f.created_at DESC LIMIT 200""",
+            f"SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.following_id WHERE f.follower_id = %s ORDER BY f.created_at DESC LIMIT 200",
             (target["id"],),
         ).fetchall()
     return {"users": [_verified(r) for r in rows]}
@@ -576,8 +538,6 @@ def search_users(q: str = "", user: dict = Depends(get_current_user)):
     return [_verified(r) for r in rows]
 
 
-# ---------------- POSTS ----------------
-
 @router.get("/posts")
 def feed(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
@@ -593,7 +553,6 @@ def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
     if not content and not image:
         raise HTTPException(status_code=400, detail="Post khaali nahi ho sakti")
-
     with get_conn() as conn:
         row = conn.execute(
             "INSERT INTO posts (user_id, content, image) VALUES (%s, %s, %s) RETURNING id",
@@ -623,10 +582,7 @@ def toggle_like(post_id: int, user: dict = Depends(get_current_user)):
         post = conn.execute("SELECT user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
         if not post:
             raise HTTPException(status_code=404, detail="Post nahi mili")
-        exists = conn.execute(
-            "SELECT 1 FROM post_likes WHERE post_id = %s AND user_id = %s",
-            (post_id, user["id"]),
-        ).fetchone()
+        exists = conn.execute("SELECT 1 FROM post_likes WHERE post_id = %s AND user_id = %s", (post_id, user["id"])).fetchone()
         if exists:
             conn.execute("DELETE FROM post_likes WHERE post_id = %s AND user_id = %s", (post_id, user["id"]))
             liked = False
@@ -634,14 +590,10 @@ def toggle_like(post_id: int, user: dict = Depends(get_current_user)):
             conn.execute("INSERT INTO post_likes (post_id, user_id) VALUES (%s, %s)", (post_id, user["id"]))
             _notify(conn, post["user_id"], user["id"], "like", post_id)
             liked = True
-        count = conn.execute(
-            "SELECT COUNT(*) AS c FROM post_likes WHERE post_id = %s", (post_id,)
-        ).fetchone()["c"]
+        count = conn.execute("SELECT COUNT(*) AS c FROM post_likes WHERE post_id = %s", (post_id,)).fetchone()["c"]
         conn.commit()
     return {"liked": liked, "like_count": count}
 
-
-# ---------------- COMMENTS ----------------
 
 @router.get("/posts/{post_id}/comments")
 def list_comments(post_id: int, user: dict = Depends(get_current_user)):
@@ -653,25 +605,18 @@ def list_comments(post_id: int, user: dict = Depends(get_current_user)):
                    u.id AS author_id, u.username,
                    COALESCE(u.display_name, u.username) AS display_name, u.avatar
             FROM comments c JOIN users u ON u.id = c.user_id
-            WHERE c.post_id = %s
-            ORDER BY c.id ASC LIMIT 200
+            WHERE c.post_id = %s ORDER BY c.id ASC LIMIT 200
             """,
             (post_id,),
         ).fetchall()
-    comments = [
+    return {"comments": [
         {
-            "id": r["comment_id"],
-            "content": r["content"],
-            "created_at": r["created_at"],
-            "username": r["username"],
-            "display_name": r["display_name"],
-            "avatar": r["avatar"],
-            "verified": True,
-            "can_delete": r["author_id"] == user["id"],
+            "id": r["comment_id"], "content": r["content"], "created_at": r["created_at"],
+            "username": r["username"], "display_name": r["display_name"], "avatar": r["avatar"],
+            "verified": True, "can_delete": r["author_id"] == user["id"],
         }
         for r in rows
-    ]
-    return {"comments": comments}
+    ]}
 
 
 @router.post("/posts/{post_id}/comments", status_code=201)
@@ -705,8 +650,6 @@ def delete_comment(comment_id: int, user: dict = Depends(get_current_user)):
     return {"deleted": True}
 
 
-# ---------------- NOTIFICATIONS ----------------
-
 @router.get("/notifications")
 def get_notifications(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
@@ -717,8 +660,7 @@ def get_notifications(user: dict = Depends(get_current_user)):
                    u.username AS actor, COALESCE(u.display_name, u.username) AS actor_name,
                    u.avatar AS actor_avatar
             FROM notifications n JOIN users u ON u.id = n.actor_id
-            WHERE n.user_id = %s
-            ORDER BY n.id DESC LIMIT 50
+            WHERE n.user_id = %s ORDER BY n.id DESC LIMIT 50
             """,
             (user["id"],),
         ).fetchall()
@@ -732,49 +674,10 @@ def get_notifications(user: dict = Depends(get_current_user)):
 @router.post("/notifications/read")
 def mark_read(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
-        conn.execute(
-            "UPDATE notifications SET is_read = TRUE WHERE user_id = %s AND is_read = FALSE",
-            (user["id"],),
-        )
+        conn.execute("UPDATE notifications SET is_read = TRUE WHERE user_id = %s AND is_read = FALSE", (user["id"],))
         conn.commit()
     return {"ok": True}
 
-
-# ---------------- GLOBAL CHAT ----------------
-
-@router.get("/messages/global")
-def get_global_messages(user: dict = Depends(get_current_user)):
-    with get_conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT m.id, m.sender_id, m.content,
-                   TO_CHAR(m.created_at, 'DD Mon HH24:MI') AS created_at,
-                   u.username
-            FROM messages m JOIN users u ON u.id = m.sender_id
-            ORDER BY m.id DESC LIMIT 100
-            """
-        ).fetchall()
-    return {"messages": [_verified(r) for r in reversed(rows)]}
-
-
-@router.post("/messages/global", status_code=201)
-def send_global_message(payload: TextPayload, user: dict = Depends(get_current_user)):
-    content = (payload.content or payload.body or "").strip()
-    if not content:
-        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
-    with get_conn() as conn:
-        row = conn.execute(
-            """
-            INSERT INTO messages (sender_id, content) VALUES (%s, %s)
-            RETURNING id, sender_id, content, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
-            """,
-            (user["id"], content),
-        ).fetchone()
-        conn.commit()
-    return {"message": {**dict(row), "username": user["username"], "verified": True}}
-
-
-# ---------------- DIRECT MESSAGES ----------------
 
 def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body: str) -> dict:
     body = (body or "").strip()[:MAX_TEXT]
@@ -787,33 +690,20 @@ def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body
         if target["id"] == sender_id:
             return {"ok": False, "error": "Khud ko message nahi bhej sakte"}
         row = conn.execute(
-            """
-            INSERT INTO dms (sender_id, recipient_id, content) VALUES (%s, %s, %s)
-            RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
-            """,
+            "INSERT INTO dms (sender_id, recipient_id, content) VALUES (%s, %s, %s) RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at",
             (sender_id, target["id"], body),
         ).fetchone()
         conn.commit()
     return {
-        "ok": True,
-        "id": row["id"],
-        "sender_id": sender_id,
-        "sender": sender_username,
-        "recipient_id": target["id"],
-        "recipient": target["username"],
-        "body": body,
-        "created_at": row["created_at"],
+        "ok": True, "id": row["id"], "sender_id": sender_id, "sender": sender_username,
+        "recipient_id": target["id"], "recipient": target["username"], "body": body, "created_at": row["created_at"],
     }
 
 
 async def _deliver_dm(result: dict):
     payload = {
-        "type": "dm",
-        "id": result["id"],
-        "to": result["recipient"],
-        "from": result["sender"],
-        "body": result["body"],
-        "created_at": result["created_at"],
+        "type": "dm", "id": result["id"], "to": result["recipient"],
+        "from": result["sender"], "body": result["body"], "created_at": result["created_at"],
     }
     for uid in (result["recipient_id"], result["sender_id"]):
         for sock in list(ws_clients.get(uid, set())):
@@ -829,8 +719,7 @@ def dm_threads(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT d.sender_id, d.recipient_id, d.content,
-                   d.read_at IS NULL AS unread,
+            SELECT d.sender_id, d.recipient_id, d.content, d.read_at IS NULL AS unread,
                    TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
                    su.username AS s_username, COALESCE(su.display_name, su.username) AS s_name, su.avatar AS s_avatar,
                    ru.username AS r_username, COALESCE(ru.display_name, ru.username) AS r_name, ru.avatar AS r_avatar
@@ -842,31 +731,18 @@ def dm_threads(user: dict = Depends(get_current_user)):
             """,
             (me_id, me_id),
         ).fetchall()
-
     threads: dict = {}
     for r in rows:
         if r["sender_id"] == me_id:
-            pid, pu, pn, pa = r["recipient_id"], r["r_username"], r["r_name"], r["r_avatar"]
-            is_incoming_unread = False
+            pid, pu, pn, pa, is_inc_unread = r["recipient_id"], r["r_username"], r["r_name"], r["r_avatar"], False
         else:
-            pid, pu, pn, pa = r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"]
-            is_incoming_unread = bool(r["unread"])
-
-        t = threads.get(pid)
-        if t is None:
-            t = {
-                "username": pu,
-                "display_name": pn,
-                "avatar": pa,
-                "last": r["content"],
-                "created_at": r["created_at"],
-                "unread": 0,
-                "verified": True,
-            }
-            threads[pid] = t
-        if is_incoming_unread:
+            pid, pu, pn, pa, is_inc_unread = r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"], bool(r["unread"])
+        t = threads.setdefault(pid, {
+            "username": pu, "display_name": pn, "avatar": pa,
+            "last": r["content"], "created_at": r["created_at"], "unread": 0, "verified": True,
+        })
+        if is_inc_unread:
             t["unread"] += 1
-
     return {"threads": list(threads.values())}
 
 
@@ -879,24 +755,15 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
         me_id, tid = user["id"], target["id"]
         rows = conn.execute(
             """
-            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body,
-                   TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
-                   su.username AS sender
-            FROM dms d
-            JOIN users su ON su.id = d.sender_id
-            WHERE (d.sender_id = %s AND d.recipient_id = %s)
-               OR (d.sender_id = %s AND d.recipient_id = %s)
+            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.read_at,
+                   TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at, su.username AS sender
+            FROM dms d JOIN users su ON su.id = d.sender_id
+            WHERE (d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s)
             ORDER BY d.id ASC LIMIT 200
             """,
             (me_id, tid, tid, me_id),
         ).fetchall()
-        conn.execute(
-            """
-            UPDATE dms SET read_at = CURRENT_TIMESTAMP
-            WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL
-            """,
-            (tid, me_id),
-        )
+        conn.execute("UPDATE dms SET read_at = CURRENT_TIMESTAMP WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL", (tid, me_id))
         conn.commit()
     return [dict(r) for r in rows]
 
@@ -911,19 +778,15 @@ async def post_dm_message(username: str, payload: TextPayload, user: dict = Depe
     return {"id": res["id"], "body": res["body"], "created_at": res["created_at"]}
 
 
-# ---------------- WEBSOCKET (DM + CALL SIGNALING) ----------------
-
 @router.websocket("/ws/{token}")
 async def social_websocket(websocket: WebSocket, token: str):
     user = _user_from_token(token)
     if not user:
         await websocket.close(code=1008)
         return
-
     uid = user["id"]
     await websocket.accept()
     ws_clients.setdefault(uid, set()).add(websocket)
-
     try:
         while True:
             raw = await websocket.receive_text()
@@ -933,27 +796,19 @@ async def social_websocket(websocket: WebSocket, token: str):
                 continue
             if not isinstance(data, dict):
                 continue
-
             msg_type = str(data.get("type") or "dm")
             to_username = str(data.get("to") or "").strip()
             if not to_username:
                 continue
-
             if msg_type == "signal":
                 signal_data = data.get("data") or {}
-                sig_kind = str(signal_data.get("type") or "")
-                if sig_kind not in ALLOWED_SIGNAL_TYPES:
+                if str(signal_data.get("type") or "") not in ALLOWED_SIGNAL_TYPES:
                     continue
                 with get_conn() as conn:
                     target = _get_user(conn, to_username)
                 if not target:
                     continue
-                payload = {
-                    "type": "signal",
-                    "from": user["username"],
-                    "kind": data.get("kind") or "voice",
-                    "data": signal_data,
-                }
+                payload = {"type": "signal", "from": user["username"], "kind": data.get("kind") or "voice", "data": signal_data}
                 for sock in list(ws_clients.get(target["id"], set())):
                     try:
                         await sock.send_json(payload)
