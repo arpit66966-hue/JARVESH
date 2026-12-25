@@ -2,7 +2,9 @@ import hashlib
 import hmac
 import os
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 import psycopg
 from psycopg.rows import dict_row
@@ -14,8 +16,9 @@ except ImportError:
 
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
 ADMIN_USERNAME = (os.getenv("ADMIN_USERNAME") or "hacker_boyz_99").strip().lower()
+COOKIE_NAME = "jarvesh_token"
 
-router = APIRouter(prefix="/api", tags=["auth-posts"])
+router = APIRouter(prefix="/api", tags=["jarvesh"])
 
 
 def get_conn():
@@ -28,7 +31,46 @@ def _hash_password(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
 
 
-def init_auth_posts_tables():
+def _make_password_hash(password: str) -> str:
+    salt = secrets.token_hex(16)
+    return f"{salt}${_hash_password(password, salt)}"
+
+
+def _verify_stored_password(password: str, stored: Optional[str]) -> bool:
+    if not stored:
+        return False
+    stored = stored.strip()
+
+    if stored.startswith(("$2a$", "$2b$", "$2y$")):
+        if bcrypt is None:
+            return False
+        try:
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        except Exception:
+            return False
+
+    if "$" in stored:
+        salt, expected = stored.split("$", 1)
+        if salt and expected:
+            actual = _hash_password(password, salt)
+            return hmac.compare_digest(actual, expected)
+
+    sha256_hex = hashlib.sha256(password.encode()).hexdigest()
+    return hmac.compare_digest(stored, sha256_hex) or hmac.compare_digest(stored, password)
+
+
+def _get_user_columns(conn) -> set[str]:
+    rows = conn.execute(
+        """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'users'
+        """
+    ).fetchall()
+    return {r["column_name"] for r in rows}
+
+
+def init_db():
     if not DATABASE_URL:
         return
     with get_conn() as conn:
@@ -64,8 +106,23 @@ def init_auth_posts_tables():
             );
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS messages (
+                id SERIAL PRIMARY KEY,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            """
+        )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_id_desc ON posts(id DESC);")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_id_desc ON messages(id DESC);")
         conn.commit()
+
+
+def init_auth_posts_tables():
+    init_db()
 
 
 class AuthPayload(BaseModel):
@@ -77,14 +134,32 @@ class PostCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=1000)
 
 
+class MessageCreate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=1000)
+
+
+def _is_admin_username(username: Optional[str]) -> bool:
+    return bool(ADMIN_USERNAME and (username or "").strip().lower() == ADMIN_USERNAME)
+
+
 def _extract_token(request: Request) -> str:
     auth = (request.headers.get("Authorization") or "").strip()
     if auth.lower().startswith("bearer "):
         return auth[7:].strip()
-    return (request.cookies.get("jarvesh_token") or "").strip()
+    return (request.cookies.get(COOKIE_NAME) or "").strip()
 
 
-def get_current_user(request: Request):
+def _set_auth_cookie(response: Response, token: str):
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+def get_current_user(request: Request) -> dict:
     token = _extract_token(request)
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
@@ -106,54 +181,20 @@ def get_current_user(request: Request):
     return dict(user)
 
 
-def _is_admin(user: dict) -> bool:
-    return bool(ADMIN_USERNAME and (user.get("username") or "").strip().lower() == ADMIN_USERNAME)
-
-
-def _get_user_columns(conn) -> set[str]:
-    rows = conn.execute(
-        """
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'users'
-        """
-    ).fetchall()
-    return {r["column_name"] for r in rows}
-
-
-def _verify_stored_password(password: str, stored: str | None) -> bool:
-    if not stored:
-        return False
-    stored = stored.strip()
-
-    if stored.startswith(("$2a$", "$2b$", "$2y$")):
-        if bcrypt is None:
-            return False
-        try:
-            return bcrypt.checkpw(password.encode(), stored.encode())
-        except Exception:
-            return False
-
-    if "$" in stored:
-        salt, expected = stored.split("$", 1)
-        if salt and expected:
-            actual = _hash_password(password, salt)
-            return hmac.compare_digest(actual, expected)
-
-    sha256_hex = hashlib.sha256(password.encode()).hexdigest()
-    return hmac.compare_digest(stored, sha256_hex) or hmac.compare_digest(stored, password)
+@router.get("/health")
+def health():
+    return {"status": "ok", "db_configured": bool(DATABASE_URL)}
 
 
 @router.post("/signup", status_code=status.HTTP_201_CREATED)
-def signup(payload: AuthPayload):
+def signup(payload: AuthPayload, response: Response):
     username = payload.username.strip().lower()
     if len(payload.password) < 4:
         raise HTTPException(status_code=400, detail="Password kam se kam 4 characters ka hona chahiye")
 
-    salt = secrets.token_hex(16)
-    pw_hash = f"{salt}${_hash_password(payload.password, salt)}"
+    pw_hash = _make_password_hash(payload.password)
     token = secrets.token_urlsafe(32)
-    is_admin = username == ADMIN_USERNAME
+    is_admin = _is_admin_username(username)
 
     with get_conn() as conn:
         cols = _get_user_columns(conn)
@@ -186,11 +227,16 @@ def signup(payload: AuthPayload):
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
 
-    return {"token": token, "user": dict(user), "is_admin": is_admin}
+    _set_auth_cookie(response, token)
+    return {
+        "token": token,
+        "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"])},
+        "is_admin": is_admin,
+    }
 
 
 @router.post("/login")
-def login(payload: AuthPayload):
+def login(payload: AuthPayload, response: Response):
     username = payload.username.strip().lower()
 
     with get_conn() as conn:
@@ -212,20 +258,19 @@ def login(payload: AuthPayload):
         if not stored:
             raise HTTPException(
                 status_code=401,
-                detail="Is account ka password DB mein set nahi hai — naya signup ya reset karo",
+                detail="Is account ka password DB mein set nahi hai — signup ya reset karo",
             )
 
         if not _verify_stored_password(payload.password, stored):
             raise HTTPException(status_code=401, detail="Password galat hai")
 
-        is_admin = (user["username"] or "").strip().lower() == ADMIN_USERNAME
-        if is_admin and not user.get("verified"):
+        is_admin = _is_admin_username(user["username"])
+        verified = bool(user["verified"]) or is_admin
+        if verified and not bool(user["verified"]):
             conn.execute("UPDATE users SET verified = TRUE WHERE id = %s", (user["id"],))
-            user["verified"] = True
 
         if "password_hash" in cols and not user.get("password_hash"):
-            salt = secrets.token_hex(16)
-            upgraded_hash = f"{salt}${_hash_password(payload.password, salt)}"
+            upgraded_hash = _make_password_hash(payload.password)
             conn.execute(
                 "UPDATE users SET password_hash = %s WHERE id = %s",
                 (upgraded_hash, user["id"]),
@@ -235,22 +280,35 @@ def login(payload: AuthPayload):
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
 
+    _set_auth_cookie(response, token)
     return {
         "token": token,
-        "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"])},
+        "user": {"id": user["id"], "username": user["username"], "verified": verified},
         "is_admin": is_admin,
     }
 
 
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    token = _extract_token(request)
+    if token:
+        with get_conn() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = %s", (token,))
+            conn.commit()
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return {"logged_out": True}
+
+
 @router.get("/me")
-def me(user=Depends(get_current_user)):
-    return {**user, "is_admin": _is_admin(user)}
+def me(user: dict = Depends(get_current_user)):
+    is_admin = _is_admin_username(user["username"])
+    return {**user, "verified": bool(user["verified"]) or is_admin, "is_admin": is_admin}
 
 
 @router.get("/posts")
-def get_posts(user=Depends(get_current_user)):
+def get_posts(user: dict = Depends(get_current_user)):
     uid = user["id"]
-    admin = _is_admin(user)
+    admin = _is_admin_username(user["username"])
     with get_conn() as conn:
         rows = conn.execute(
             """
@@ -268,22 +326,28 @@ def get_posts(user=Depends(get_current_user)):
             """
         ).fetchall()
 
-    posts = [
-        {
-            **dict(r),
-            "verified": bool(r["verified"]),
-            "can_delete": bool(admin or r["user_id"] == uid),
-        }
-        for r in rows
-    ]
+    posts = []
+    for r in rows:
+        row = dict(r)
+        is_author_admin = _is_admin_username(row["username"])
+        posts.append(
+            {
+                **row,
+                "verified": bool(row["verified"]) or is_author_admin,
+                "can_delete": bool(admin or row["user_id"] == uid),
+            }
+        )
     return {"posts": posts, "current_user": user["username"], "is_admin": admin}
 
 
 @router.post("/posts", status_code=status.HTTP_201_CREATED)
-def create_post(payload: PostCreate, user=Depends(get_current_user)):
+def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
     content = payload.content.strip()
     if not content:
         raise HTTPException(status_code=400, detail="Post cannot be empty")
+
+    admin = _is_admin_username(user["username"])
+    verified = bool(user["verified"]) or admin
 
     with get_conn() as conn:
         row = conn.execute(
@@ -300,15 +364,15 @@ def create_post(payload: PostCreate, user=Depends(get_current_user)):
         "post": {
             **dict(row),
             "username": user["username"],
-            "verified": bool(user["verified"]),
+            "verified": verified,
             "can_delete": True,
         }
     }
 
 
 @router.delete("/posts/{post_id}")
-def delete_post(post_id: int, user=Depends(get_current_user)):
-    admin = _is_admin(user)
+def delete_post(post_id: int, user: dict = Depends(get_current_user)):
+    admin = _is_admin_username(user["username"])
     with get_conn() as conn:
         row = conn.execute("SELECT id, user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
         if not row:
@@ -318,3 +382,56 @@ def delete_post(post_id: int, user=Depends(get_current_user)):
         conn.execute("DELETE FROM posts WHERE id = %s", (post_id,))
         conn.commit()
     return {"deleted": True, "id": post_id}
+
+
+@router.get("/messages")
+def get_messages(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                m.id,
+                m.sender_id,
+                m.content,
+                TO_CHAR(m.created_at, 'DD Mon HH24:MI') AS created_at,
+                u.username,
+                COALESCE(u.verified, FALSE) AS verified
+            FROM messages m
+            JOIN users u ON u.id = m.sender_id
+            ORDER BY m.id DESC
+            LIMIT 100
+            """
+        ).fetchall()
+
+    msgs = []
+    for r in reversed(rows):
+        row = dict(r)
+        row["verified"] = bool(row["verified"]) or _is_admin_username(row["username"])
+        msgs.append(row)
+    return {"messages": msgs}
+
+
+@router.post("/messages", status_code=status.HTTP_201_CREATED)
+def send_message(payload: MessageCreate, user: dict = Depends(get_current_user)):
+    content = payload.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO messages (sender_id, content)
+            VALUES (%s, %s)
+            RETURNING id, sender_id, content, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
+            """,
+            (user["id"], content),
+        ).fetchone()
+        conn.commit()
+
+    return {
+        "message": {
+            **dict(row),
+            "username": user["username"],
+            "verified": bool(user["verified"]) or _is_admin_username(user["username"]),
+        }
+    }
