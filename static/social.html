@@ -47,7 +47,6 @@ textarea{resize:vertical;min-height:70px}
 .comment{display:flex;gap:8px;margin-top:8px}
 .comment .txt{background:#0b1220;border-radius:10px;padding:7px 10px;flex:1;min-width:0}
 
-/* IG-style split chat layout */
 .ig-shell{display:grid;grid-template-columns:340px 1fr;height:calc(100vh - 124px);min-height:480px;background:var(--panel);border-top:1px solid var(--border)}
 .ig-sidebar{display:flex;flex-direction:column;border-right:1px solid var(--border);min-height:0;background:var(--panel)}
 .ig-sidebar-head{padding:12px;border-bottom:1px solid var(--border)}
@@ -65,10 +64,12 @@ textarea{resize:vertical;min-height:70px}
 .bubble{padding:9px 13px;border-radius:18px;word-break:break-word;white-space:pre-wrap;font-size:14px}
 .me .bubble{background:#075985;border-bottom-right-radius:4px}
 .them .bubble{background:#1b2b40;border-bottom-left-radius:4px}
+.dm-img{max-width:260px;max-height:260px;border-radius:12px;display:block;margin-top:6px;object-fit:cover;cursor:pointer}
 .msg-meta-row{display:flex;gap:8px;align-items:center;font-size:10px;opacity:.75;margin-top:2px}
 .msg-reply-btn{background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;padding:0}
-.reply-bar{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;background:#111d32;border-top:1px solid var(--border);font-size:12px}
-.ig-composer{display:flex;gap:8px;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
+.reply-bar,.dm-img-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 12px;background:#111d32;border-top:1px solid var(--border);font-size:12px}
+.dm-img-bar img{height:44px;width:44px;object-fit:cover;border-radius:8px}
+.ig-composer{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--panel);border-top:1px solid var(--border)}
 
 .thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
 .thread:hover{background:#16253c}
@@ -199,7 +200,7 @@ const safeImgSrc = src => {
 };
 
 let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
-let replyTarget = null;
+let replyTarget = null, pendingDmImage = null;
 let searchTimer, dmSearchTimer, wsRetryTimer = null, pollTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
 let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set();
@@ -207,7 +208,6 @@ const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
-// Strictly DB-driven blue tick: false/null/undefined => NO tick
 const tickHtml = u => (u && u.verified === true) ? '<span class="tick" title="Verified">✔</span>' : '';
 
 function apiUrl(path) {
@@ -240,7 +240,7 @@ function av(u, big) {
   const src = safeImgSrc(u.avatar);
   const inner = src ? `<img src="${esc(src)}" alt="">` : esc(name.charAt(0).toUpperCase());
   const isOn = onlineSet.has(uname) ? " is-online" : "";
-  return `<div class="av-wrap${big ? " big" : ""}${isOn}" data-u="${esc(uname)}" data-act="profile" data-u="${esc(u.username)}"><div class="av">${inner}</div><span class="online-dot"></span></div>`;
+  return `<div class="av-wrap${big ? " big" : ""}${isOn}" data-u="${esc(uname)}" data-act="profile"><div class="av">${inner}</div><span class="online-dot"></span></div>`;
 }
 
 function syncOnlineUI() {
@@ -368,7 +368,7 @@ function logout() {
   clearTimeout(wsRetryTimer); stopPolling();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear();
-  me = null; dmPartner = null; replyTarget = null;
+  me = null; dmPartner = null; replyTarget = null; pendingDmImage = null;
   document.body.classList.remove("chat-mode");
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
   $("app").classList.add("hidden"); $("nav").classList.add("hidden"); $("logoutBtn").classList.add("hidden"); $("auth").classList.remove("hidden");
@@ -530,7 +530,7 @@ function setReply(msg) {
   replyTarget = msg;
   const bar = $("replyBar"), txt = $("replyText");
   if (bar && txt) {
-    txt.textContent = `Replying to @${msg.sender}: ${msg.body}`;
+    txt.textContent = `Replying to @${msg.sender}: ${msg.body || "[Photo]"}`;
     bar.classList.remove("hidden");
   }
   $("dmInput")?.focus();
@@ -541,12 +541,21 @@ function clearReply() {
   $("replyBar")?.classList.add("hidden");
 }
 
+function setDmImage(dataUrl) {
+  pendingDmImage = dataUrl || null;
+  const bar = $("dmImgBar"), img = $("dmImgPreview");
+  if (!bar || !img) return;
+  if (pendingDmImage) { img.src = pendingDmImage; bar.classList.remove("hidden"); }
+  else { img.src = ""; bar.classList.add("hidden"); }
+}
+
 async function openChat(username) {
   const clean = String(username || "").trim().toLowerCase();
   if (!clean) return;
   show("messages");
   dmPartner = clean;
   replyTarget = null;
+  pendingDmImage = null;
   $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
   $("igShell").classList.add("chat-open");
 
@@ -573,11 +582,20 @@ async function openChat(username) {
         <span id="replyText" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
         <button type="button" class="btn ghost sm" onclick="clearReply()">✕</button>
       </div>
+      <div id="dmImgBar" class="dm-img-bar hidden">
+        <div class="row"><img id="dmImgPreview" alt=""><span>Photo attached</span></div>
+        <button type="button" class="btn ghost sm" onclick="setDmImage(null)">✕</button>
+      </div>
       <form class="ig-composer" onsubmit="sendDM(event)">
-        <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+        <label class="btn ghost sm pick" title="Photo">📷<input id="dmImg" type="file" accept="image/*" hidden></label>
+        <input id="dmInput" maxlength="1000" placeholder="Message likho ya Ctrl+V photo paste karo" autocomplete="off">
         <button id="dmSendBtn" class="btn">Send</button>
       </form>
     </div>`;
+  $("dmImg").addEventListener("change", async e => {
+    const f = e.target.files[0]; if (!f) return;
+    setDmImage(await resizeImage(f, 1024, 0.8));
+  });
   await fetchMessages(clean, true);
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "read", to: clean }));
   $("dmInput").focus();
@@ -595,6 +613,7 @@ async function fetchMessages(username, resetBox) {
     id: m.id,
     sender: m.sender,
     body: m.body,
+    image: m.image,
     created_at: m.created_at,
     seen: Boolean(m.read_at),
     reply_sender: m.reply_sender,
@@ -622,7 +641,20 @@ function bubble(m) {
 
   const b = document.createElement("div");
   b.className = "bubble";
-  b.textContent = m.body;
+  if (m.body) {
+    const t = document.createElement("div");
+    t.textContent = m.body;
+    b.appendChild(t);
+  }
+  const imgSrc = safeImgSrc(m.image);
+  if (imgSrc) {
+    const img = document.createElement("img");
+    img.className = "dm-img";
+    img.src = imgSrc;
+    img.alt = "";
+    img.onclick = () => window.open(imgSrc, "_blank");
+    b.appendChild(img);
+  }
   wrap.appendChild(b);
 
   const metaRow = document.createElement("div");
@@ -645,21 +677,28 @@ function bubble(m) {
 async function sendDM(e) {
   e.preventDefault();
   const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
-  if (!body || !dmPartner) return;
+  if ((!body && !pendingDmImage) || !dmPartner) return;
   btn.disabled = true;
-  const payload = { content: body, body, reply_to_id: replyTarget ? replyTarget.id : null };
+  const payload = {
+    content: body,
+    body,
+    image: pendingDmImage,
+    reply_to_id: replyTarget ? replyTarget.id : null,
+  };
   try {
     const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: payload });
     bubble({
       id: res.id,
       sender: me.username,
       body,
+      image: res.image || pendingDmImage,
       created_at: res.created_at || "Just now",
       seen: false,
       reply_sender: res.reply_preview?.sender || replyTarget?.sender,
       reply_body: res.reply_preview?.body || replyTarget?.body,
     });
     el.value = "";
+    setDmImage(null);
     clearReply();
     loadThreads();
   } catch (err) {
@@ -669,6 +708,20 @@ async function sendDM(e) {
     el.focus();
   }
 }
+
+document.addEventListener("paste", async e => {
+  if (currentView !== "messages" || !dmPartner) return;
+  const items = e.clipboardData?.items || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith("image/")) {
+      const file = it.getAsFile();
+      if (!file) continue;
+      e.preventDefault();
+      setDmImage(await resizeImage(file, 1024, 0.8));
+      break;
+    }
+  }
+});
 
 function connectWS() {
   if (!token()) return; clearTimeout(wsRetryTimer);
@@ -693,6 +746,7 @@ function connectWS() {
           id: m.id,
           sender: m.from,
           body: m.body,
+          image: m.image,
           created_at: m.created_at,
           seen: false,
           reply_sender: m.reply_preview?.sender,
