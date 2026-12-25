@@ -5,25 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>JARVESH Social</title>
 <style>
-:root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e}
+:root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 .hidden{display:none!important}
 
 .topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
-.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px}
+.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
 .logout{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer}
 
-.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;align-items:center;height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
-.tab{background:none;border:0;color:var(--text);font-size:24px;cursor:pointer;position:relative;padding:8px 12px;line-height:1}
-.tab.active{transform:scale(1.1)}
-.badge{position:absolute;top:0;right:2px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
+.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;align-items:center;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
+.tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
+.tab .ic{font-size:22px;position:relative;line-height:1}
+.tab.active{color:var(--tick);font-weight:700}
+.tab.active .ic{transform:scale(1.1)}
+.badge{position:absolute;top:-4px;right:-10px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
 
 main{max-width:500px;margin:0 auto;padding:12px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
-input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:var(--text);font:inherit;outline:none}
+input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:#f1f5f9;font:inherit;outline:none;-webkit-text-fill-color:#f1f5f9}
 textarea{resize:vertical;min-height:70px}
 input:focus,textarea:focus{border-color:var(--tick)}
+input::placeholder,textarea::placeholder{color:#64748b;opacity:1}
+input:-webkit-autofill,textarea:-webkit-autofill{-webkit-text-fill-color:#f1f5f9;box-shadow:0 0 0 1000px #0b1220 inset}
 .btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px;display:inline-block}
 .btn.ok{background:var(--ok)}
 .btn.danger{background:#b91c1c}
@@ -114,12 +118,12 @@ input:focus,textarea:focus{border-color:var(--tick)}
 </main>
 
 <nav id="nav" class="bottombar hidden">
-  <button class="tab" data-view="feed" onclick="show('feed')">🏠</button>
-  <button class="tab" data-view="search" onclick="show('search')">🔍</button>
-  <button class="tab" data-view="create" onclick="show('create')">➕</button>
-  <button class="tab" data-view="alerts" onclick="show('alerts')">❤️<span id="bNotif" class="badge hidden"></span></button>
-  <button class="tab" data-view="messages" onclick="show('messages')">✉️<span id="bMsg" class="badge hidden"></span></button>
-  <button class="tab" data-view="profile" onclick="openProfile(me.username)">👤</button>
+  <button class="tab" data-view="feed" onclick="show('feed')"><span class="ic">🏠</span><span>Home</span></button>
+  <button class="tab" data-view="search" onclick="show('search')"><span class="ic">🔍</span><span>Search</span></button>
+  <button class="tab" data-view="create" onclick="show('create')"><span class="ic">➕</span><span>Post</span></button>
+  <button class="tab" data-view="alerts" onclick="show('alerts')"><span class="ic">❤️<span id="bNotif" class="badge hidden"></span></span><span>Alerts</span></button>
+  <button class="tab" data-view="messages" onclick="show('messages')"><span class="ic">✉️<span id="bMsg" class="badge hidden"></span></span><span>Messages</span></button>
+  <button class="tab" data-view="profile" onclick="openProfile(me.username)"><span class="ic">👤</span><span>Profile</span></button>
 </nav>
 
 <div id="call" class="overlay hidden">
@@ -420,6 +424,10 @@ function editBox(u) {
       <button class="btn ok" onclick="saveProfile(false)">Save</button>
       <button class="btn danger" onclick="saveProfile(true)">Photo hatao</button>
       <span id="pHint" class="muted"></span>
+    </div>
+    <div style="margin-top:14px;text-align:center">
+      <div style="font-size:18px;font-weight:800">${esc(u.display_name)}<span class="tick">✔</span></div>
+      <div class="muted">@${esc(u.username)}</div>
     </div>
   </div>`;
 }
