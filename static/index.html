@@ -732,6 +732,7 @@ function refreshDMView(){
 }
 
 function showDM(){
+  if(dmToken){window.location.href='/static/social.html';return;}
   showFeaturePanel('dmPanel');
   refreshDMView();
 }
@@ -759,8 +760,9 @@ async function dmAuth(mode){
     dmUser=username;
     localStorage.setItem('jarvesh_token',dmToken);
     localStorage.setItem('jarvesh_user',dmUser);
-    document.getElementById('dmPassword').value='';
-    refreshDMView();
+    localStorage.setItem('social_token',dmToken);
+    window.location.href='/static/social.html';
+    return;
   }catch(e){
     dmStatus('Server se connect nahi ho paya.');
   }
@@ -771,6 +773,7 @@ function dmLogout(){
   dmToken='';dmUser='';dmPartner='';
   localStorage.removeItem('jarvesh_token');
   localStorage.removeItem('jarvesh_user');
+  localStorage.removeItem('social_token');
   document.getElementById('dmMsgs').innerHTML='';
   document.getElementById('dmResults').innerHTML='';
   refreshDMView();
