@@ -19,7 +19,6 @@ except ImportError:
     bcrypt = None
 
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
-ADMIN_USERNAME = (os.getenv("ADMIN_USERNAME") or "hacker_boyz_99").strip().lower()
 COOKIE_NAME = "jarvesh_token"
 MAX_MESSAGE_LENGTH = 1000
 ALLOWED_SIGNAL_TYPES = {"ring", "offer", "answer", "candidate", "decline", "end"}
@@ -229,19 +228,12 @@ class ProfileUpdate(BaseModel):
     bio: Optional[str] = Field(None, max_length=160)
 
 
-class VerifyPayload(BaseModel):
-    verified: bool
-
-
 # ---------------- HELPERS ----------------
 
-def _is_admin_username(username: Optional[str]) -> bool:
-    return bool(ADMIN_USERNAME and (username or "").strip().lower() == ADMIN_USERNAME)
-
-
 def _with_verified(row: dict) -> dict:
+    """Sabko blue tick dikhane ke liye verified hamesha True."""
     row = dict(row)
-    row["verified"] = bool(row.get("verified")) or _is_admin_username(row.get("username"))
+    row["verified"] = True
     return row
 
 
@@ -268,7 +260,7 @@ def _user_from_token(token: str) -> Optional[dict]:
     with get_conn() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.username, COALESCE(u.verified, FALSE) AS verified
+            SELECT u.id, u.username
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = %s
@@ -276,7 +268,7 @@ def _user_from_token(token: str) -> Optional[dict]:
             """,
             (token,),
         ).fetchone()
-    return dict(row) if row else None
+    return _with_verified(row) if row else None
 
 
 def get_current_user(request: Request) -> dict:
@@ -294,15 +286,14 @@ def _lookup_user(conn, username: str) -> Optional[dict]:
         """
         SELECT id, username,
                COALESCE(display_name, username) AS display_name,
-               COALESCE(bio, '') AS bio,
-               COALESCE(verified, FALSE) AS verified
+               COALESCE(bio, '') AS bio
         FROM users
         WHERE LOWER(TRIM(username)) = %s
         LIMIT 1
         """,
         ((username or "").strip().lower(),),
     ).fetchone()
-    return dict(row) if row else None
+    return _with_verified(row) if row else None
 
 
 def _find_user(username: str) -> Optional[dict]:
@@ -334,7 +325,6 @@ def signup(payload: AuthPayload, response: Response):
 
     pw_hash = _make_password_hash(payload.password)
     token = secrets.token_urlsafe(32)
-    is_admin = _is_admin_username(username)
 
     with get_conn() as conn:
         cols = _get_user_columns(conn)
@@ -346,7 +336,7 @@ def signup(payload: AuthPayload, response: Response):
             raise HTTPException(status_code=409, detail="Username already exists")
 
         insert_cols = ["username", "display_name", "password_hash", "verified"]
-        insert_vals = [username, username, pw_hash, is_admin]
+        insert_vals = [username, username, pw_hash, True]
 
         if "password" in cols:
             insert_cols.insert(3, "password")
@@ -357,7 +347,7 @@ def signup(payload: AuthPayload, response: Response):
             f"""
             INSERT INTO users ({', '.join(insert_cols)})
             VALUES ({placeholders})
-            RETURNING id, username, COALESCE(verified, FALSE) AS verified
+            RETURNING id, username
             """,
             tuple(insert_vals),
         ).fetchone()
@@ -368,8 +358,7 @@ def signup(payload: AuthPayload, response: Response):
     _set_auth_cookie(response, token)
     return {
         "token": token,
-        "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"]) or is_admin},
-        "is_admin": is_admin,
+        "user": {"id": user["id"], "username": user["username"], "verified": True},
     }
 
 
@@ -379,7 +368,7 @@ def login(payload: AuthPayload, response: Response):
 
     with get_conn() as conn:
         cols = _get_user_columns(conn)
-        select_cols = ["id", "username", "COALESCE(verified, FALSE) AS verified"]
+        select_cols = ["id", "username"]
         if "password_hash" in cols:
             select_cols.append("password_hash")
         if "password" in cols:
@@ -402,11 +391,6 @@ def login(payload: AuthPayload, response: Response):
         if not _verify_stored_password(payload.password, stored):
             raise HTTPException(status_code=401, detail="Password galat hai")
 
-        is_admin = _is_admin_username(user["username"])
-        verified = bool(user["verified"]) or is_admin
-        if verified and not bool(user["verified"]):
-            conn.execute("UPDATE users SET verified = TRUE WHERE id = %s", (user["id"],))
-
         if "password_hash" in cols and not user.get("password_hash"):
             conn.execute(
                 "UPDATE users SET password_hash = %s WHERE id = %s",
@@ -420,8 +404,7 @@ def login(payload: AuthPayload, response: Response):
     _set_auth_cookie(response, token)
     return {
         "token": token,
-        "user": {"id": user["id"], "username": user["username"], "verified": verified},
-        "is_admin": is_admin,
+        "user": {"id": user["id"], "username": user["username"], "verified": True},
     }
 
 
@@ -438,8 +421,7 @@ def logout(request: Request, response: Response):
 
 @router.get("/me")
 def me(user: dict = Depends(get_current_user)):
-    is_admin = _is_admin_username(user["username"])
-    return {**user, "verified": bool(user["verified"]) or is_admin, "is_admin": is_admin}
+    return user
 
 
 # ---------------- PROFILE, FOLLOW, SEARCH ----------------
@@ -463,7 +445,7 @@ def get_profile(username: str, user: dict = Depends(get_current_user)):
         ).fetchone()
 
     return {
-        **_with_verified(target),
+        **target,
         **dict(counts),
         "is_me": tid == user["id"],
     }
@@ -522,8 +504,7 @@ def get_followers(username: str, user: dict = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="User nahi mila")
         rows = conn.execute(
             """
-            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name,
-                   COALESCE(u.verified, FALSE) AS verified
+            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name
             FROM follows f
             JOIN users u ON u.id = f.follower_id
             WHERE f.following_id = %s
@@ -543,8 +524,7 @@ def get_following(username: str, user: dict = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="User nahi mila")
         rows = conn.execute(
             """
-            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name,
-                   COALESCE(u.verified, FALSE) AS verified
+            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name
             FROM follows f
             JOIN users u ON u.id = f.following_id
             WHERE f.follower_id = %s
@@ -556,7 +536,7 @@ def get_following(username: str, user: dict = Depends(get_current_user)):
     return {"users": [_with_verified(r) for r in rows]}
 
 
-# Index.html ka DM search list (plain array) expect karta hai.
+# index.html ka DM search list (plain array) expect karta hai.
 @router.get("/search")
 def search_users(q: str = "", user: dict = Depends(get_current_user)):
     q = (q or "").strip().lower()
@@ -566,8 +546,7 @@ def search_users(q: str = "", user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT username, COALESCE(display_name, username) AS display_name,
-                   COALESCE(verified, FALSE) AS verified
+            SELECT username, COALESCE(display_name, username) AS display_name
             FROM users
             WHERE LOWER(username) LIKE %s OR LOWER(COALESCE(display_name, '')) LIKE %s
             ORDER BY username
@@ -583,7 +562,6 @@ def search_users(q: str = "", user: dict = Depends(get_current_user)):
 @router.get("/posts")
 def get_posts(user: dict = Depends(get_current_user)):
     uid = user["id"]
-    admin = _is_admin_username(user["username"])
     with get_conn() as conn:
         rows = conn.execute(
             """
@@ -593,7 +571,6 @@ def get_posts(user: dict = Depends(get_current_user)):
                 p.content,
                 TO_CHAR(p.created_at, 'DD Mon HH24:MI') AS created_at,
                 u.username,
-                COALESCE(u.verified, FALSE) AS verified,
                 (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
                 EXISTS (SELECT 1 FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = %s) AS liked_by_me
             FROM posts p
@@ -607,9 +584,9 @@ def get_posts(user: dict = Depends(get_current_user)):
     posts = []
     for r in rows:
         row = _with_verified(r)
-        row["can_delete"] = bool(admin or row["user_id"] == uid)
+        row["can_delete"] = bool(row["user_id"] == uid)
         posts.append(row)
-    return {"posts": posts, "current_user": user["username"], "is_admin": admin}
+    return {"posts": posts, "current_user": user["username"]}
 
 
 @router.post("/posts", status_code=status.HTTP_201_CREATED)
@@ -633,7 +610,7 @@ def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
         "post": {
             **dict(row),
             "username": user["username"],
-            "verified": bool(user["verified"]) or _is_admin_username(user["username"]),
+            "verified": True,
             "like_count": 0,
             "liked_by_me": False,
             "can_delete": True,
@@ -643,12 +620,11 @@ def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
 
 @router.delete("/posts/{post_id}")
 def delete_post(post_id: int, user: dict = Depends(get_current_user)):
-    admin = _is_admin_username(user["username"])
     with get_conn() as conn:
         row = conn.execute("SELECT id, user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Post not found")
-        if not (admin or row["user_id"] == user["id"]):
+        if row["user_id"] != user["id"]:
             raise HTTPException(status_code=403, detail="Not allowed")
         conn.execute("DELETE FROM posts WHERE id = %s", (post_id,))
         conn.commit()
@@ -725,7 +701,7 @@ def mark_notifications_read(user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
-# ---------------- GLOBAL CHAT (purana) ----------------
+# ---------------- GLOBAL CHAT ----------------
 
 @router.get("/messages/global")
 def get_global_messages(user: dict = Depends(get_current_user)):
@@ -737,8 +713,7 @@ def get_global_messages(user: dict = Depends(get_current_user)):
                 m.sender_id,
                 m.content,
                 TO_CHAR(m.created_at, 'DD Mon HH24:MI') AS created_at,
-                u.username,
-                COALESCE(u.verified, FALSE) AS verified
+                u.username
             FROM messages m
             JOIN users u ON u.id = m.sender_id
             ORDER BY m.id DESC
@@ -769,7 +744,7 @@ def send_global_message(payload: MessageCreate, user: dict = Depends(get_current
         "message": {
             **dict(row),
             "username": user["username"],
-            "verified": bool(user["verified"]) or _is_admin_username(user["username"]),
+            "verified": True,
         }
     }
 
@@ -856,7 +831,7 @@ def dm_threads(user: dict = Depends(get_current_user)):
 
         thread = threads.setdefault(
             pid,
-            {"username": partner, "last": r["content"], "time": r["created_at"], "unread": 0},
+            {"username": partner, "last": r["content"], "time": r["created_at"], "unread": 0, "verified": True},
         )
         if r["recipient_id"] == me_id and r["unread"]:
             thread["unread"] += 1
@@ -913,22 +888,6 @@ async def send_dm(username: str, payload: MessageCreate, user: dict = Depends(ge
             "created_at": result["created_at"],
         }
     }
-
-
-# ---------------- ADMIN: BLUE TICK ----------------
-
-@router.post("/admin/verify/{username}")
-def set_verified(username: str, payload: VerifyPayload, user: dict = Depends(get_current_user)):
-    if not _is_admin_username(user["username"]):
-        raise HTTPException(status_code=403, detail="Sirf admin verify kar sakta hai")
-
-    with get_conn() as conn:
-        target = _lookup_user(conn, username)
-        if not target:
-            raise HTTPException(status_code=404, detail="User nahi mila")
-        conn.execute("UPDATE users SET verified = %s WHERE id = %s", (payload.verified, target["id"]))
-        conn.commit()
-    return {"username": target["username"], "verified": payload.verified}
 
 
 # ---------------- LIVE DM + CALL SIGNALING ----------------
