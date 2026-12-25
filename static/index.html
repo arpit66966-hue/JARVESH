@@ -115,6 +115,12 @@ aside small{display:block;color:#9ab0c9}
 .call-videos.active{display:grid}
 .call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
 @media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
+
+/* DIRECT CHAT (LOGIN / SEARCH / 1-TO-1) */
+#dmPanel{max-height:62vh}
+#dmResults button{display:block;width:100%;margin:4px 0;text-align:left}
+#dmMsgs{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
+#dmMsgs .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
@@ -327,6 +333,43 @@ This is not a complete ISL translator.
 </div>
 </div>
 
+<div class="feature-panel" id="dmPanel">
+<h3>JARVESH DIRECT CHAT</h3>
+<div class="muted" id="dmWhoami"></div>
+<div class="panelStatus" id="dmStatus">Login ya signup karo.</div>
+
+<div id="dmAuth">
+<input id="dmUsername" placeholder="Username (letters, numbers, _ .)" autocomplete="username" maxlength="20">
+<input id="dmPassword" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+<div class="feature-actions">
+<button class="btn green" onclick="dmAuth('login')">LOGIN</button>
+<button class="btn" onclick="dmAuth('signup')">SIGN UP</button>
+<button class="btn red" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
+
+<div id="dmMain" style="display:none">
+<div class="feature-actions">
+<input id="dmSearch" placeholder="Username search karo" autocomplete="off" style="flex:1">
+<button class="btn" onclick="dmSearch()">SEARCH</button>
+</div>
+<div id="dmResults"></div>
+
+<div id="dmChatBox" style="display:none">
+<div id="dmMsgs"></div>
+<form class="room-bar" onsubmit="return sendDM(event)">
+<input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
+</div>
+
+<div class="feature-actions">
+<button class="btn red" onclick="dmLogout()">LOGOUT</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
+</div>
+
 <div class="plant-panel" id="plantPanel">
 <h3>JARVESH PLANT DOCTOR</h3>
 <p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
@@ -413,12 +456,13 @@ const cmds=[
   ['PLANT SCAN','plant scan'],
   ['SMART MEMORY','smart memory'],
   ['CHAT ROOM','chat room'],
+  ['DM CHAT','dm chat'],
   ['GAMES','games'],
   ['PARKOUR RUSH','parkour rush']
 ];
 
 function hideFeaturePanels(){
-  ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','plantPanel','avatarPanel','colorSelectPanel']
+  ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','dmPanel','plantPanel','avatarPanel','colorSelectPanel']
     .forEach(id=>{
       const el=document.getElementById(id);
       if(!el)return;
@@ -509,6 +553,11 @@ cmds.forEach(([label,cmd])=>{
     if(cmd==='smart memory'){
       showFeaturePanel('memoryPanel');
       showJarveshMemory();
+      return;
+    }
+    if(cmd==='dm chat'){
+      add('you','dm chat');
+      showDM();
       return;
     }
     if(cmd==='parkour rush'){
@@ -664,64 +713,58 @@ function askStudyMode(){
   document.getElementById('form').requestSubmit();
 }
 
-// COMMAND SUBMIT
-document.getElementById('form').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const cmd=cleanText(input.value);
-  if(!cmd)return;
-  input.value='';
-  add('you',cmd);
+// DIRECT CHAT: LOGIN, SIGNUP, USERNAME SEARCH, 1-TO-1 MESSAGES
+let dmToken=localStorage.getItem('jarvesh_token')||'';
+let dmUser=localStorage.getItem('jarvesh_user')||'';
+let dmPartner='';
+let dmSocket=null;
 
-  if(cmd.includes('parkour')){
-    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
-    window.location.href='/parkour';
-    return;
-  }
-  if(cmd==='games'||cmd==='open games'){
-    add('jarvesh','Opening JARVESH Games section...');
-    window.location.href='/games';
-    return;
-  }
-  if(cmd.includes('body')){startBody();return;}
-  if(cmd.includes('stop body')){stopBody();return;}
-  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
-  if(cmd.includes('stop hand')){stopHand();return;}
-  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
-  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
-  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
-  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
-  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
-  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
-  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+function dmStatus(text){document.getElementById('dmStatus').textContent=text;}
 
-  try{
-    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
-    const data=await res.json();
-    add('jarvesh',data.reply||'OK');
-    say(data.reply||'OK');
-  }catch(err){
-    add('jarvesh','Server se connect nahi ho paya.');
-  }
-});
-
-// MIC
-const micBtn=document.getElementById('mic');
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SR){
-  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
-  rec.onresult=ev=>{
-    const txt=ev.results[0][0].transcript;
-    input.value=txt;
-    document.getElementById('form').requestSubmit();
-  };
-  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
-  micBtn.onclick=()=>{
-    micEnabled=!micEnabled;
-    micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
-    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
-    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
-  };
+function refreshDMView(){
+  const loggedIn=!!dmToken;
+  document.getElementById('dmAuth').style.display=loggedIn?'none':'block';
+  document.getElementById('dmMain').style.display=loggedIn?'block':'none';
+  document.getElementById('dmWhoami').textContent=loggedIn?'Logged in as @'+dmUser:'';
+  document.getElementById('dmChatBox').style.display=(loggedIn&&dmPartner)?'block':'none';
+  if(loggedIn)dmStatus(dmPartner?'Chatting with @'+dmPartner:'Search karke kisi user ko chuno.');
+  else dmStatus('Login ya signup karo.');
 }
-</script>
-</body>
-</html>
+
+function showDM(){
+  showFeaturePanel('dmPanel');
+  refreshDMView();
+}
+
+async function dmAuth(mode){
+  const username=document.getElementById('dmUsername').value.trim();
+  const password=document.getElementById('dmPassword').value;
+  if(!username||!password){dmStatus('Username aur password dono likho.');return;}
+  try{
+    const res=await fetch('/api/'+mode,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const data=await res.json();
+    if(!res.ok){dmStatus(data.detail||'Kuch galat ho gaya.');return;}
+
+    if(mode==='signup'){
+      dmStatus('Account ban gaya. Login ho raha hai...');
+      await dmAuth('login');
+      return;
+    }
+
+    dmToken=data.token;
+    dmUser=username;
+    localStorage.setItem('jarvesh_token',dmToken);
+    localStorage.setItem('jarvesh_user',dmUser);
+    document.getElementById('dmPassword').value='';
+    refreshDMView();
+  }catch(e){
+    dmStatus('Server se connect nahi ho paya.');
+  }
+}
+
+function dmLogout(){
+  if(dmSocket){dmSocket.close();dmSocket=
