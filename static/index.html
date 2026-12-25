@@ -1,555 +1,934 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>JARVESH Social</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVESH AI</title>
+
 <style>
-:root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
-.hidden{display:none!important}
-.topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
-.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
-.logout{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer}
-.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;align-items:center;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
-.tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
-.tab .ic{font-size:22px;position:relative;line-height:1}
-.tab.active{color:var(--tick);font-weight:700}
-.badge{position:absolute;top:-4px;right:-10px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
-main{max-width:520px;margin:0 auto;padding:12px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
-input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:#f1f5f9;font:inherit;outline:none;-webkit-text-fill-color:#f1f5f9}
-textarea{resize:vertical;min-height:70px}
-.btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px;display:inline-block}
-.btn.ok{background:var(--ok)}
-.btn.danger{background:#b91c1c}
-.btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
-.btn:disabled{opacity:.6;cursor:not-allowed}
-.row{display:flex;gap:8px;align-items:center}
-.muted{color:var(--muted);font-size:13px}
-.tick{color:var(--tick);margin-left:4px;font-weight:800}
-.av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;overflow:hidden;flex:0 0 auto;cursor:pointer}
-.av img{width:100%;height:100%;object-fit:cover}
-.av.big{width:96px;height:96px;font-size:36px}
-.name{font-weight:700;cursor:pointer}
-.post-img{width:100%;max-height:520px;object-fit:contain;border-radius:10px;background:#000;margin-top:8px}
-.actions{display:flex;gap:18px;margin-top:10px;font-size:15px}
-.actions button{background:none;border:none;color:var(--text);cursor:pointer;padding:0}
-.liked{color:#f43f5e}
-.comment{display:flex;gap:8px;margin-top:8px}
-.comment .txt{background:#0b1220;border-radius:10px;padding:7px 10px;flex:1;min-width:0}
-.bubble{max-width:75%;padding:8px 12px;border-radius:12px;margin:6px 0;word-break:break-word;white-space:pre-wrap}
-.bubble .meta{font-size:10px;opacity:.75;margin-top:3px;text-align:right}
-.me{background:#075985;margin-left:auto}
-.them{background:#1b2b40}
-.chatbox{height:50vh;max-height:420px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
-.thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
-.thread:hover{background:#16253c}
-.thread.active{background:#182b47;outline:1px solid var(--tick)}
-.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#17253b;color:var(--tick);border:1px solid var(--border)}
-.overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
-.modal,.callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(540px,100%);max-height:85vh;overflow:auto}
-.callbox{text-align:center}
-.vids{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-.vids video{width:100%;max-height:260px;background:#000;border-radius:10px}
-.pick{cursor:pointer}
-@media(max-width:600px){.vids{grid-template-columns:1fr}.bubble{max-width:90%}}
+body{margin:0;background:#080f1b;color:#eaf2ff;font-family:Segoe UI,Arial;min-height:100vh;display:grid;place-items:center;padding:16px}
+.app{width:min(1100px,100%);height:94vh;min-height:580px;background:#101b2b;border:1px solid #29415e;border-radius:18px;display:grid;grid-template-columns:1fr 260px;overflow:hidden}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{padding:18px;border-bottom:1px solid #29415e;display:flex;justify-content:space-between;align-items:center}
+.brand{font-size:25px;font-weight:800;color:#36b7ff;letter-spacing:2px}
+.muted{color:#9ab0c9;font-size:12px}
+.chat{padding:20px;overflow-y:auto;flex:1;min-height:0;scroll-behavior:auto;overscroll-behavior:contain}
+.msg{padding:12px 15px;border-radius:13px;margin:0 0 13px;max-width:85%;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}
+.bot{background:#1b2b40}
+.user{background:#075985;margin-left:auto}
+.who{font-size:11px;color:#7dd3fc;font-weight:bold;margin-bottom:4px}
+.bar{display:flex;gap:8px;padding:14px;border-top:1px solid #29415e}
+.bar input{flex:1;min-width:0;padding:12px;background:#091321;color:white;border:1px solid #35506f;border-radius:9px}
+.btn{background:#168bd0;color:white;border:0;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer}
+.green{background:#176b4d}
+.red{background:#a83245}
+aside{padding:18px;background:#0b1523;border-left:1px solid #29415e;overflow:auto}
+aside h3{font-size:13px;color:#36b7ff}
+aside button{display:block;width:100%;text-align:left;margin:7px 0;padding:10px;background:#14243a;color:white;border:1px solid #29415e;border-radius:8px;cursor:pointer}
+aside small{display:block;color:#9ab0c9}
+.panel{display:none;padding:12px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
+.panel video{width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px}
+.panel canvas{display:none}
+.panelStatus{color:#36b7ff;margin:8px 0;font-size:14px}
+.modeButtons{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.output{width:100%;min-height:45px;background:#101b2b;color:white;border:1px solid #35506f;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.camera-fullscreen{display:none;position:fixed;inset:0;z-index:99999;background:#050b14;padding:18px;grid-template-columns:minmax(0,1fr) 145px;gap:15px}
+.camera-fullscreen.active{display:grid}
+.camera-view{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.camera-title{color:#36b7ff;font-size:21px;font-weight:bold;margin-bottom:12px;text-align:center}
+.live-result{width:100%;padding:13px;background:#14243a;border:1px solid #29415e;border-radius:10px;color:#36b7ff;font-size:21px;font-weight:bold;margin-bottom:12px;overflow-wrap:anywhere}
+.live-description{font-size:13px;color:#c2d5e9;margin-top:5px}
+.camera-view video{width:100%;height:calc(100vh - 145px);object-fit:contain;background:#000;border-radius:12px}
+.camera-controls{display:flex;flex-direction:column;justify-content:center;gap:15px}
+.camera-controls button{padding:15px 7px;font-size:14px}
+.camera-controls .muted{line-height:1.5}
+.hidden-source{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:0}
+.mobile-command-btn{display:none;background:#14243a;color:#7dd3fc;border:1px solid #36b7ff;border-radius:8px;padding:9px 11px;font-weight:bold;cursor:pointer;white-space:nowrap}
+
+@media(max-width:700px){
+.app{grid-template-columns:1fr;height:96vh;min-height:0;position:relative}
+.mobile-command-btn{display:inline-flex;align-items:center;justify-content:center}
+.side{display:none;position:fixed;z-index:100001;top:76px;right:10px;width:min(300px,calc(100vw - 20px));height:calc(100dvh - 90px);max-height:600px;border:1px solid #36b7ff;border-radius:12px;box-shadow:0 12px 35px #000b;padding:15px}
+.side.mobile-open{display:block;overflow-y:auto}
+.top{padding:12px;gap:8px}
+.brand{font-size:20px}
+.bar{padding:8px}
+.camera-fullscreen{grid-template-columns:minmax(0,1fr) 90px;padding:8px;gap:7px}
+.camera-title{font-size:16px}
+.live-result{font-size:16px;padding:9px}
+.camera-view video{height:calc(100vh - 145px)}
+.camera-controls button{font-size:11px;padding:12px 4px}
+}
+
+/* NEW JARVESH FEATURES */
+.feature-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
+.feature-panel h3{margin:3px 0 10px;color:#36b7ff}
+.feature-panel input,.feature-panel textarea{width:100%;padding:11px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:7px 0}
+.feature-panel video{width:100%;max-height:280px;object-fit:contain;background:#000;border-radius:10px}
+.feature-panel canvas{max-width:100%;border-radius:8px}
+.feature-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.feature-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
+.avatar-panel{display:none;padding:18px;text-align:center;background:radial-gradient(circle,#17385b,#091321 70%);border-top:1px solid #29415e}
+.avatar-face{width:150px;height:150px;margin:8px auto 14px;border:3px solid #36b7ff;border-radius:50%;background:linear-gradient(145deg,#163b60,#07111f);box-shadow:0 0 28px #168bd066;position:relative}
+.avatar-eyes{position:absolute;top:48px;left:34px;right:34px;display:flex;justify-content:space-between}
+.avatar-eyes span{width:13px;height:19px;background:#7dd3fc;border-radius:50%;box-shadow:0 0 10px #36b7ff}
+.avatar-mouth{position:absolute;width:38px;height:8px;border-radius:0 0 30px 30px;border-bottom:4px solid #7dd3fc;left:53px;top:96px}
+.avatar-panel.talking .avatar-mouth{height:22px;background:#36b7ff33;animation:talk .18s infinite alternate}
+@keyframes talk{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
+@media(max-width:700px){.feature-panel{max-height:42vh}.avatar-face{width:125px;height:125px}.avatar-eyes{top:39px}.avatar-mouth{left:42px;top:80px}}
+
+/* COLOUR DETECTOR */
+.color-select-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e}
+.color-select-panel h3{color:#36b7ff;margin:4px 0 10px}
+.color-select-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:9px 0}
+.color-select-panel select,.color-select-panel input{padding:10px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px}
+.color-fullscreen{display:none;position:fixed;inset:0;z-index:100000;background:#050b14;padding:12px;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
+.color-fullscreen.active{display:grid}
+.color-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.color-stage{position:relative;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.color-stage video{width:100%;height:100%;object-fit:contain;background:#000}
+.color-stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.color-bottom{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;background:#14243a;border:1px solid #29415e;border-radius:10px;padding:10px}
+.color-swatch{width:30px;height:30px;border:2px solid white;border-radius:7px;display:inline-block;vertical-align:middle}
+.color-status{color:#7dd3fc;font-weight:bold}
+
+/* PLANT DOCTOR */
+.plant-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
+.plant-panel h3{color:#36b7ff;margin:3px 0 10px}
+.plant-panel input[type=file]{width:100%;padding:10px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:8px 0}
+.plant-preview{display:none;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin:8px 0}
+#plantCameraVideo{display:none;width:100%;max-height:300px;background:#000;object-fit:contain;border-radius:8px;margin:8px 0}
+.plant-marked{display:none;width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:8px;margin:10px 0}
+.plant-report{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
+
+/* CHAT ROOM + VOICE / VIDEO CALL */
+#roomPanel{max-height:62vh}
+#roomPanel .btn:disabled{opacity:.45;cursor:not-allowed}
+.room-messages{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
+.room-messages .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
+.room-bar{display:flex;gap:8px;margin:8px 0}
+.room-bar input{flex:1;min-width:0;margin:0}
+.room-link-box{font-size:12px}
+.room-incoming{display:none;background:#14243a;border:1px solid #36b7ff;border-radius:8px;padding:10px;margin:8px 0}
+.call-videos{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.call-videos.active{display:grid}
+.call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
+@media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
+
+/* DIRECT CHAT (LOGIN / SEARCH / 1-TO-1) */
+#dmPanel{max-height:62vh}
+#dmResults button{display:block;width:100%;margin:4px 0;text-align:left}
+#dmMsgs{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
+#dmMsgs .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
 </style>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
+
 <body>
 
-<div class="topbar">
-  <div class="brand" onclick="show('feed')">JARVESH</div>
-  <div class="row">
-    <span id="wsStatus" class="pill hidden">Offline</span>
-    <button id="logoutBtn" class="logout hidden" onclick="logout()">Logout</button>
+<div class="camera-fullscreen" id="cameraFullscreen">
+<div class="camera-view">
+<div class="camera-title" id="cameraTitle">JARVESH AI CAMERA</div>
+<div class="live-result">
+<div id="liveGestureText">Waiting for detection...</div>
+<div class="live-description" id="liveDescription">Camera starting...</div>
+</div>
+<video id="fullCameraVideo" autoplay playsinline muted></video>
+</div>
+<div class="camera-controls">
+<button class="btn red" onclick="stopActiveCamera()">STOP CAMERA</button>
+<div class="muted" id="fullCameraStatus">Camera starting...</div>
+</div>
+</div>
+
+<div class="color-fullscreen" id="colorFullscreen">
+  <div class="color-top">
+    <div>
+      <div class="camera-title">JARVESH COLOUR DETECTOR</div>
+      <div class="muted" id="colorSelectedLabel">Selected colour: red</div>
+    </div>
+    <button class="btn red" onclick="stopColorDetection()">STOP COLOUR AI</button>
+  </div>
+  <div class="color-stage">
+    <video id="colorVideo" autoplay playsinline muted></video>
+    <canvas id="colorCanvas"></canvas>
+  </div>
+  <div class="color-bottom">
+    <div><span class="color-swatch" id="colorSwatch"></span> <span id="colorReadout">Waiting for selected colour...</span></div>
+    <div class="color-status" id="colorStatus">Starting camera...</div>
   </div>
 </div>
 
+<div class="app">
 <main>
-  <section id="auth" class="card">
-    <h3 style="margin-top:0">Login / Signup</h3>
-    <input id="authUser" placeholder="Username (ID)" autocomplete="username" style="margin-bottom:8px">
-    <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" style="margin-bottom:8px">
-    <div class="row">
-      <button class="btn" onclick="authAction('login')">LOGIN</button>
-      <button class="btn ok" onclick="authAction('signup')">SIGNUP</button>
-    </div>
-    <div id="authMsg" class="muted" style="margin-top:10px"></div>
-  </section>
+<header class="top">
+<div>
+<div class="brand">JARVESH</div>
+<div class="muted">PERSONAL AI ASSISTANT · WEB EDITION</div>
+</div>
+<button type="button" class="mobile-command-btn" id="mobileCommandToggle" aria-controls="commandSidebar" aria-expanded="false" onclick="toggleCommandCenter()">☰ COMMANDS</button>
+<div>
+<span id="status" class="muted">● ONLINE</span><br>
+<select id="voice">
+<option value="default">Default voice</option>
+<option value="male">Male</option>
+<option value="female">Female</option>
+</select>
+</div>
+</header>
 
-  <div id="app" class="hidden">
-    <section id="v-feed"><div id="feedList"></div></section>
-    <section id="v-create" class="hidden">
-      <div class="card">
-        <h3 style="margin-top:0">Naya post</h3>
-        <textarea id="postText" maxlength="1000" placeholder="Kya chal raha hai?"></textarea>
-        <img id="postPreview" class="post-img hidden" alt="">
-        <div class="row" style="justify-content:space-between;margin-top:10px;flex-wrap:wrap">
-          <label class="btn ghost pick">📷 Photo<input id="postImg" type="file" accept="image/*" hidden></label>
-          <span id="postImgName" class="muted"></span>
-          <button id="postBtn" class="btn" onclick="createPost()">Share</button>
-        </div>
-      </div>
-    </section>
-    <section id="v-search" class="hidden">
-      <div class="card"><input id="searchQ" placeholder="Username ya naam se search karo"></div>
-      <div id="searchRes"></div>
-    </section>
-    <section id="v-alerts" class="hidden"><div id="alertList"></div></section>
-    <section id="v-messages" class="hidden">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px">
-          <b>Direct Messages</b>
-          <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="loadThreads()">Refresh</button>
-        </div>
-        <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
-        <div id="dmSearchRes"></div>
-        <div id="threads"></div>
-      </div>
-      <div id="chatPane" class="hidden"></div>
-    </section>
-    <section id="v-profile" class="hidden"><div id="profileBox"></div></section>
-  </div>
+<section class="chat" id="chat">
+<div class="msg bot">
+<div class="who">JARVESH</div>
+Hello! I am JARVESH. Type help to see commands.
+</div>
+</section>
+
+<div class="color-select-panel" id="colorSelectPanel">
+<h3>JARVESH COLOUR DETECTOR</h3>
+<div class="muted">Choose a colour. JARVESH will find matching areas in the fullscreen camera and draw a box around them.</div>
+<div class="color-select-row">
+<label for="colorPreset">Choose colour:</label>
+<select id="colorPreset" onchange="applyColorPreset()">
+<option value="red">Red</option><option value="orange">Orange</option>
+<option value="yellow">Yellow</option><option value="lime">Lime</option>
+<option value="green">Green</option><option value="cyan">Cyan</option>
+<option value="blue">Blue</option><option value="navy">Navy</option>
+<option value="purple">Purple</option><option value="magenta">Magenta</option>
+<option value="pink">Pink</option><option value="brown">Brown</option>
+<option value="white">White</option><option value="grey">Grey</option>
+<option value="black">Black</option><option value="custom">Custom colour</option>
+</select>
+<input type="color" id="customColor" value="#ff0000" aria-label="Pick custom colour" onchange="chooseCustomColor()">
+</div>
+<div class="feature-actions">
+<button class="btn green" onclick="startColorDetection()">START FULLSCREEN CAMERA</button>
+<button class="btn red" onclick="closeColorPicker()">CLOSE</button>
+</div>
+<div class="muted">A short repeating alert sounds while the selected colour is detected. Keep the tab open and allow camera access.</div>
+</div>
+
+<div class="panel" id="bodyPanel">
+<strong>JARVESH BODY DETECTION AI</strong>
+<div class="panelStatus" id="bodyStatus">Camera waiting...</div>
+<video id="bodyVideo" class="hidden-source" autoplay playsinline muted></video>
+<canvas id="bodyCanvas"></canvas>
+</div>
+
+<div class="panel" id="handPanel">
+<strong>JARVESH AI HAND GESTURE RECOGNIZER</strong>
+<div class="panelStatus" id="handStatus">Mode select karein</div>
+<video id="handVideo" class="hidden-source" autoplay playsinline muted></video>
+<canvas id="handCanvas"></canvas>
+<strong>Detected text:</strong>
+<div class="output" id="signOutput">No gesture detected yet</div>
+<div class="modeButtons">
+<button class="btn" onclick="addSignSpace()">SPACE</button>
+<button class="btn" onclick="deleteSignLetter()">DELETE</button>
+<button class="btn" onclick="clearSignText()">CLEAR TEXT</button>
+<button class="btn green" onclick="speakSignText()">SPEAK TEXT</button>
+</div>
+<small style="color:#9ab0c9">
+AI Gestures: Open Palm, Closed Fist, Pointing Up,
+Thumbs Up, Thumbs Down, Victory, I Love You.
+This is not a complete ISL translator.
+</small>
+</div>
+
+<div class="feature-panel" id="objectPanel">
+<h3>JARVESH AI OBJECT DETECTION</h3>
+<div class="panelStatus" id="objectStatus">Object detection is off.</div>
+<video id="objectVideo" autoplay playsinline muted></video>
+<canvas id="objectCanvas"></canvas>
+<div class="feature-actions"><button class="btn red" onclick="stopObjectDetection()">STOP OBJECT AI</button></div>
+<div class="feature-result" id="objectResult">Say or type "object detection" to start.</div>
+</div>
+
+<div class="feature-panel" id="imagePanel">
+<h3>JARVESH AI IMAGE READER</h3>
+<p class="muted">Upload a clear image containing printed or handwritten text.</p>
+<input type="file" id="readerFile" accept="image/*">
+<div class="feature-actions"><button class="btn" onclick="readUploadedImage()">READ IMAGE</button></div>
+<div class="feature-result" id="readerResult">Extracted text will appear here.</div>
+</div>
+
+<div class="feature-panel" id="memoryPanel">
+<h3>JARVESH SMART MEMORY</h3>
+<p class="muted">Yahan likhi baat isi browser mein save hogi. Password ya private details save na karein.</p>
+<textarea id="memoryInput" rows="3" placeholder="Example: My favourite subject is Science..."></textarea>
+<div class="feature-actions">
+<button class="btn green" onclick="saveJarveshMemory()">SAVE MEMORY</button>
+<button class="btn" onclick="showJarveshMemory()">VIEW MEMORY</button>
+<button class="btn red" onclick="clearJarveshMemory()">CLEAR MEMORY</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+<div class="feature-result" id="memoryResult">Your saved memories will appear here.</div>
+</div>
+
+<div class="feature-panel" id="studyPanel">
+<h3>JARVESH AI STUDY MODE</h3>
+<p class="muted">Ask a school question, request notes, or create a quiz.</p>
+<textarea id="studyQuestion" rows="3" placeholder="Example: Explain photosynthesis in simple Hindi..."></textarea>
+<div class="feature-actions"><button class="btn" onclick="askStudyMode()">ASK JARVESH</button><button class="btn red" onclick="hideFeaturePanels()">CLOSE</button></div>
+</div>
+
+<div class="feature-panel" id="roomPanel">
+<h3>JARVESH CHAT ROOM</h3>
+<div class="panelStatus" id="roomStatus">Create a room or join one with a link. Maximum 2 users per room.</div>
+
+<div id="roomSetup">
+<input id="roomName" maxlength="30" placeholder="Your name" autocomplete="off">
+<div class="feature-actions">
+<button class="btn green" onclick="createRoom()">CREATE ROOM</button>
+</div>
+<input id="roomJoinInput" placeholder="Paste room link or room ID" autocomplete="off">
+<div class="feature-actions">
+<button class="btn" onclick="joinRoomFromInput()">JOIN ROOM</button>
+<button class="btn red" onclick="closeRoomPanel()">CLOSE</button>
+</div>
+</div>
+
+<div id="roomActive" style="display:none">
+<div class="muted" id="roomInfo"></div>
+<input id="roomLinkBox" class="room-link-box" readonly aria-label="Room link">
+<div class="feature-actions">
+<button class="btn green" onclick="shareRoomLink()">SHARE LINK</button>
+<button class="btn" onclick="copyRoomLink()">COPY LINK</button>
+<button class="btn red" onclick="leaveRoom()">LEAVE ROOM</button>
+<button class="btn" onclick="closeRoomPanel()">HIDE PANEL</button>
+</div>
+
+<div class="room-messages" id="roomMessages"></div>
+<form class="room-bar" id="roomForm" onsubmit="return sendRoomMessage(event)">
+<input id="roomMessageInput" maxlength="1000" placeholder="Type a message" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
+
+<div class="room-incoming" id="roomIncoming">
+<div id="roomIncomingText">Incoming call</div>
+<div class="feature-actions">
+<button class="btn green" onclick="acceptRoomCall()">ACCEPT</button>
+<button class="btn red" onclick="declineRoomCall()">DECLINE</button>
+</div>
+</div>
+
+<div class="feature-actions">
+<button class="btn green" id="roomVoiceBtn" onclick="startRoomCall('voice')">VOICE CALL</button>
+<button class="btn green" id="roomVideoBtn" onclick="startRoomCall('video')">VIDEO CALL</button>
+<button class="btn" id="roomMuteBtn" onclick="toggleRoomMute()">MUTE</button>
+<button class="btn" id="roomCamBtn" onclick="toggleRoomCamera()">CAMERA OFF</button>
+<button class="btn red" id="roomEndBtn" onclick="endRoomCall(true,'Call ended.')">END CALL</button>
+</div>
+<div class="call-videos" id="roomCallVideos">
+<video id="roomRemoteVideo" autoplay playsinline muted></video>
+<video id="roomLocalVideo" autoplay playsinline muted></video>
+</div>
+<div class="muted">Calls use free browser WebRTC. Camera and microphone need browser permission and HTTPS.</div>
+</div>
+</div>
+
+<div class="feature-panel" id="dmPanel">
+<h3>JARVESH DIRECT CHAT</h3>
+<div class="muted" id="dmWhoami"></div>
+<div class="panelStatus" id="dmStatus">Login ya signup karo.</div>
+
+<div id="dmAuth">
+<input id="dmUsername" placeholder="Username (letters, numbers, _ .)" autocomplete="username" maxlength="20">
+<input id="dmPassword" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+<div class="feature-actions">
+<button class="btn green" onclick="dmAuth('login')">LOGIN</button>
+<button class="btn" onclick="dmAuth('signup')">SIGN UP</button>
+<button class="btn red" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
+
+<div id="dmMain" style="display:none">
+<div class="feature-actions">
+<input id="dmSearch" placeholder="Username search karo" autocomplete="off" style="flex:1">
+<button class="btn" onclick="dmSearch()">SEARCH</button>
+</div>
+<div id="dmResults"></div>
+
+<div id="dmChatBox" style="display:none">
+<div id="dmMsgs"></div>
+<form class="room-bar" onsubmit="return sendDM(event)">
+<input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
+</div>
+
+<div class="feature-actions">
+<button class="btn red" onclick="dmLogout()">LOGOUT</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
+</div>
+
+<div class="plant-panel" id="plantPanel">
+<h3>JARVESH PLANT DOCTOR</h3>
+<p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
+<div class="feature-actions"><button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button><button class="btn" onclick="capturePlantCamera()">CAPTURE & SCAN</button><button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button></div>
+<video id="plantCameraVideo" autoplay playsinline muted></video><canvas id="plantCameraCanvas" style="display:none"></canvas>
+<input type="file" id="plantFile" accept="image/*" capture="environment" onchange="previewPlantImage()">
+<img id="plantPreview" class="plant-preview" alt="Plant photo preview">
+<div class="feature-actions">
+<button class="btn green" onclick="scanPlant()">SCAN PLANT</button>
+<button class="btn" onclick="speakPlantReport()">READ REPORT</button>
+<button class="btn red" onclick="closePlantDoctor()">CLOSE</button>
+</div>
+<img id="plantMarked" class="plant-marked" alt="Plant scan with marked areas">
+<div class="plant-report" id="plantReport">Choose a plant image and press SCAN PLANT.</div>
+</div>
+
+<div class="avatar-panel" id="avatarPanel">
+<h3 style="color:#36b7ff">JARVESH 3D-STYLE AI AVATAR</h3>
+<div class="avatar-face"><div class="avatar-eyes"><span></span><span></span></div><div class="avatar-mouth"></div></div>
+<div class="muted">Your virtual assistant is ready.</div>
+<button class="btn red" style="margin-top:12px" onclick="hideFeaturePanels()">CLOSE AVATAR</button>
+</div>
+
+<form class="bar" id="form">
+<input id="input" placeholder="send a message to jarvesh" autocomplete="off">
+<button class="btn">SEND</button>
+<button type="button" class="btn green" id="mic">START MIC</button>
+</form>
 </main>
 
-<nav id="nav" class="bottombar hidden">
-  <button class="tab" data-view="feed" onclick="show('feed')"><span class="ic">🏠</span><span>Home</span></button>
-  <button class="tab" data-view="search" onclick="show('search')"><span class="ic">🔍</span><span>Search</span></button>
-  <button class="tab" data-view="create" onclick="show('create')"><span class="ic">➕</span><span>Post</span></button>
-  <button class="tab" data-view="alerts" onclick="show('alerts')"><span class="ic">❤️<span id="bNotif" class="badge hidden"></span></span><span>Alerts</span></button>
-  <button class="tab" data-view="messages" onclick="show('messages')"><span class="ic">✉️<span id="bMsg" class="badge hidden"></span></span><span>Messages</span></button>
-  <button class="tab" data-view="profile" onclick="openProfile(me.username)"><span class="ic">👤</span><span>Profile</span></button>
-</nav>
-
-<div id="listModal" class="overlay hidden" onclick="if(event.target===this)closeListModal()">
-  <div class="modal">
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <b id="listTitle">Users</b>
-      <button class="btn ghost" style="padding:4px 10px" onclick="closeListModal()">✕</button>
-    </div>
-    <div id="listBody"></div>
-  </div>
+<aside class="side" id="commandSidebar">
+<h3>COMMAND CENTER</h3>
+<div id="commands"></div>
+<h3>ABOUT</h3>
+<small>Creator: Arpit Shukla</small>
+<small>Helper: Vinayak Mishra</small>
+<h3>IMPORTANT</h3>
+<small>Camera and microphone require browser permission. Open this website using HTTPS.</small>
+</aside>
 </div>
 
-<div id="call" class="overlay hidden">
-  <div class="callbox">
-    <div id="callTitle" style="font-size:18px;margin-bottom:8px"></div>
-    <div id="vids" class="vids hidden">
-      <video id="remoteVid" autoplay playsinline></video>
-      <video id="localVid" autoplay playsinline muted></video>
-    </div>
-    <audio id="remoteAudio" autoplay></audio>
-    <div id="callBtns" class="row" style="justify-content:center;flex-wrap:wrap"></div>
-  </div>
-</div>
+<audio id="roomRemoteAudio" autoplay playsinline></audio>
 
 <script>
-const $ = id => document.getElementById(id);
-const API_BASE = new URLSearchParams(location.search).get("api") || "";
-const KEY = "jarvesh_token";
-const token = () => localStorage.getItem(KEY) || "";
-const enc = s => encodeURIComponent(s);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeImgSrc = src => {
-  const s = String(src || "").trim();
-  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
-  return "";
-};
-
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
-let searchTimer, dmSearchTimer, wsRetryTimer = null;
-let pendingPostImage = null, pendingAvatar = null;
-const seenMsgIds = new Set();
-const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
-const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
-const tickHtml = u => (u && u.verified !== false) ? '<span class="tick" title="Verified">✔</span>' : '';
-
-function apiUrl(path) {
-  if (API_BASE) return API_BASE.replace(/\/+$/, "") + "/api" + path;
-  return "/api" + path;
+function cleanText(value){
+  return String(value??'')
+    .toLowerCase()
+    .replace(/[.,!?;:…'"“”‘’()[\]{}<>—–\-_*~`/\\|@#$%^&+=]+$/gu,'')
+    .trim();
 }
 
-function setWSStatus(state) {
-  const el = $("wsStatus");
-  if (!me) { el.classList.add("hidden"); return; }
-  el.classList.remove("hidden");
-  if (state === "live") { el.textContent = "Live"; el.style.color = "#4ade80"; }
-  else if (state === "reconnecting") { el.textContent = "Reconnecting..."; el.style.color = "#facc15"; }
-  else { el.textContent = "Offline"; el.style.color = "#fca5a5"; }
-}
+const chat=document.getElementById('chat');
+const input=document.getElementById('input');
 
-async function api(path, opts = {}) {
-  const headers = {};
-  if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.body); }
-  if (token()) headers.Authorization = "Bearer " + token();
-  const res = await fetch(apiUrl(path), { ...opts, headers, credentials: "include" });
-  if (res.status === 401 && path !== "/login" && path !== "/signup") { logout(); throw new Error("login"); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "Error " + res.status);
-  return data;
-}
+const cmds=[
+  ['HELP','help'],
+  ['NAMASTE','namaste'],
+  ['HOW ARE YOU','how are you'],
+  ['YOUR NAME','your name'],
+  ['CREATOR','creator'],
+  ['TIME','time'],
+  ['DATE','date'],
+  ['YOUTUBE','open youtube'],
+  ['GOOGLE','open google'],
+  ['GITHUB','open github'],
+  ['CHATGPT','open chatgpt'],
+  ['SEARCH','search python tutorial'],
+  ['BODY LANGUAGE','body language'],
+  ['STOP BODY','stop body'],
+  ['HAND GESTURE','hand gesture'],
+  ['SIGN LANGUAGE','sign language'],
+  ['STOP HAND','stop hand'],
+  ['JOKE','joke'],
+  ['CLEAR CHAT','clear chat'],
+  ['OBJECT DETECTION','object detection'],
+  ['STOP OBJECT AI','stop object detection'],
+  ['IMAGE READER','image reader'],
+  ['STUDY MODE','study mode'],
+  ['3D AVATAR','avatar'],
+  ['WEB SEARCH','search latest AI news'],
+  ['COLOUR DETECTOR','colour detect'],
+  ['STOP COLOUR AI','stop color detection'],
+  ['PLANT DOCTOR','plant doctor'],
+  ['PLANT SCAN','plant scan'],
+  ['SMART MEMORY','smart memory'],
+  ['CHAT ROOM','chat room'],
+  ['DM CHAT','dm chat'],
+  ['GAMES','games'],
+  ['PARKOUR RUSH','parkour rush']
+];
 
-function av(u, big) {
-  const name = u.display_name || u.username || "?";
-  const src = safeImgSrc(u.avatar);
-  const inner = src ? `<img src="${esc(src)}" alt="">` : esc(name.charAt(0).toUpperCase());
-  return `<div class="av${big ? " big" : ""}" data-act="profile" data-u="${esc(u.username)}">${inner}</div>`;
-}
-
-function resizeImage(file, max, quality) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const s = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      resolve(c.toDataURL("image/jpeg", quality));
-    };
-    img.onerror = err => { URL.revokeObjectURL(url); reject(err); };
-    img.src = url;
-  });
-}
-
-function setBadge(id, n) { const b = $(id); b.textContent = n; b.classList.toggle("hidden", !n); }
-async function refreshBadges() {
-  try {
-    const n = await api("/notifications"); setBadge("bNotif", n.unread);
-    const t = await api("/dm/threads"); setBadge("bMsg", t.threads.reduce((a, x) => a + (x.unread || 0), 0));
-  } catch (e) {}
-}
-
-const VIEWS = ["feed", "search", "create", "alerts", "messages", "profile"];
-function show(view) {
-  currentView = view;
-  VIEWS.forEach(v => $("v-" + v).classList.toggle("hidden", v !== view));
-  document.querySelectorAll(".tab[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "feed") loadFeed();
-  if (view === "alerts") loadAlerts();
-  if (view === "messages") loadThreads();
-  if (view === "search") $("searchQ").focus();
-  if (view === "create") $("postText").focus();
-}
-
-function refreshCurrent() {
-  if (currentView === "feed") loadFeed();
-  else if (currentView === "profile" && profileUser) renderProfile(profileUser);
-}
-
-function notifyParentAuth(t) {
-  if (window.parent && window.parent !== window) {
-    try { window.parent.postMessage({ type: "jarvesh_auth", token: t || null }, "*"); } catch (e) {}
-  }
-}
-
-async function authAction(mode) {
-  const username = $("authUser").value.trim(), password = $("authPass").value, msg = $("authMsg");
-  if (!username || !password) { msg.textContent = "Username aur password dono daalo."; return; }
-  msg.textContent = "Please wait...";
-  try {
-    const d = await api("/" + mode, { method: "POST", body: { username, password } });
-    localStorage.setItem(KEY, d.token);
-    notifyParentAuth(d.token);
-    $("authPass").value = ""; msg.textContent = "";
-    await afterLogin();
-  } catch (e) { msg.textContent = e.message; }
-}
-
-async function afterLogin() {
-  me = await api("/me");
-  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("nav").classList.remove("hidden"); $("logoutBtn").classList.remove("hidden");
-  setWSStatus("reconnecting"); connectWS(); show("feed"); refreshBadges();
-  const pendingDm = sessionStorage.getItem("jarvesh_pending_dm");
-  if (pendingDm) {
-    sessionStorage.removeItem("jarvesh_pending_dm");
-    openChat(pendingDm);
-  }
-}
-
-function logout() {
-  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() }, credentials: "include" }).catch(() => {});
-  localStorage.removeItem(KEY);
-  notifyParentAuth(null);
-  clearTimeout(wsRetryTimer);
-  if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  endCall(false); seenMsgIds.clear(); me = null; dmPartner = null;
-  setWSStatus("offline"); $("wsStatus").classList.add("hidden");
-  $("app").classList.add("hidden"); $("nav").classList.add("hidden"); $("logoutBtn").classList.add("hidden"); $("auth").classList.remove("hidden");
-}
-
-async function loadFeed() {
-  const box = $("feedList"); box.innerHTML = '<div class="muted">Loading...</div>';
-  try {
-    const d = await api("/posts");
-    box.innerHTML = d.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>';
-  } catch (e) { box.innerHTML = `<div class="card" style="color:#fca5a5">Feed load nahi hua: ${esc(e.message)}</div>`; }
-}
-
-function postCard(p) {
-  const imgSrc = safeImgSrc(p.image);
-  return `
-  <article class="card">
-    <div class="row" style="justify-content:space-between">
-      <div class="row">${av(p)}<div><span class="name" data-act="profile" data-u="${esc(p.username)}">${esc(p.display_name)}</span>${tickHtml(p)}<div class="muted">@${esc(p.username)} · ${esc(p.created_at)}</div></div></div>
-      ${p.can_delete ? `<button class="btn danger" onclick="deletePost(${p.id})">Delete</button>` : ""}
-    </div>
-    ${p.content ? `<div style="white-space:pre-wrap;margin-top:10px">${esc(p.content)}</div>` : ""}
-    ${imgSrc ? `<img class="post-img" src="${esc(imgSrc)}" alt="">` : ""}
-    <div class="actions">
-      <button class="${p.liked_by_me ? "liked" : ""}" onclick="toggleLike(${p.id})">${p.liked_by_me ? "♥" : "♡"} ${p.like_count}</button>
-      <button onclick="toggleComments(${p.id})">💬 ${p.comment_count}</button>
-    </div>
-    <div id="cm-${p.id}" class="hidden"></div>
-  </article>`;
-}
-
-async function createPost() {
-  const content = $("postText").value.trim();
-  if (!content && !pendingPostImage) return;
-  $("postBtn").disabled = true;
-  try {
-    await api("/posts", { method: "POST", body: { content, image: pendingPostImage } });
-    $("postText").value = ""; $("postImg").value = ""; $("postImgName").textContent = "";
-    $("postPreview").classList.add("hidden"); $("postPreview").src = ""; pendingPostImage = null;
-    show("feed");
-  } catch (e) { alert(e.message); } finally { $("postBtn").disabled = false; }
-}
-
-async function deletePost(id) { if (!confirm("Post delete karein?")) return; await api("/posts/" + id, { method: "DELETE" }); refreshCurrent(); }
-async function toggleLike(id) { await api(`/posts/${id}/like`, { method: "POST" }); refreshCurrent(); }
-async function toggleComments(id) { const box = $("cm-" + id); box.classList.toggle("hidden"); if (!box.classList.contains("hidden")) await loadComments(id); }
-
-async function loadComments(id) {
-  const box = $("cm-" + id), d = await api(`/posts/${id}/comments`);
-  box.innerHTML = d.comments.map(c => `
-    <div class="comment">${av(c)}<div class="txt"><span class="name" data-act="profile" data-u="${esc(c.username)}">${esc(c.display_name)}</span>${tickHtml(c)} <span class="muted">${esc(c.created_at)}</span>${c.can_delete ? `<button class="btn ghost" style="padding:1px 7px;font-size:11px;margin-left:6px" onclick="deleteComment(${c.id},${id})">x</button>` : ""}<div>${esc(c.content)}</div></div></div>
-  `).join("") + `<div class="row" style="margin-top:8px"><input id="ci-${id}" maxlength="300" placeholder="Comment likho..."><button class="btn" onclick="addComment(${id})">Send</button></div>`;
-}
-async function addComment(id) { const content = $("ci-" + id).value.trim(); if (!content) return; await api(`/posts/${id}/comments`, { method: "POST", body: { content } }); await loadComments(id); }
-async function deleteComment(cid, pid) { await api("/comments/" + cid, { method: "DELETE" }); await loadComments(pid); }
-
-function openProfile(username) { show("profile"); renderProfile(username); }
-async function renderProfile(username) {
-  profileUser = username; const box = $("profileBox"); box.innerHTML = '<div class="card muted">Loading...</div>';
-  try {
-    const u = await api("/users/" + enc(username)), posts = await api("/users/" + enc(username) + "/posts");
-    let actions = "";
-    if (!u.is_me) {
-      actions = u.is_following ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Following ✓</button>` : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
-      actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
-    }
-    box.innerHTML = `
-      <div class="card"><div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">${av(u, true)}<div style="flex:1;min-width:200px">
-        <div style="font-size:20px;font-weight:800">${esc(u.display_name)}${tickHtml(u)}</div>
-        <div class="muted">@${esc(u.username)}</div>
-        <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><span><b>${u.posts}</b> posts</span><button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button><button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
-      </div></div></div>
-      ${u.is_me ? editBox(u) : ""}
-      ${posts.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
-  } catch (e) { if (e.message !== "login") box.innerHTML = `<div class="card" style="color:#fca5a5">${esc(e.message)}</div>`; }
-}
-
-function editBox(u) {
-  return `<div class="card"><b>Profile & PFP edit karein</b>
-    <input id="pDisplay" maxlength="40" value="${esc(u.display_name)}" style="margin-top:8px">
-    <textarea id="pBio" maxlength="160" style="margin-top:8px">${esc(u.bio)}</textarea>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <label class="btn ghost pick">📷 PFP chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
-      <button class="btn ok" onclick="saveProfile(false)">Save</button>
-      <button class="btn danger" onclick="saveProfile(true)">PFP hatao</button>
-      <span id="pHint" class="muted"></span>
-    </div></div>`;
-}
-
-async function saveProfile(removeAvatar) {
-  const body = { display_name: $("pDisplay").value.trim(), bio: $("pBio").value.trim() };
-  if (removeAvatar) body.avatar = ""; else if (pendingAvatar) body.avatar = pendingAvatar;
-  try { await api("/profile", { method: "PUT", body }); pendingAvatar = null; me = await api("/me"); await renderProfile(me.username); }
-  catch (e) { $("pHint").textContent = e.message; }
-}
-
-function closeListModal() { $("listModal").classList.add("hidden"); }
-async function showUsersModal(kind, username) {
-  const d = await api(`/${kind}/${enc(username)}`);
-  $("listTitle").textContent = kind === "followers" ? "Followers" : "Following";
-  $("listBody").innerHTML = (d.users || []).map(userRow).join("") || '<div class="muted">Koi nahi.</div>';
-  $("listModal").classList.remove("hidden");
-}
-function userRow(u) { return `<div class="thread" data-act="profile" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`; }
-
-async function loadAlerts() {
-  const d = await api("/notifications");
-  const text = { follow: "ne aapko follow kiya", like: "ne aapki post like ki", comment: "ne aapki post par comment kiya" };
-  $("alertList").innerHTML = d.notifications.map(n => `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar })}<div style="flex:1"><b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}<div class="muted">${esc(n.created_at)}</div></div></div>`).join("") || '<div class="card muted">Koi notification nahi.</div>';
-  if (d.unread) await api("/notifications/read", { method: "POST" });
-  setBadge("bNotif", 0);
-}
-
-async function loadThreads() {
-  const d = await api("/dm/threads");
-  $("threads").innerHTML = d.threads.map(t => `<div class="thread ${dmPartner === t.username ? "active" : ""}" data-act="message" data-u="${esc(t.username)}">${av(t)}<div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><span><b>${esc(t.display_name)}</b>${tickHtml(t)}${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</span><span class="muted">${esc(t.created_at || "")}</span></div><div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div></div></div>`).join("") || '<div class="muted">Abhi koi chat nahi.</div>';
-}
-
-async function openChat(username) {
-  const clean = String(username || "").trim().toLowerCase();
-  if (!clean) return;
-  show("messages"); dmPartner = clean; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
-  const p = await api("/users/" + enc(clean)), pane = $("chatPane");
-  pane.classList.remove("hidden");
-  pane.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row">${av(p)}<div><b>${esc(p.display_name)}</b>${tickHtml(p)}<div class="muted">@${esc(p.username)}</div></div></div><div class="row"><button class="btn ok" onclick="startCall('voice')">📞</button><button class="btn ok" onclick="startCall('video')">🎥</button></div></div><div id="chatbox" class="chatbox"></div><form class="row" style="margin-top:8px" onsubmit="sendDM(event)"><input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off"><button id="dmSendBtn" class="btn">Send</button></form></div>`;
-  const msgs = await api("/messages/" + enc(clean));
-  msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id, Boolean(m.read_at)));
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: "read", to: clean }));
-  }
-  $("dmInput").focus(); loadThreads(); refreshBadges();
-}
-
-function bubble(sender, text, createdAt = "", msgId = null, seen = false) {
-  const box = $("chatbox"); if (!box) return;
-  if (msgId != null) { const k = "m_" + msgId; if (seenMsgIds.has(k)) return; seenMsgIds.add(k); }
-  const isMe = sender === me.username, d = document.createElement("div");
-  d.className = "bubble " + (isMe ? "me" : "them");
-  const b = document.createElement("div"); b.textContent = text; d.appendChild(b);
-  const m = document.createElement("div"); m.className = "meta";
-  m.textContent = [createdAt, isMe ? (seen ? "Seen" : "Sent") : ""].filter(Boolean).join(" · ");
-  d.appendChild(m); box.appendChild(d); box.scrollTop = box.scrollHeight;
-}
-
-async function sendDM(e) {
-  e.preventDefault();
-  const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
-  if (!body || !dmPartner) return;
-  btn.disabled = true;
-  try {
-    const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: { body } });
-    bubble(me.username, body, res.created_at || "Just now", res.id, false);
-    el.value = "";
-    loadThreads();
-  } catch (err) {
-    alert("Message send nahi hua: " + err.message);
-  } finally {
-    btn.disabled = false;
-    el.focus();
-  }
-}
-
-function connectWS() {
-  if (!token()) return; clearTimeout(wsRetryTimer);
-  const base = API_BASE ? API_BASE.replace(/^http/, "ws").replace(/\/+$/, "") : ((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
-  const sock = new WebSocket(base + "/api/ws/" + token());
-  ws = sock;
-  sock.onopen = () => { if (ws === sock) setWSStatus("live"); };
-  sock.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.error) { alert(m.error); return; }
-    if (m.type === "dm") {
-      const partner = m.from === me.username ? m.to : m.from;
-      if (currentView === "messages" && dmPartner === partner) {
-        bubble(m.from, m.body, m.created_at, m.id, false);
-        if (m.from !== me.username && sock.readyState === 1) {
-          sock.send(JSON.stringify({ type: "read", to: partner }));
-        }
+function hideFeaturePanels(){
+  ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','dmPanel','plantPanel','avatarPanel','colorSelectPanel']
+    .forEach(id=>{
+      const el=document.getElementById(id);
+      if(!el)return;
+      if(el.classList.contains('feature-panel')||el.classList.contains('plant-panel')||el.classList.contains('avatar-panel')||el.classList.contains('color-select-panel')){
+        el.style.display='none';
+      }else{
+        el.style.display='none';
       }
-      if (currentView === "messages") loadThreads(); refreshBadges();
-    } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
-      document.querySelectorAll("#chatbox .bubble.me .meta").forEach(el => {
-        if (!el.textContent.includes("Seen")) {
-          el.textContent = el.textContent ? el.textContent.replace("Sent", "Seen") : "Seen";
-        }
-      });
-    } else if (m.type === "signal") onSignal(m);
+    });
+}
+
+function showFeaturePanel(id){
+  hideFeaturePanels();
+  const el=document.getElementById(id);
+  if(el)el.style.display='block';
+  scrollChat();
+}
+
+function toggleCommandCenter(forceClose=false){
+  const panel=document.getElementById('commandSidebar');
+  const toggle=document.getElementById('mobileCommandToggle');
+  if(!panel||!toggle)return;
+  const shouldOpen=forceClose?false:!panel.classList.contains('mobile-open');
+  panel.classList.toggle('mobile-open',shouldOpen);
+  toggle.setAttribute('aria-expanded',String(shouldOpen));
+}
+window.addEventListener('resize',()=>{
+  if(window.innerWidth>700)toggleCommandCenter(true);
+});
+
+function scrollChat(){
+  requestAnimationFrame(()=>{ chat.scrollTop=chat.scrollHeight; });
+}
+
+function add(who,msg){
+  msg=String(msg??'');
+  who=String(who??'').toLowerCase().trim();
+  const d=document.createElement('div');
+  d.className='msg '+(who==='you'?'user':'bot');
+  const n=document.createElement('div');
+  n.className='who';
+  n.textContent=who;
+  const t=document.createElement('div');
+  t.textContent=msg;
+  d.append(n,t);
+  chat.appendChild(d);
+  scrollChat();
+}
+
+let micEnabled=false, micBusy=false, rec=null, restartTimer=null, isSpeaking=false;
+function scheduleMicRestart(delay){
+  clearTimeout(restartTimer);
+  restartTimer=setTimeout(()=>{
+    if(micEnabled&&!isSpeaking&&rec&&!micBusy){
+      try{rec.start();micBusy=true;}catch(e){}
+    }
+  },delay||600);
+}
+function say(msg){
+  if(!window.speechSynthesis)return;
+  isSpeaking=true;
+  const avatar=document.getElementById('avatarPanel');
+  if(avatar)avatar.classList.add('talking');
+  if(rec&&micBusy){try{rec.stop();}catch(e){}}
+  const speechText=String(msg??'');
+  const u=new SpeechSynthesisUtterance(speechText);
+  const hasHindi=/[\u0900-\u097F]/.test(speechText);
+  u.lang=hasHindi?'hi-IN':'en-IN';
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(hasHindi?'hi':'en'));
+  const mode=document.getElementById('voice').value;
+  if(mode==='female')u.voice=vs.find(v=>/female|swara|kalpana/i.test(v.name))||vs[0];
+  else if(mode==='male')u.voice=vs.find(v=>/male|madhur/i.test(v.name))||vs[0];
+  else u.voice=vs[0];
+  u.onend=u.onerror=()=>{
+    isSpeaking=false;
+    if(avatar)avatar.classList.remove('talking');
+    if(micEnabled)scheduleMicRestart(700);
   };
-  sock.onclose = () => { if (ws === sock) { ws = null; setWSStatus("reconnecting"); } if (token()) wsRetryTimer = setTimeout(connectWS, 4000); };
-  sock.onerror = () => { if (ws === sock) setWSStatus("offline"); };
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
 }
 
-function sendTo(to, data, kind) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "signal", to, kind: kind || RTC.kind, data })); }
-const sendSig = data => sendTo(RTC.partner, data, RTC.kind);
-const endBtn = (label = "End") => `<button class="btn danger" onclick="endCall(true)">${label}</button>`;
-function showCall(title, btns) { $("callTitle").textContent = title; $("callBtns").innerHTML = btns; $("call").classList.remove("hidden"); }
-async function openMedia(kind) { RTC.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" }); $("localVid").srcObject = RTC.stream; }
-function makePC() {
-  const pc = new RTCPeerConnection(ICE);
-  pc.onicecandidate = e => { if (e.candidate) sendSig({ type: "candidate", candidate: e.candidate }); };
-  pc.ontrack = e => { $("remoteVid").srcObject = e.streams[0]; $("remoteAudio").srcObject = e.streams[0]; };
-  pc.onconnectionstatechange = () => { if (pc.connectionState === "connected") showCall("In call: @" + RTC.partner, endBtn()); if (["failed", "closed"].includes(pc.connectionState)) endCall(false); };
-  return pc;
-}
-async function flushCands() { while (RTC.cands.length) { try { await RTC.pc.addIceCandidate(RTC.cands.shift()); } catch (e) {} } }
-async function startCall(kind) {
-  if (!dmPartner || RTC.pc || RTC.offer || !ws || ws.readyState !== 1) return;
-  RTC.partner = dmPartner; RTC.kind = kind;
-  try { await openMedia(kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); const offer = await RTC.pc.createOffer(); await RTC.pc.setLocalDescription(offer); sendSig({ type: "offer", sdp: offer.sdp }); $("vids").classList.toggle("hidden", kind === "voice"); showCall("Calling @" + RTC.partner + "...", endBtn("Cancel")); }
-  catch (e) { alert("Call shuru nahi hua: " + e.message); endCall(false); }
-}
-async function onSignal(m) {
-  const d = m.data;
-  if (d.type === "offer") { if (RTC.pc || RTC.offer) { sendTo(m.from, { type: "decline" }, m.kind); return; } RTC.partner = m.from; RTC.kind = m.kind || "voice"; RTC.offer = { type: "offer", sdp: d.sdp }; $("vids").classList.add("hidden"); showCall("Incoming call: @" + m.from, `<button class="btn ok" onclick="acceptCall()">Accept</button><button class="btn danger" onclick="declineCall()">Decline</button>`); }
-  else if (d.type === "answer" && RTC.pc) { await RTC.pc.setRemoteDescription({ type: "answer", sdp: d.sdp }); await flushCands(); }
-  else if (d.type === "candidate") { if (RTC.pc && RTC.pc.remoteDescription) { try { await RTC.pc.addIceCandidate(d.candidate); } catch (e) {} } else RTC.cands.push(d.candidate); }
-  else if (d.type === "decline") { alert("@" + m.from + " ne call decline kar di"); endCall(false); }
-  else if (d.type === "end") endCall(false);
-}
-async function acceptCall() {
-  try { await openMedia(RTC.kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); await RTC.pc.setRemoteDescription(RTC.offer); const ans = await RTC.pc.createAnswer(); await RTC.pc.setLocalDescription(ans); sendSig({ type: "answer", sdp: ans.sdp }); RTC.offer = null; await flushCands(); $("vids").classList.toggle("hidden", RTC.kind === "voice"); showCall("In call: @" + RTC.partner, endBtn()); }
-  catch (e) { alert("Call accept nahi hua: " + e.message); endCall(true); }
-}
-function declineCall() { sendSig({ type: "decline" }); endCall(false); }
-function endCall(notify) {
-  if (notify && RTC.partner) sendSig({ type: "end" });
-  if (RTC.pc) RTC.pc.close(); if (RTC.stream) RTC.stream.getTracks().forEach(t => t.stop());
-  Object.assign(RTC, { pc: null, stream: null, partner: null, offer: null, cands: [] });
-  $("localVid").srcObject = null; $("remoteVid").srcObject = null; $("remoteAudio").srcObject = null; $("call").classList.add("hidden");
-}
-
-async function runSearch(query, target, renderFn) {
-  const q = query.trim(); if (!q) { target.innerHTML = ""; return; }
-  const list = await api("/search?q=" + enc(q)).catch(() => []);
-  target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
-}
-$("searchQ").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300); });
-$("dmSearch").addEventListener("input", () => { clearTimeout(dmSearchTimer); dmSearchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
-
-document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-act]"); if (!el) return;
-  const u = el.dataset.u, act = el.dataset.act;
-  try {
-    closeListModal();
-    if (act === "profile") openProfile(u); else if (act === "message") openChat(u);
-    else if (act === "follow") { await api("/follow/" + enc(u), { method: "POST" }); renderProfile(u); }
-    else if (act === "unfollow") { await api("/follow/" + enc(u), { method: "DELETE" }); renderProfile(u); }
-    else if (act === "followers" || act === "following") showUsersModal(act, u);
-  } catch (err) { if (err.message !== "login") alert(err.message); }
+cmds.forEach(([label,cmd])=>{
+  const b=document.createElement('button');
+  b.innerHTML=label+'<small>'+cmd+'</small>';
+  b.onclick=()=>{
+    toggleCommandCenter(true);
+    if(cmd==='smart memory'){
+      showFeaturePanel('memoryPanel');
+      showJarveshMemory();
+      return;
+    }
+    if(cmd==='dm chat'){
+      add('you','dm chat');
+      showDM();
+      return;
+    }
+    if(cmd==='parkour rush'){
+      add('you','parkour rush');
+      add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
+      window.location.href='/parkour';
+      return;
+    }
+    if(cmd==='games'){
+      add('you','games');
+      add('jarvesh','Opening JARVESH Games section...');
+      window.location.href='/games';
+      return;
+    }
+    input.value=cleanText(cmd);
+    document.getElementById('form').requestSubmit();
+  };
+  document.getElementById('commands').appendChild(b);
 });
 
-document.addEventListener("change", async e => {
-  const f = e.target.files && e.target.files[0]; if (!f) return;
-  try {
-    if (e.target.id === "postImg") { pendingPostImage = await resizeImage(f, 1080, 0.8); $("postPreview").src = pendingPostImage; $("postPreview").classList.remove("hidden"); $("postImgName").textContent = "Photo ready ✓"; }
-    else if (e.target.id === "pAvatar") { pendingAvatar = await resizeImage(f, 256, 0.85); $("pHint").textContent = "PFP ready, Save dabayein"; }
-  } catch (err) { alert("Photo load nahi hui"); }
-});
+// CAMERA FULLSCREEN
+let activeCamera=null;
+function openFullCamera(videoId,title){
+  const source=document.getElementById(videoId);
+  const display=document.getElementById('fullCameraVideo');
+  document.getElementById('cameraTitle').textContent=cleanText(title);
+  document.getElementById('cameraFullscreen').classList.add('active');
+  display.srcObject=source.srcObject;
+  display.play().catch(console.error);
+  activeCamera=videoId;
+  document.getElementById('fullCameraStatus').textContent='camera on';
+}
+function updateLiveCamera(text,description){
+  document.getElementById('liveGestureText').textContent=String(text??'');
+  document.getElementById('liveDescription').textContent=String(description??'');
+}
+function closeFullCamera(){
+  document.getElementById('cameraFullscreen').classList.remove('active');
+  const display=document.getElementById('fullCameraVideo');
+  display.pause(); display.srcObject=null; activeCamera=null;
+}
+function stopActiveCamera(){
+  if(activeCamera==='bodyVideo'){stopBody();add('jarvesh','body camera stopped');}
+  else if(activeCamera==='handVideo'){stopHand();add('jarvesh','hand ai camera stopped');}
+  else closeFullCamera();
+}
 
-window.addEventListener("message", ev => {
-  const d = ev.data;
-  if (!d || d.type !== "jarvesh_open_dm" || !d.username) return;
-  const target = String(d.username).trim().toLowerCase();
-  if (me) {
-    openChat(target);
-  } else {
-    sessionStorage.setItem("jarvesh_pending_dm", target);
+// BODY AI
+let bodyCamera=null, poseModel=null, bodyRunning=false, bodyStream=null;
+async function startBody(){
+  if(bodyRunning)return;
+  showFeaturePanel('bodyPanel');
+  document.getElementById('bodyStatus').textContent='requesting camera permission';
+  try{
+    const video=document.getElementById('bodyVideo');
+    bodyStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+    video.srcObject=bodyStream; await video.play(); bodyRunning=true;
+    poseModel=new Pose({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/pose/'+f});
+    poseModel.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:0.6,minTrackingConfidence:0.6});
+    poseModel.onResults(r=>{
+      if(!bodyRunning)return;
+      if(r.poseLandmarks){
+        document.getElementById('bodyStatus').textContent='body detected';
+        updateLiveCamera('body detected','body landmarks visible');
+      }else{
+        document.getElementById('bodyStatus').textContent='body not detected';
+        updateLiveCamera('body not detected','position yourself in front of camera');
+      }
+    });
+    bodyCamera=new Camera(video,{onFrame:async()=>{if(bodyRunning&&poseModel)await poseModel.send({image:video});},width:640,height:480});
+    bodyCamera.start();
+    openFullCamera('bodyVideo','JARVESH BODY DETECTION AI');
+  }catch(e){stopBody();add('jarvesh','camera could not start');}
+}
+function stopBody(){
+  bodyRunning=false;
+  if(bodyCamera){bodyCamera.stop();bodyCamera=null;}
+  if(poseModel){poseModel.close();poseModel=null;}
+  if(bodyStream){bodyStream.getTracks().forEach(t=>t.stop());bodyStream=null;}
+  document.getElementById('bodyPanel').style.display='none';
+  closeFullCamera();
+}
+
+// HAND AI
+let handCamera=null, handModel=null, handRunning=false, handMode='basic', lastHandLabel='', lastHandTime=0, signText='', handStream=null;
+function updateSignOutput(){document.getElementById('signOutput').textContent=signText||'No gesture detected yet';}
+async function startHand(mode){
+  if(handRunning)stopHand();
+  handMode=mode; lastHandLabel=''; lastHandTime=0;
+  showFeaturePanel('handPanel');
+  try{
+    const video=document.getElementById('handVideo');
+    handStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+    video.srcObject=handStream; await video.play();
+    const mp=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const vision=await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    handModel=await mp.GestureRecognizer.createFromOptions(vision,{
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-tasks/gesture_recognizer/gesture_recognizer.task'},
+      runningMode:'VIDEO',numHands:1
+    });
+    handRunning=true;
+    handCamera=new Camera(video,{onFrame:async()=>{
+      if(handRunning&&handModel&&video.readyState>=2){
+        try{onHandResults(handModel.recognizeForVideo(video,performance.now()));}catch(e){}
+      }
+    },width:640,height:480});
+    handCamera.start();
+    openFullCamera('handVideo','JARVESH AI GESTURE RECOGNIZER');
+  }catch(e){stopHand();add('jarvesh','ai model could not load');}
+}
+function onHandResults(result){
+  if(!handRunning)return;
+  const g=result.gestures?.[0]?.[0];
+  if(!g||g.categoryName==='None'||g.score<0.55){updateLiveCamera('gesture not detected','show your hand clearly');return;}
+  const label=g.categoryName.toLowerCase();
+  updateLiveCamera('detected: '+label,Math.round(g.score*100)+'%');
+  const now=Date.now();
+  if(label===lastHandLabel&&now-lastHandTime<1800)return;
+  lastHandLabel=label; lastHandTime=now;
+  if(handMode==='basic'){document.getElementById('signOutput').textContent=label;say(label);}
+  else{signText+=label+' ';updateSignOutput();}
+}
+function stopHand(){
+  handRunning=false;
+  if(handCamera){handCamera.stop();handCamera=null;}
+  if(handModel){handModel.close();handModel=null;}
+  if(handStream){handStream.getTracks().forEach(t=>t.stop());handStream=null;}
+  document.getElementById('handPanel').style.display='none';
+  closeFullCamera();
+}
+function addSignSpace(){signText+=' ';updateSignOutput();}
+function deleteSignLetter(){signText=signText.slice(0,-1);updateSignOutput();}
+function clearSignText(){signText='';updateSignOutput();}
+function speakSignText(){if(signText)say(signText);}
+
+// MEMORY & STUDY & OBJECT & IMAGE & COLOR & PLANT & ROOM stubs preserved
+function saveJarveshMemory(){
+  const v=document.getElementById('memoryInput').value.trim();
+  if(!v)return;
+  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
+  list.push(v); localStorage.setItem('jarvesh_mem',JSON.stringify(list));
+  showJarveshMemory();
+}
+function showJarveshMemory(){
+  const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
+  document.getElementById('memoryResult').textContent=list.length?list.map((x,i)=>(i+1)+'. '+x).join('\n'):'No saved memory.';
+}
+function clearJarveshMemory(){localStorage.removeItem('jarvesh_mem');showJarveshMemory();}
+function askStudyMode(){
+  const q=document.getElementById('studyQuestion').value.trim();
+  if(!q)return;
+  input.value='study: '+q;
+  document.getElementById('form').requestSubmit();
+}
+
+// DIRECT CHAT: LOGIN, SIGNUP, USERNAME SEARCH, 1-TO-1 MESSAGES
+let dmToken=localStorage.getItem('jarvesh_token')||'';
+let dmUser=localStorage.getItem('jarvesh_user')||'';
+let dmPartner='';
+let dmSocket=null;
+
+function dmStatus(text){document.getElementById('dmStatus').textContent=text;}
+
+function refreshDMView(){
+  const loggedIn=!!dmToken;
+  document.getElementById('dmAuth').style.display=loggedIn?'none':'block';
+  document.getElementById('dmMain').style.display=loggedIn?'block':'none';
+  document.getElementById('dmWhoami').textContent=loggedIn?'Logged in as @'+dmUser:'';
+  document.getElementById('dmChatBox').style.display=(loggedIn&&dmPartner)?'block':'none';
+  if(loggedIn)dmStatus(dmPartner?'Chatting with @'+dmPartner:'Search karke kisi user ko chuno.');
+  else dmStatus('Login ya signup karo.');
+}
+
+function showDM(){
+  showFeaturePanel('dmPanel');
+  refreshDMView();
+}
+
+async function dmAuth(mode){
+  const username=document.getElementById('dmUsername').value.trim();
+  const password=document.getElementById('dmPassword').value;
+  if(!username||!password){dmStatus('Username aur password dono likho.');return;}
+  try{
+    const res=await fetch('/api/'+mode,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const data=await res.json();
+    if(!res.ok){dmStatus(data.detail||'Kuch galat ho gaya.');return;}
+
+    if(mode==='signup'){
+      dmStatus('Account ban gaya. Login ho raha hai...');
+      await dmAuth('login');
+      return;
+    }
+
+    dmToken=data.token;
+    dmUser=username;
+    localStorage.setItem('jarvesh_token',dmToken);
+    localStorage.setItem('jarvesh_user',dmUser);
+    document.getElementById('dmPassword').value='';
+    refreshDMView();
+  }catch(e){
+    dmStatus('Server se connect nahi ho paya.');
+  }
+}
+
+function dmLogout(){
+  if(dmSocket){dmSocket.close();dmSocket=null;}
+  dmToken='';dmUser='';dmPartner='';
+  localStorage.removeItem('jarvesh_token');
+  localStorage.removeItem('jarvesh_user');
+  document.getElementById('dmMsgs').innerHTML='';
+  document.getElementById('dmResults').innerHTML='';
+  refreshDMView();
+}
+
+async function dmSearch(){
+  const q=document.getElementById('dmSearch').value.trim();
+  if(!q)return;
+  try{
+    const res=await fetch('/api/search?q='+encodeURIComponent(q),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.status===401){dmLogout();dmStatus('Session khatam, dobara login karo.');return;}
+    const list=await res.json();
+    const box=document.getElementById('dmResults');
+    box.innerHTML='';
+    list.filter(u=>u.username.toLowerCase()!==dmUser.toLowerCase()).forEach(u=>{
+      const b=document.createElement('button');
+      b.className='btn';
+      b.textContent='@'+u.username+(u.display_name&&u.display_name!==u.username?' ('+u.display_name+')':'');
+      b.onclick=()=>openDM(u.username);
+      box.appendChild(b);
+    });
+    if(!box.children.length)box.textContent='Koi user nahi mila.';
+  }catch(e){
+    dmStatus('Search nahi ho paya.');
+  }
+}
+
+function dmBubble(who,text){
+  const box=document.getElementById('dmMsgs');
+  const d=document.createElement('div');
+  d.className='msg '+(who==='you'?'user':'bot');
+  const n=document.createElement('div');
+  n.className='who';
+  n.textContent=who==='you'?'you':'@'+who;
+  const t=document.createElement('div');
+  t.textContent=text;
+  d.append(n,t);
+  box.appendChild(d);
+  box.scrollTop=box.scrollHeight;
+}
+
+async function openDM(username){
+  dmPartner=username;
+  document.getElementById('dmMsgs').innerHTML='';
+  document.getElementById('dmResults').innerHTML='';
+  document.getElementById('dmChatBox').style.display='block';
+  dmStatus('Chatting with @'+username);
+
+  try{
+    const res=await fetch('/api/messages/'+encodeURIComponent(username),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.ok){
+      const list=await res.json();
+      list.forEach(m=>dmBubble(m.sender.toLowerCase()===dmUser.toLowerCase()?'you':m.sender,m.body));
+    }
+  }catch(e){}
+
+  connectDMSocket();
+}
+
+function connectDMSocket(){
+  if(dmSocket)dmSocket.close();
+  const proto=location.protocol==='https:'?'wss://':'ws://';
+  dmSocket=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
+
+  dmSocket.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.error){dmStatus(m.error);return;}
+    // Message received from the partner: "to" is my username.
+    if(String(m.to).toLowerCase()===dmUser.toLowerCase()){
+      dmBubble(dmPartner,m.body);
+    }else{
+      // Echo of my own message: "to" is the partner's username.
+      dmBubble('you',m.body);
+    }
+  };
+
+  dmSocket.onclose=()=>{
+    if(dmToken)dmStatus('Connection band ho gaya. Chat dobara kholo.');
+  };
+}
+
+function sendDM(e){
+  e.preventDefault();
+  const el=document.getElementById('dmInput');
+  const body=el.value.trim();
+  if(!body||!dmPartner)return false;
+  if(!dmSocket||dmSocket.readyState!==WebSocket.OPEN){
+    dmStatus('Connect ho raha hai, thodi der baad try karo.');
+    return false;
+  }
+  dmSocket.send(JSON.stringify({to:dmPartner,body}));
+  el.value='';
+  return false;
+}
+
+// COMMAND SUBMIT
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const cmd=cleanText(input.value);
+  if(!cmd)return;
+  input.value='';
+  add('you',cmd);
+
+  if(cmd.includes('parkour')){
+    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
+    window.location.href='/parkour';
+    return;
+  }
+  if(cmd==='games'||cmd==='open games'){
+    add('jarvesh','Opening JARVESH Games section...');
+    window.location.href='/games';
+    return;
+  }
+  if(cmd.includes('body')){startBody();return;}
+  if(cmd.includes('stop body')){stopBody();return;}
+  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
+  if(cmd.includes('stop hand')){stopHand();return;}
+  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
+  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
+  if(cmd==='dm chat'||cmd.includes('login')||cmd.includes('direct chat')){showDM();return;}
+  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
+  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
+  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
+  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
+  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+
+  try{
+    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
+    const data=await res.json();
+    add('jarvesh',data.reply||'OK');
+    say(data.reply||'OK');
+  }catch(err){
+    add('jarvesh','Server se connect nahi ho paya.');
   }
 });
 
-setInterval(() => { if (token() && me) refreshBadges(); }, 20000);
-if (token()) afterLogin().catch(() => {});
+// MIC
+const micBtn=document.getElementById('mic');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){
+  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
+  rec.onresult=ev=>{
+    const txt=ev.results[0][0].transcript;
+    input.value=txt;
+    document.getElementById('form').requestSubmit();
+  };
+  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
+  micBtn.onclick=()=>{
+    micEnabled=!micEnabled;
+    micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
+    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
+    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
+  };
+}
 </script>
 </body>
 </html>
