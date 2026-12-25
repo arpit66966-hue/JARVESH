@@ -9,6 +9,7 @@ from pydantic import BaseModel
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "").strip().lower()
 MAX_AVATAR_CHARS = 300_000
+MAX_POST_IMAGE_CHARS = 1_500_000
 
 router = APIRouter(prefix="/api")
 online = {}  # user_id -> WebSocket
@@ -59,6 +60,24 @@ SCHEMA = [
         body TEXT NOT NULL,
         is_read BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS notifications(
+        id SERIAL PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        actor_id INT REFERENCES users(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL DEFAULT 'follow',
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS posts(
+        id SERIAL PRIMARY KEY,
+        author_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL DEFAULT 'Log',
+        body TEXT NOT NULL DEFAULT '',
+        image TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS post_likes(
+        post_id INT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+        user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY(post_id, user_id))""",
 ]
 
 
@@ -105,6 +124,16 @@ def get_user(username):
     return row
 
 
+async def send_ws(user_id: int, payload: dict):
+    ws = online.get(user_id)
+    if not ws:
+        return
+    try:
+        await ws.send_text(json.dumps(payload, default=str))
+    except Exception:
+        pass
+
+
 # ---------------- MODELS ----------------
 
 class Signup(BaseModel):
@@ -130,6 +159,13 @@ class AvatarUpdate(BaseModel):
 class VerifyUpdate(BaseModel):
     username: str
     verified: bool
+
+
+class PostCreate(BaseModel):
+    author: str | None = None
+    text: str = ""
+    tag: str = "Log"
+    image: str | None = None
 
 
 # ---------------- AUTH ----------------
@@ -225,16 +261,27 @@ def profile(username: str, authorization: str | None = Header(default=None)):
     }
 
 
-# ---------------- FOLLOW ----------------
+# ---------------- FOLLOW & NOTIFICATIONS ----------------
 
 @router.post("/follow/{username}")
-def follow(username: str, authorization: str | None = Header(default=None)):
+async def follow(username: str, authorization: str | None = Header(default=None)):
     m = me_from(authorization)
     u = get_user(username)
     if u["id"] == m["id"]:
         raise HTTPException(400, "Apne aap ko follow nahi kar sakte")
-    run("""INSERT INTO follows(follower_id, followee_id) VALUES(%s,%s)
-           ON CONFLICT DO NOTHING""", (m["id"], u["id"]))
+    inserted = run("""INSERT INTO follows(follower_id, followee_id) VALUES(%s,%s)
+                      ON CONFLICT DO NOTHING RETURNING follower_id""", (m["id"], u["id"]), one=True)
+    if inserted:
+        notif = run("""INSERT INTO notifications(user_id, actor_id, kind)
+                     VALUES(%s,%s,'follow') RETURNING id, created_at""", (u["id"], m["id"]), one=True)
+        await send_ws(u["id"], {
+            "id": notif["id"],
+            "type": "follow",
+            "from": m["username"],
+            "to": u["username"],
+            "read": False,
+            "time": str(notif["created_at"])[:16],
+        })
     return {"ok": True}
 
 
@@ -261,6 +308,91 @@ def follow_list(username: str, kind: str = "followers", authorization: str | Non
                  FROM follows f JOIN users x ON x.id = f.followee_id
                  WHERE f.follower_id = %s ORDER BY x.username"""
     return run(sql, (u["id"],), all_=True)
+
+
+@router.get("/notifications")
+def get_notifications(authorization: str | None = Header(default=None)):
+    m = me_from(authorization)
+    rows = run("""
+        SELECT n.id, n.kind AS type, n.is_read AS read, n.created_at,
+               COALESCE(a.username, 'someone') AS "from"
+        FROM notifications n
+        LEFT JOIN users a ON a.id = n.actor_id
+        WHERE n.user_id = %s
+        ORDER BY n.id DESC LIMIT 50
+    """, (m["id"],), all_=True)
+    for r in rows:
+        r["time"] = str(r.pop("created_at"))[:16]
+    return {"notifications": rows}
+
+
+@router.post("/notifications/read")
+def mark_notifications_read(authorization: str | None = Header(default=None)):
+    m = me_from(authorization)
+    run("UPDATE notifications SET is_read = TRUE WHERE user_id = %s AND is_read = FALSE", (m["id"],))
+    return {"ok": True}
+
+
+# ---------------- LOGS / POSTS ----------------
+
+@router.get("/posts")
+def list_posts(authorization: str | None = Header(default=None)):
+    m = me_from(authorization)
+    rows = run("""
+        SELECT p.id, u.username AS author, p.tag, p.body AS text, p.image, p.created_at,
+               COUNT(pl.user_id) AS likes,
+               BOOL_OR(pl.user_id = %s) AS liked_by_me
+        FROM posts p
+        JOIN users u ON u.id = p.author_id
+        LEFT JOIN post_likes pl ON pl.post_id = p.id
+        GROUP BY p.id, u.username
+        ORDER BY p.id DESC LIMIT 50
+    """, (m["id"],), all_=True)
+    for r in rows:
+        r["time"] = str(r.pop("created_at"))[:16]
+    return {"posts": rows}
+
+
+@router.post("/posts")
+def create_post(data: PostCreate, authorization: str | None = Header(default=None)):
+    m = me_from(authorization)
+    text = (data.text or "").strip()[:1000]
+    image = (data.image or "").strip()
+    if image and (not image.startswith("data:image/") or len(image) > MAX_POST_IMAGE_CHARS):
+        raise HTTPException(400, "Image chhoti aur valid honi chahiye")
+    if not text and not image:
+        raise HTTPException(400, "Post text ya image chahiye")
+    tag = (data.tag or "Log").strip()[:20] or "Log"
+    row = run("""INSERT INTO posts(author_id, tag, body, image)
+                 VALUES(%s,%s,%s,%s) RETURNING id, created_at""",
+              (m["id"], tag, text or "(photo log)", image), one=True)
+    return {
+        "ok": True,
+        "post": {
+            "id": row["id"],
+            "author": m["username"],
+            "tag": tag,
+            "text": text or "(photo log)",
+            "image": image,
+            "likes": 0,
+            "time": str(row["created_at"])[:16],
+        },
+    }
+
+
+@router.post("/posts/{post_id}/like")
+def like_post(post_id: int, authorization: str | None = Header(default=None)):
+    m = me_from(authorization)
+    exists = run("SELECT id FROM posts WHERE id = %s", (post_id,), one=True)
+    if not exists:
+        raise HTTPException(404, "Post nahi mila")
+    deleted = run("DELETE FROM post_likes WHERE post_id = %s AND user_id = %s RETURNING post_id",
+                  (post_id, m["id"]), one=True)
+    if not deleted:
+        run("INSERT INTO post_likes(post_id, user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING",
+            (post_id, m["id"]))
+    likes = run("SELECT COUNT(*) AS n FROM post_likes WHERE post_id = %s", (post_id,), one=True)["n"]
+    return {"ok": True, "likes": likes, "liked": not bool(deleted)}
 
 
 # ---------------- SEARCH & CHATS ----------------
@@ -353,7 +485,7 @@ def verify(data: VerifyUpdate, authorization: str | None = Header(default=None))
     return {"ok": True}
 
 
-# ---------------- LIVE CHAT ----------------
+# ---------------- LIVE CHAT & CALL SIGNALING ----------------
 
 @router.websocket("/ws/{token}")
 async def ws_chat(ws: WebSocket, token: str):
@@ -368,23 +500,27 @@ async def ws_chat(ws: WebSocket, token: str):
     try:
         while True:
             data = json.loads(await ws.receive_text())
-            body = str(data.get("body", "")).strip()[:1000]
             to = norm(str(data.get("to", "")))
-            if not body:
+            if not to:
                 continue
             target = run("SELECT id FROM users WHERE username = %s", (to,), one=True)
             if not target:
                 await ws.send_text(json.dumps({"error": "User nahi mila"}))
                 continue
+
+            call_payload = data.get("call")
+            if isinstance(call_payload, dict):
+                await send_ws(target["id"], {"from": me_name, "to": to, "call": call_payload})
+                continue
+
+            body = str(data.get("body", "")).strip()[:1000]
+            if not body:
+                continue
             run("INSERT INTO messages(sender_id, receiver_id, body) VALUES(%s,%s,%s)",
                 (me_id, target["id"], body))
-            msg = json.dumps({"from": me_name, "to": to, "body": body})
-            await ws.send_text(msg)
-            if target["id"] in online:
-                try:
-                    await online[target["id"]].send_text(msg)
-                except Exception:
-                    pass
+            msg = {"from": me_name, "to": to, "body": body}
+            await send_ws(me_id, msg)
+            await send_ws(target["id"], msg)
     except WebSocketDisconnect:
         pass
     except Exception:
