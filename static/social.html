@@ -1,539 +1,303 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>JARVESH Social</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVESH</title>
 <style>
-:root{--bg:#070d18;--panel:#0d1626;--card:#111d32;--border:#23344d;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--danger:#ef4444;--ok:#0f766e;color-scheme:dark}
+:root{--bg:#060c16;--panel:#0d1727;--card:#122036;--border:#243856;--text:#f1f5f9;--muted:#94a3b8;--accent:#2563eb;--tick:#38bdf8;--ok:#0f766e;--danger:#b91c1c;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
-.hidden{display:none!important}
-.topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--border)}
-.brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
-.logout{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer}
-.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;align-items:center;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
-.tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
-.tab .ic{font-size:22px;position:relative;line-height:1}
-.tab.active{color:var(--tick);font-weight:700}
-.badge{position:absolute;top:-4px;right:-10px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
-main{max-width:520px;margin:0 auto;padding:12px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
-input,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#0b1220;color:#f1f5f9;font:inherit;outline:none;-webkit-text-fill-color:#f1f5f9}
-textarea{resize:vertical;min-height:70px}
-.btn{padding:9px 14px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-weight:700;cursor:pointer;font-size:14px;display:inline-block}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
+.top{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:12px 16px}
+.brand{font-size:20px;font-weight:800;color:var(--tick);letter-spacing:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .btn.ok{background:var(--ok)}
-.btn.danger{background:#b91c1c}
+.btn.danger{background:var(--danger)}
 .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
-.btn:disabled{opacity:.6;cursor:not-allowed}
-.row{display:flex;gap:8px;align-items:center}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:14px}
+input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:#09111e;color:var(--text);font:inherit}
+.log{height:300px;overflow-y:auto;background:#08101c;border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:80%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+.msg.me{background:#1d4ed8;align-self:flex-end}
+.msg.bot{background:#17253b;align-self:flex-start}
 .muted{color:var(--muted);font-size:13px}
-.tick{color:var(--tick);margin-left:4px;font-weight:800}
-.av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;overflow:hidden;flex:0 0 auto;cursor:pointer}
-.av img{width:100%;height:100%;object-fit:cover}
-.av.big{width:96px;height:96px;font-size:36px}
-.name{font-weight:700;cursor:pointer}
-.post-img{width:100%;max-height:520px;object-fit:contain;border-radius:10px;background:#000;margin-top:8px}
-.actions{display:flex;gap:18px;margin-top:10px;font-size:15px}
-.actions button{background:none;border:none;color:var(--text);cursor:pointer;padding:0}
-.liked{color:#f43f5e}
-.comment{display:flex;gap:8px;margin-top:8px}
-.comment .txt{background:#0b1220;border-radius:10px;padding:7px 10px;flex:1;min-width:0}
-.bubble{max-width:75%;padding:8px 12px;border-radius:12px;margin:6px 0;word-break:break-word;white-space:pre-wrap}
-.bubble .meta{font-size:10px;opacity:.75;margin-top:3px;text-align:right}
-.me{background:#075985;margin-left:auto}
-.them{background:#1b2b40}
-.chatbox{height:50vh;max-height:420px;overflow-y:auto;background:#0b1523;border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column}
-.thread{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;cursor:pointer}
-.thread:hover{background:#16253c}
-.thread.active{background:#182b47;outline:1px solid var(--tick)}
-.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#17253b;color:var(--tick);border:1px solid var(--border)}
-.overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
-.modal,.callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(540px,100%);max-height:85vh;overflow:auto}
-.callbox{text-align:center}
-.vids{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-.vids video{width:100%;max-height:260px;background:#000;border-radius:10px}
-.pick{cursor:pointer}
-@media(max-width:600px){.vids{grid-template-columns:1fr}.bubble{max-width:90%}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+video{width:100%;max-height:240px;background:#000;border-radius:10px}
+.modal{display:none;position:fixed;inset:0;z-index:9999;background:#000c;padding:12px}
+.modal.open{display:flex}
+.modal-box{width:min(980px,100%);height:92vh;margin:auto;background:var(--panel);border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.modal-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+.modal-frame{flex:1;width:100%;border:0}
+@media(max-width:680px){.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-
-<div class="topbar">
-  <div class="brand" onclick="show('feed')">JARVESH</div>
-  <div class="row">
-    <span id="wsStatus" class="pill hidden">Offline</span>
-    <button id="logoutBtn" class="logout hidden" onclick="logout()">Logout</button>
-  </div>
-</div>
-
-<main>
-  <section id="auth" class="card">
-    <h3 style="margin-top:0">Login / Signup</h3>
-    <input id="authUser" placeholder="Username (ID)" autocomplete="username" style="margin-bottom:8px">
-    <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" style="margin-bottom:8px">
+<div class="wrap">
+  <div class="top">
+    <div class="brand">JARVESH</div>
     <div class="row">
-      <button class="btn" onclick="authAction('login')">LOGIN</button>
-      <button class="btn ok" onclick="authAction('signup')">SIGNUP</button>
+      <button class="btn ok" type="button" onclick="openSocialModal()">Social &amp; DM</button>
+      <a class="btn ghost" href="/static/social.html">Open Social Page</a>
+      <button class="btn ghost" type="button" onclick="createRoom()">Create Room</button>
+      <button class="btn ghost" type="button" onclick="toggleVoice()">Voice: <span id="voiceState">OFF</span></button>
     </div>
-    <div id="authMsg" class="muted" style="margin-top:10px"></div>
-  </section>
-
-  <div id="app" class="hidden">
-    <section id="v-feed"><div id="feedList"></div></section>
-    <section id="v-create" class="hidden">
-      <div class="card">
-        <h3 style="margin-top:0">Naya post</h3>
-        <textarea id="postText" maxlength="1000" placeholder="Kya chal raha hai?"></textarea>
-        <img id="postPreview" class="post-img hidden" alt="">
-        <div class="row" style="justify-content:space-between;margin-top:10px;flex-wrap:wrap">
-          <label class="btn ghost pick">📷 Photo<input id="postImg" type="file" accept="image/*" hidden></label>
-          <span id="postImgName" class="muted"></span>
-          <button id="postBtn" class="btn" onclick="createPost()">Share</button>
-        </div>
-      </div>
-    </section>
-    <section id="v-search" class="hidden">
-      <div class="card"><input id="searchQ" placeholder="Username ya naam se search karo"></div>
-      <div id="searchRes"></div>
-    </section>
-    <section id="v-alerts" class="hidden"><div id="alertList"></div></section>
-    <section id="v-messages" class="hidden">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px">
-          <b>Direct Messages</b>
-          <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="loadThreads()">Refresh</button>
-        </div>
-        <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
-        <div id="dmSearchRes"></div>
-        <div id="threads"></div>
-      </div>
-      <div id="chatPane" class="hidden"></div>
-    </section>
-    <section id="v-profile" class="hidden"><div id="profileBox"></div></section>
   </div>
-</main>
 
-<nav id="nav" class="bottombar hidden">
-  <button class="tab" data-view="feed" onclick="show('feed')"><span class="ic">🏠</span><span>Home</span></button>
-  <button class="tab" data-view="search" onclick="show('search')"><span class="ic">🔍</span><span>Search</span></button>
-  <button class="tab" data-view="create" onclick="show('create')"><span class="ic">➕</span><span>Post</span></button>
-  <button class="tab" data-view="alerts" onclick="show('alerts')"><span class="ic">❤️<span id="bNotif" class="badge hidden"></span></span><span>Alerts</span></button>
-  <button class="tab" data-view="messages" onclick="show('messages')"><span class="ic">✉️<span id="bMsg" class="badge hidden"></span></span><span>Messages</span></button>
-  <button class="tab" data-view="profile" onclick="openProfile(me.username)"><span class="ic">👤</span><span>Profile</span></button>
-</nav>
+  <div class="card">
+    <div id="chatLog" class="log"></div>
+    <form class="row" style="margin-top:10px" onsubmit="sendCmd(event)">
+      <div style="flex:1;min-width:200px"><input id="cmdInput" placeholder="Command likho (time, date, dm rahul, social, help)..."></div>
+      <button class="btn" type="submit">Send</button>
+      <button class="btn ghost" type="button" onclick="startMic()">Mic</button>
+    </form>
+  </div>
 
-<div id="listModal" class="overlay hidden" onclick="if(event.target===this)closeListModal()">
-  <div class="modal">
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <b id="listTitle">Users</b>
-      <button class="btn ghost" style="padding:4px 10px" onclick="closeListModal()">✕</button>
+  <div class="grid2">
+    <div class="card">
+      <b>Room / WebRTC Call</b>
+      <div class="muted" id="roomInfo" style="margin:6px 0">No active room</div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="roomInput" placeholder="Room ID">
+        <button class="btn ok" type="button" onclick="joinRoom()">Join</button>
+      </div>
+      <div class="grid2">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <video id="remoteVideo" autoplay playsinline></video>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ok" type="button" onclick="startCall()">Start Call</button>
+        <button class="btn danger" type="button" onclick="hangup()">Hang Up</button>
+      </div>
     </div>
-    <div id="listBody"></div>
+
+    <div class="card">
+      <b>Plant Doctor</b>
+      <div class="muted" style="margin:6px 0">Leaf photo upload karke yellow/brown scan karo.</div>
+      <input id="plantFile" type="file" accept="image/*">
+      <button class="btn" type="button" style="margin-top:8px" onclick="scanPlant()">Scan Plant</button>
+      <div id="plantReport" class="muted" style="margin-top:8px"></div>
+      <img id="plantResult" style="width:100%;border-radius:10px;margin-top:8px;display:none" alt="">
+    </div>
   </div>
 </div>
 
-<div id="call" class="overlay hidden">
-  <div class="callbox">
-    <div id="callTitle" style="font-size:18px;margin-bottom:8px"></div>
-    <div id="vids" class="vids hidden">
-      <video id="remoteVid" autoplay playsinline></video>
-      <video id="localVid" autoplay playsinline muted></video>
+<div id="socialModal" class="modal" onclick="if(event.target===this)closeSocialModal()">
+  <div class="modal-box">
+    <div class="modal-head">
+      <b>JARVESH Social</b>
+      <button class="btn danger" type="button" onclick="closeSocialModal()">✕</button>
     </div>
-    <audio id="remoteAudio" autoplay></audio>
-    <div id="callBtns" class="row" style="justify-content:center;flex-wrap:wrap"></div>
+    <iframe id="socialFrame" class="modal-frame" src="" allow="camera;microphone"></iframe>
   </div>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
-const API_BASE = new URLSearchParams(location.search).get("api") || "";
-const KEY = "jarvesh_token";
-const token = () => localStorage.getItem(KEY) || "";
-const enc = s => encodeURIComponent(s);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeImgSrc = src => {
-  const s = String(src || "").trim();
-  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
-  return "";
-};
+const SOCIAL_ORIGIN = "https://jarvesh.onrender.com";
+let voiceEnabled = false, roomWs = null, pc = null, localStream = null, activeRoom = "", pendingSocialUser = "";
 
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
-let searchTimer, dmSearchTimer, wsRetryTimer = null;
-let pendingPostImage = null, pendingAvatar = null;
-const seenMsgIds = new Set();
-const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
-const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
-const tickHtml = u => (u && u.verified !== false) ? '<span class="tick" title="Verified">✔</span>' : '';
-
-function apiUrl(path) {
-  if (API_BASE) return API_BASE.replace(/\/+$/, "") + "/api" + path;
-  return "/api" + path;
+function addMsg(text, who = "bot") {
+  const d = document.createElement("div");
+  d.className = "msg " + who;
+  d.textContent = text;
+  $("chatLog").appendChild(d);
+  $("chatLog").scrollTop = $("chatLog").scrollHeight;
 }
 
-function setWSStatus(state) {
-  const el = $("wsStatus");
-  if (!me) { el.classList.add("hidden"); return; }
-  el.classList.remove("hidden");
-  if (state === "live") { el.textContent = "Live"; el.style.color = "#4ade80"; }
-  else if (state === "reconnecting") { el.textContent = "Reconnecting..."; el.style.color = "#facc15"; }
-  else { el.textContent = "Offline"; el.style.color = "#fca5a5"; }
+function speak(text) {
+  if (!voiceEnabled || !("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
 }
 
-async function api(path, opts = {}) {
-  const headers = {};
-  if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.body); }
-  if (token()) headers.Authorization = "Bearer " + token();
-  const res = await fetch(apiUrl(path), { ...opts, headers, credentials: "include" });
-  if (res.status === 401 && path !== "/login" && path !== "/signup") { logout(); throw new Error("login"); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "Error " + res.status);
-  return data;
+function toggleVoice() {
+  voiceEnabled = !voiceEnabled;
+  $("voiceState").textContent = voiceEnabled ? "ON" : "OFF";
 }
 
-function av(u, big) {
-  const name = u.display_name || u.username || "?";
-  const src = safeImgSrc(u.avatar);
-  const inner = src ? `<img src="${esc(src)}" alt="">` : esc(name.charAt(0).toUpperCase());
-  return `<div class="av${big ? " big" : ""}" data-act="profile" data-u="${esc(u.username)}">${inner}</div>`;
-}
-
-function resizeImage(file, max, quality) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const s = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      resolve(c.toDataURL("image/jpeg", quality));
-    };
-    img.onerror = err => { URL.revokeObjectURL(url); reject(err); };
-    img.src = url;
-  });
-}
-
-function setBadge(id, n) { const b = $(id); b.textContent = n; b.classList.toggle("hidden", !n); }
-async function refreshBadges() {
-  try {
-    const n = await api("/notifications"); setBadge("bNotif", n.unread);
-    const t = await api("/dm/threads"); setBadge("bMsg", t.threads.reduce((a, x) => a + (x.unread || 0), 0));
-  } catch (e) {}
-}
-
-const VIEWS = ["feed", "search", "create", "alerts", "messages", "profile"];
-function show(view) {
-  currentView = view;
-  VIEWS.forEach(v => $("v-" + v).classList.toggle("hidden", v !== view));
-  document.querySelectorAll(".tab[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "feed") loadFeed();
-  if (view === "alerts") loadAlerts();
-  if (view === "messages") loadThreads();
-  if (view === "search") $("searchQ").focus();
-  if (view === "create") $("postText").focus();
-}
-
-function refreshCurrent() {
-  if (currentView === "feed") loadFeed();
-  else if (currentView === "profile" && profileUser) renderProfile(profileUser);
-}
-
-function notifyParentAuth(t) {
-  if (window.parent && window.parent !== window) {
-    try { window.parent.postMessage({ type: "jarvesh_auth", token: t || null }, "*"); } catch (e) {}
-  }
-}
-
-async function authAction(mode) {
-  const username = $("authUser").value.trim(), password = $("authPass").value, msg = $("authMsg");
-  if (!username || !password) { msg.textContent = "Username aur password dono daalo."; return; }
-  msg.textContent = "Please wait...";
-  try {
-    const d = await api("/" + mode, { method: "POST", body: { username, password } });
-    localStorage.setItem(KEY, d.token);
-    notifyParentAuth(d.token);
-    $("authPass").value = ""; msg.textContent = "";
-    await afterLogin();
-  } catch (e) { msg.textContent = e.message; }
-}
-
-async function afterLogin() {
-  me = await api("/me");
-  $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("nav").classList.remove("hidden"); $("logoutBtn").classList.remove("hidden");
-  setWSStatus("reconnecting"); connectWS(); show("feed"); refreshBadges();
-}
-
-function logout() {
-  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() }, credentials: "include" }).catch(() => {});
-  localStorage.removeItem(KEY);
-  notifyParentAuth(null);
-  clearTimeout(wsRetryTimer);
-  if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  endCall(false); seenMsgIds.clear(); me = null; dmPartner = null;
-  setWSStatus("offline"); $("wsStatus").classList.add("hidden");
-  $("app").classList.add("hidden"); $("nav").classList.add("hidden"); $("logoutBtn").classList.add("hidden"); $("auth").classList.remove("hidden");
-}
-
-async function loadFeed() {
-  const box = $("feedList"); box.innerHTML = '<div class="muted">Loading...</div>';
-  try {
-    const d = await api("/posts");
-    box.innerHTML = d.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>';
-  } catch (e) { box.innerHTML = `<div class="card" style="color:#fca5a5">Feed load nahi hua: ${esc(e.message)}</div>`; }
-}
-
-function postCard(p) {
-  const imgSrc = safeImgSrc(p.image);
-  return `
-  <article class="card">
-    <div class="row" style="justify-content:space-between">
-      <div class="row">${av(p)}<div><span class="name" data-act="profile" data-u="${esc(p.username)}">${esc(p.display_name)}</span>${tickHtml(p)}<div class="muted">@${esc(p.username)} · ${esc(p.created_at)}</div></div></div>
-      ${p.can_delete ? `<button class="btn danger" onclick="deletePost(${p.id})">Delete</button>` : ""}
-    </div>
-    ${p.content ? `<div style="white-space:pre-wrap;margin-top:10px">${esc(p.content)}</div>` : ""}
-    ${imgSrc ? `<img class="post-img" src="${esc(imgSrc)}" alt="">` : ""}
-    <div class="actions">
-      <button class="${p.liked_by_me ? "liked" : ""}" onclick="toggleLike(${p.id})">${p.liked_by_me ? "♥" : "♡"} ${p.like_count}</button>
-      <button onclick="toggleComments(${p.id})">💬 ${p.comment_count}</button>
-    </div>
-    <div id="cm-${p.id}" class="hidden"></div>
-  </article>`;
-}
-
-async function createPost() {
-  const content = $("postText").value.trim();
-  if (!content && !pendingPostImage) return;
-  $("postBtn").disabled = true;
-  try {
-    await api("/posts", { method: "POST", body: { content, image: pendingPostImage } });
-    $("postText").value = ""; $("postImg").value = ""; $("postImgName").textContent = "";
-    $("postPreview").classList.add("hidden"); $("postPreview").src = ""; pendingPostImage = null;
-    show("feed");
-  } catch (e) { alert(e.message); } finally { $("postBtn").disabled = false; }
-}
-
-async function deletePost(id) { if (!confirm("Post delete karein?")) return; await api("/posts/" + id, { method: "DELETE" }); refreshCurrent(); }
-async function toggleLike(id) { await api(`/posts/${id}/like`, { method: "POST" }); refreshCurrent(); }
-async function toggleComments(id) { const box = $("cm-" + id); box.classList.toggle("hidden"); if (!box.classList.contains("hidden")) await loadComments(id); }
-
-async function loadComments(id) {
-  const box = $("cm-" + id), d = await api(`/posts/${id}/comments`);
-  box.innerHTML = d.comments.map(c => `
-    <div class="comment">${av(c)}<div class="txt"><span class="name" data-act="profile" data-u="${esc(c.username)}">${esc(c.display_name)}</span>${tickHtml(c)} <span class="muted">${esc(c.created_at)}</span>${c.can_delete ? `<button class="btn ghost" style="padding:1px 7px;font-size:11px;margin-left:6px" onclick="deleteComment(${c.id},${id})">x</button>` : ""}<div>${esc(c.content)}</div></div></div>
-  `).join("") + `<div class="row" style="margin-top:8px"><input id="ci-${id}" maxlength="300" placeholder="Comment likho..."><button class="btn" onclick="addComment(${id})">Send</button></div>`;
-}
-async function addComment(id) { const content = $("ci-" + id).value.trim(); if (!content) return; await api(`/posts/${id}/comments`, { method: "POST", body: { content } }); await loadComments(id); }
-async function deleteComment(cid, pid) { await api("/comments/" + cid, { method: "DELETE" }); await loadComments(pid); }
-
-function openProfile(username) { show("profile"); renderProfile(username); }
-async function renderProfile(username) {
-  profileUser = username; const box = $("profileBox"); box.innerHTML = '<div class="card muted">Loading...</div>';
-  try {
-    const u = await api("/users/" + enc(username)), posts = await api("/users/" + enc(username) + "/posts");
-    let actions = "";
-    if (!u.is_me) {
-      actions = u.is_following ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Following ✓</button>` : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
-      actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
-    }
-    box.innerHTML = `
-      <div class="card"><div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">${av(u, true)}<div style="flex:1;min-width:200px">
-        <div style="font-size:20px;font-weight:800">${esc(u.display_name)}${tickHtml(u)}</div>
-        <div class="muted">@${esc(u.username)}</div>
-        <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><span><b>${u.posts}</b> posts</span><button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button><button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button></div>
-        <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
-      </div></div></div>
-      ${u.is_me ? editBox(u) : ""}
-      ${posts.posts.map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
-  } catch (e) { if (e.message !== "login") box.innerHTML = `<div class="card" style="color:#fca5a5">${esc(e.message)}</div>`; }
-}
-
-function editBox(u) {
-  return `<div class="card"><b>Profile & PFP edit karein</b>
-    <input id="pDisplay" maxlength="40" value="${esc(u.display_name)}" style="margin-top:8px">
-    <textarea id="pBio" maxlength="160" style="margin-top:8px">${esc(u.bio)}</textarea>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <label class="btn ghost pick">📷 PFP chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
-      <button class="btn ok" onclick="saveProfile(false)">Save</button>
-      <button class="btn danger" onclick="saveProfile(true)">PFP hatao</button>
-      <span id="pHint" class="muted"></span>
-    </div></div>`;
-}
-
-async function saveProfile(removeAvatar) {
-  const body = { display_name: $("pDisplay").value.trim(), bio: $("pBio").value.trim() };
-  if (removeAvatar) body.avatar = ""; else if (pendingAvatar) body.avatar = pendingAvatar;
-  try { await api("/profile", { method: "PUT", body }); pendingAvatar = null; me = await api("/me"); await renderProfile(me.username); }
-  catch (e) { $("pHint").textContent = e.message; }
-}
-
-function closeListModal() { $("listModal").classList.add("hidden"); }
-async function showUsersModal(kind, username) {
-  const d = await api(`/${kind}/${enc(username)}`);
-  $("listTitle").textContent = kind === "followers" ? "Followers" : "Following";
-  $("listBody").innerHTML = (d.users || []).map(userRow).join("") || '<div class="muted">Koi nahi.</div>';
-  $("listModal").classList.remove("hidden");
-}
-function userRow(u) { return `<div class="thread" data-act="profile" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`; }
-
-async function loadAlerts() {
-  const d = await api("/notifications");
-  const text = { follow: "ne aapko follow kiya", like: "ne aapki post like ki", comment: "ne aapki post par comment kiya" };
-  $("alertList").innerHTML = d.notifications.map(n => `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar })}<div style="flex:1"><b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}<div class="muted">${esc(n.created_at)}</div></div></div>`).join("") || '<div class="card muted">Koi notification nahi.</div>';
-  if (d.unread) await api("/notifications/read", { method: "POST" });
-  setBadge("bNotif", 0);
-}
-
-async function loadThreads() {
-  const d = await api("/dm/threads");
-  $("threads").innerHTML = d.threads.map(t => `<div class="thread ${dmPartner === t.username ? "active" : ""}" data-act="message" data-u="${esc(t.username)}">${av(t)}<div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><span><b>${esc(t.display_name)}</b>${tickHtml(t)}${t.unread ? ` <span class="badge" style="position:static">${t.unread}</span>` : ""}</span><span class="muted">${esc(t.created_at || "")}</span></div><div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</div></div></div>`).join("") || '<div class="muted">Abhi koi chat nahi.</div>';
-}
-
-async function openChat(username) {
-  const clean = String(username || "").trim().toLowerCase();
-  if (!clean) return;
-  show("messages"); dmPartner = clean; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
-  const p = await api("/users/" + enc(clean)), pane = $("chatPane");
-  pane.classList.remove("hidden");
-  pane.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row">${av(p)}<div><b>${esc(p.display_name)}</b>${tickHtml(p)}<div class="muted">@${esc(p.username)}</div></div></div><div class="row"><button class="btn ok" onclick="startCall('voice')">📞</button><button class="btn ok" onclick="startCall('video')">🎥</button></div></div><div id="chatbox" class="chatbox"></div><form class="row" style="margin-top:8px" onsubmit="sendDM(event)"><input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off"><button id="dmSendBtn" class="btn">Send</button></form></div>`;
-  const msgs = await api("/messages/" + enc(clean));
-  msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id, Boolean(m.read_at)));
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: "read", to: clean }));
-  }
-  $("dmInput").focus(); loadThreads(); refreshBadges();
-}
-
-function bubble(sender, text, createdAt = "", msgId = null, seen = false) {
-  const box = $("chatbox"); if (!box) return;
-  if (msgId != null) { const k = "m_" + msgId; if (seenMsgIds.has(k)) return; seenMsgIds.add(k); }
-  const isMe = sender === me.username, d = document.createElement("div");
-  d.className = "bubble " + (isMe ? "me" : "them");
-  const b = document.createElement("div"); b.textContent = text; d.appendChild(b);
-  const m = document.createElement("div"); m.className = "meta";
-  m.textContent = [createdAt, isMe ? (seen ? "Seen" : "Sent") : ""].filter(Boolean).join(" · ");
-  d.appendChild(m); box.appendChild(d); box.scrollTop = box.scrollHeight;
-}
-
-async function sendDM(e) {
-  e.preventDefault();
-  const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
-  if (!body || !dmPartner) return;
-  btn.disabled = true;
-  try {
-    const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: { body } });
-    bubble(me.username, body, res.created_at || "Just now", res.id, false);
-    el.value = "";
-    loadThreads();
-  } catch (err) {
-    alert("Message send nahi hua: " + err.message);
-  } finally {
-    btn.disabled = false;
-    el.focus();
-  }
-}
-
-function connectWS() {
-  if (!token()) return; clearTimeout(wsRetryTimer);
-  const base = API_BASE ? API_BASE.replace(/^http/, "ws").replace(/\/+$/, "") : ((location.protocol === "https:" ? "wss://" : "ws://") + location.host);
-  const sock = new WebSocket(base + "/api/ws/" + token());
-  ws = sock;
-  sock.onopen = () => { if (ws === sock) setWSStatus("live"); };
-  sock.onmessage = ev => {
-    const m = JSON.parse(ev.data);
-    if (m.error) { alert(m.error); return; }
-    if (m.type === "dm") {
-      const partner = m.from === me.username ? m.to : m.from;
-      if (currentView === "messages" && dmPartner === partner) {
-        bubble(m.from, m.body, m.created_at, m.id, false);
-        if (m.from !== me.username && sock.readyState === 1) {
-          sock.send(JSON.stringify({ type: "read", to: partner }));
-        }
-      }
-      if (currentView === "messages") loadThreads(); refreshBadges();
-    } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
-      document.querySelectorAll("#chatbox .bubble.me .meta").forEach(el => {
-        if (!el.textContent.includes("Seen")) {
-          el.textContent = el.textContent ? el.textContent.replace("Sent", "Seen") : "Seen";
-        }
-      });
-    } else if (m.type === "signal") onSignal(m);
+function startMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return alert("Browser mic speech support nahi karta");
+  const rec = new SR();
+  rec.lang = "hi-IN";
+  rec.onresult = e => {
+    $("cmdInput").value = e.results[0][0].transcript;
+    $("cmdInput").focus();
   };
-  sock.onclose = () => { if (ws === sock) { ws = null; setWSStatus("reconnecting"); } if (token()) wsRetryTimer = setTimeout(connectWS, 4000); };
-  sock.onerror = () => { if (ws === sock) setWSStatus("offline"); };
+  rec.start();
 }
 
-function sendTo(to, data, kind) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "signal", to, kind: kind || RTC.kind, data })); }
-const sendSig = data => sendTo(RTC.partner, data, RTC.kind);
-const endBtn = (label = "End") => `<button class="btn danger" onclick="endCall(true)">${label}</button>`;
-function showCall(title, btns) { $("callTitle").textContent = title; $("callBtns").innerHTML = btns; $("call").classList.remove("hidden"); }
-async function openMedia(kind) { RTC.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" }); $("localVid").srcObject = RTC.stream; }
-function makePC() {
-  const pc = new RTCPeerConnection(ICE);
-  pc.onicecandidate = e => { if (e.candidate) sendSig({ type: "candidate", candidate: e.candidate }); };
-  pc.ontrack = e => { $("remoteVid").srcObject = e.streams[0]; $("remoteAudio").srcObject = e.streams[0]; };
-  pc.onconnectionstatechange = () => { if (pc.connectionState === "connected") showCall("In call: @" + RTC.partner, endBtn()); if (["failed", "closed"].includes(pc.connectionState)) endCall(false); };
+function shouldOpenSocialFromText(text) {
+  const t = text.trim().toLowerCase();
+  return (
+    t === "dm" ||
+    t === "social" ||
+    t === "messages" ||
+    t === "inbox" ||
+    t === "insta" ||
+    t === "instagram" ||
+    t.startsWith("dm ") ||
+    t.startsWith("message ") ||
+    t.startsWith("msg ")
+  );
+}
+
+function sendSocialTarget() {
+  const f = $("socialFrame");
+  if (!pendingSocialUser || !f || !f.contentWindow) return;
+  const targetOrigin = f.src ? new URL(f.src, location.origin).origin : "*";
+  f.contentWindow.postMessage({ type: "jarvesh_open_dm", username: pendingSocialUser }, targetOrigin);
+}
+
+function openSocialModal(username = "") {
+  pendingSocialUser = (username || "").trim().toLowerCase();
+  const f = $("socialFrame");
+  if (!f.src) {
+    const sameOrigin = location.origin === SOCIAL_ORIGIN;
+    f.src = sameOrigin
+      ? "/static/social.html"
+      : `${SOCIAL_ORIGIN}/static/social.html?api=${encodeURIComponent(SOCIAL_ORIGIN)}`;
+  }
+  $("socialModal").classList.add("open");
+  sendSocialTarget();
+}
+
+function closeSocialModal() {
+  $("socialModal").classList.remove("open");
+}
+
+$("socialFrame").addEventListener("load", () => {
+  sendSocialTarget();
+});
+
+async function sendCmd(e) {
+  e.preventDefault();
+  const cmd = $("cmdInput").value.trim();
+  if (!cmd) return;
+  addMsg(cmd, "me");
+  $("cmdInput").value = "";
+
+  if (shouldOpenSocialFromText(cmd)) {
+    const parts = cmd.split(/\s+/);
+    const targetUser = parts.length > 1 ? parts.slice(1).join(" ").replace(/^@/, "") : "";
+    openSocialModal(targetUser);
+    addMsg(targetUser ? `Opening DM with @${targetUser}...` : "Opening JARVESH Social...", "bot");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: cmd })
+    });
+    const data = await res.json();
+    const reply = data.reply || "No reply";
+    addMsg(reply, "bot");
+    speak(reply);
+  } catch (err) {
+    addMsg("Error: " + err.message, "bot");
+  }
+}
+
+async function createRoom() {
+  const res = await fetch("/api/room/create", { method: "POST" });
+  const data = await res.json();
+  if (data.room_id) {
+    $("roomInput").value = data.room_id;
+    joinRoom();
+  }
+}
+
+function joinRoom() {
+  const rid = $("roomInput").value.trim();
+  if (!rid) return;
+  if (roomWs) roomWs.close();
+  activeRoom = rid;
+  const proto = location.protocol === "https:" ? "wss://" : "ws://";
+  roomWs = new WebSocket(`${proto}${location.host}/ws/room/${encodeURIComponent(rid)}`);
+  roomWs.onopen = () => { $("roomInfo").textContent = "Connected to room: " + rid; };
+  roomWs.onmessage = async ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "message") addMsg(`${msg.username}: ${msg.message}`, "bot");
+    if (msg.type === "signal") await handleSignal(msg.data);
+  };
+  roomWs.onclose = () => { $("roomInfo").textContent = "Disconnected"; };
+}
+
+async function ensurePC() {
+  if (pc) return pc;
+  localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+  $("localVideo").srcObject = localStream;
+  pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+  localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  pc.ontrack = e => { $("remoteVideo").srcObject = e.streams[0]; };
+  pc.onicecandidate = e => {
+    if (e.candidate && roomWs && roomWs.readyState === 1) {
+      roomWs.send(JSON.stringify({ type: "signal", data: { type: "candidate", candidate: e.candidate } }));
+    }
+  };
   return pc;
 }
-async function flushCands() { while (RTC.cands.length) { try { await RTC.pc.addIceCandidate(RTC.cands.shift()); } catch (e) {} } }
-async function startCall(kind) {
-  if (!dmPartner || RTC.pc || RTC.offer || !ws || ws.readyState !== 1) return;
-  RTC.partner = dmPartner; RTC.kind = kind;
-  try { await openMedia(kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); const offer = await RTC.pc.createOffer(); await RTC.pc.setLocalDescription(offer); sendSig({ type: "offer", sdp: offer.sdp }); $("vids").classList.toggle("hidden", kind === "voice"); showCall("Calling @" + RTC.partner + "...", endBtn("Cancel")); }
-  catch (e) { alert("Call shuru nahi hua: " + e.message); endCall(false); }
-}
-async function onSignal(m) {
-  const d = m.data;
-  if (d.type === "offer") { if (RTC.pc || RTC.offer) { sendTo(m.from, { type: "decline" }, m.kind); return; } RTC.partner = m.from; RTC.kind = m.kind || "voice"; RTC.offer = { type: "offer", sdp: d.sdp }; $("vids").classList.add("hidden"); showCall("Incoming call: @" + m.from, `<button class="btn ok" onclick="acceptCall()">Accept</button><button class="btn danger" onclick="declineCall()">Decline</button>`); }
-  else if (d.type === "answer" && RTC.pc) { await RTC.pc.setRemoteDescription({ type: "answer", sdp: d.sdp }); await flushCands(); }
-  else if (d.type === "candidate") { if (RTC.pc && RTC.pc.remoteDescription) { try { await RTC.pc.addIceCandidate(d.candidate); } catch (e) {} } else RTC.cands.push(d.candidate); }
-  else if (d.type === "decline") { alert("@" + m.from + " ne call decline kar di"); endCall(false); }
-  else if (d.type === "end") endCall(false);
-}
-async function acceptCall() {
-  try { await openMedia(RTC.kind); RTC.pc = makePC(); RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream)); await RTC.pc.setRemoteDescription(RTC.offer); const ans = await RTC.pc.createAnswer(); await RTC.pc.setLocalDescription(ans); sendSig({ type: "answer", sdp: ans.sdp }); RTC.offer = null; await flushCands(); $("vids").classList.toggle("hidden", RTC.kind === "voice"); showCall("In call: @" + RTC.partner, endBtn()); }
-  catch (e) { alert("Call accept nahi hua: " + e.message); endCall(true); }
-}
-function declineCall() { sendSig({ type: "decline" }); endCall(false); }
-function endCall(notify) {
-  if (notify && RTC.partner) sendSig({ type: "end" });
-  if (RTC.pc) RTC.pc.close(); if (RTC.stream) RTC.stream.getTracks().forEach(t => t.stop());
-  Object.assign(RTC, { pc: null, stream: null, partner: null, offer: null, cands: [] });
-  $("localVid").srcObject = null; $("remoteVid").srcObject = null; $("remoteAudio").srcObject = null; $("call").classList.add("hidden");
+
+async function startCall() {
+  if (!activeRoom) return alert("Pehle room join karo");
+  const conn = await ensurePC();
+  const offer = await conn.createOffer();
+  await conn.setLocalDescription(offer);
+  roomWs.send(JSON.stringify({ type: "signal", data: { type: "offer", sdp: offer.sdp } }));
 }
 
-async function runSearch(query, target, renderFn) {
-  const q = query.trim(); if (!q) { target.innerHTML = ""; return; }
-  const list = await api("/search?q=" + enc(q)).catch(() => []);
-  target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
+async function handleSignal(d) {
+  if (!d) return;
+  const conn = await ensurePC();
+  if (d.type === "offer") {
+    await conn.setRemoteDescription({ type: "offer", sdp: d.sdp });
+    const ans = await conn.createAnswer();
+    await conn.setLocalDescription(ans);
+    roomWs.send(JSON.stringify({ type: "signal", data: { type: "answer", sdp: ans.sdp } }));
+  } else if (d.type === "answer") {
+    await conn.setRemoteDescription({ type: "answer", sdp: d.sdp });
+  } else if (d.type === "candidate" && d.candidate) {
+    await conn.addIceCandidate(d.candidate).catch(() => {});
+  } else if (d.type === "end") {
+    hangup();
+  }
 }
-$("searchQ").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300); });
-$("dmSearch").addEventListener("input", () => { clearTimeout(dmSearchTimer); dmSearchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
 
-document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-act]"); if (!el) return;
-  const u = el.dataset.u, act = el.dataset.act;
-  try {
-    closeListModal();
-    if (act === "profile") openProfile(u); else if (act === "message") openChat(u);
-    else if (act === "follow") { await api("/follow/" + enc(u), { method: "POST" }); renderProfile(u); }
-    else if (act === "unfollow") { await api("/follow/" + enc(u), { method: "DELETE" }); renderProfile(u); }
-    else if (act === "followers" || act === "following") showUsersModal(act, u);
-  } catch (err) { if (err.message !== "login") alert(err.message); }
+function hangup() {
+  if (pc) { pc.close(); pc = null; }
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  $("localVideo").srcObject = null;
+  $("remoteVideo").srcObject = null;
+}
+
+async function scanPlant() {
+  const f = $("plantFile").files[0];
+  if (!f) return alert("Image chuno");
+  const fd = new FormData();
+  fd.append("file", f);
+  const res = await fetch("/api/plant-scan", { method: "POST", body: fd });
+  const data = await res.json();
+  $("plantReport").textContent = data.report || "";
+  if (data.image) {
+    $("plantResult").src = "data:image/jpeg;base64," + data.image;
+    $("plantResult").style.display = "block";
+  }
+}
+
+window.addEventListener("message", ev => {
+  if (ev.origin !== SOCIAL_ORIGIN && ev.origin !== location.origin) return;
+  if (ev.data && ev.data.type === "jarvesh_auth") {
+    addMsg(ev.data.token ? "Social session connected." : "Social logged out.", "bot");
+  }
 });
 
-document.addEventListener("change", async e => {
-  const f = e.target.files && e.target.files[0]; if (!f) return;
-  try {
-    if (e.target.id === "postImg") { pendingPostImage = await resizeImage(f, 1080, 0.8); $("postPreview").src = pendingPostImage; $("postPreview").classList.remove("hidden"); $("postImgName").textContent = "Photo ready ✓"; }
-    else if (e.target.id === "pAvatar") { pendingAvatar = await resizeImage(f, 256, 0.85); $("pHint").textContent = "PFP ready, Save dabayein"; }
-  } catch (err) { alert("Photo load nahi hui"); }
-});
-
-setInterval(() => { if (token() && me) refreshBadges(); }, 20000);
-if (token()) afterLogin().catch(() => {});
+const roomParam = new URLSearchParams(location.search).get("room");
+if (roomParam) { $("roomInput").value = roomParam; joinRoom(); }
 </script>
 </body>
 </html>
