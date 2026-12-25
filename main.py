@@ -1,558 +1,972 @@
-import base64
-import datetime
+import asyncio
+import hashlib
+import hmac
 import json
+import os
 import secrets
-import string
-from pathlib import Path
-from zoneinfo import ZoneInfo
-
-import cv2
-import numpy as np
+from typing import Optional
 
 from fastapi import (
-    FastAPI,
-    UploadFile,
-    File,
-    HTTPException,
-    WebSocket,
-    WebSocketDisconnect,
-    Query,
+    APIRouter, Depends, HTTPException, Request, Response,
+    WebSocket, WebSocketDisconnect,
 )
-from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+import psycopg
+from psycopg.rows import dict_row
 
-from games import router as games_router
-from parkour import router as parkour_router
-from chat_module import router as chat_router, init_db
-
-
-# ---------------- APP SETUP ----------------
-
-BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
-DM_STORAGE_FILE = BASE_DIR / "dms.json"
-
-app = FastAPI(title="JARVESH")
-
-app.include_router(games_router)
-app.include_router(parkour_router)
-app.include_router(chat_router)
-
-# Database tables (users, sessions, posts, messages) ko app start par banayein.
 try:
+    import bcrypt
+except ImportError:
+    bcrypt = None
+
+DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
+COOKIE_NAME = "jarvesh_token"
+MAX_TEXT = 1000
+MAX_POST_IMAGE = 1_500_000
+MAX_AVATAR = 400_000
+ALLOWED_SIGNAL_TYPES = {"offer", "answer", "candidate", "decline", "end"}
+
+router = APIRouter(prefix="/api", tags=["jarvesh"])
+
+# Live sockets: user_id -> set of WebSocket (ek hi server instance ke liye).
+ws_clients: dict[int, set] = {}
+
+USER_COLS = (
+    "u.id, u.username, COALESCE(u.display_name, u.username) AS display_name, "
+    "COALESCE(u.bio, '') AS bio, u.avatar"
+)
+
+
+def get_conn():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not set")
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
+
+
+# ---------------- PASSWORD ----------------
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
+
+
+def _make_password_hash(password: str) -> str:
+    salt = secrets.token_hex(16)
+    return f"{salt}${_hash_password(password, salt)}"
+
+
+def _verify_stored_password(password: str, stored: Optional[str]) -> bool:
+    if not stored:
+        return False
+    stored = stored.strip()
+    if stored.startswith(("$2a$", "$2b$", "$2y$")):
+        if bcrypt is None:
+            return False
+        try:
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        except Exception:
+            return False
+    if "$" in stored:
+        salt, expected = stored.split("$", 1)
+        if salt and expected:
+            return hmac.compare_digest(_hash_password(password, salt), expected)
+    sha256_hex = hashlib.sha256(password.encode()).hexdigest()
+    return hmac.compare_digest(stored, sha256_hex) or hmac.compare_digest(stored, password)
+
+
+def _get_user_columns(conn) -> set:
+    rows = conn.execute(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND table_name = 'users'"
+    ).fetchall()
+    return {r["column_name"] for r in rows}
+
+
+# ---------------- DATABASE ----------------
+
+def init_db():
+    if not DATABASE_URL:
+        return
+    with get_conn() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                verified BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL DEFAULT '',
+                image TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS follows (
+                follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                following_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (follower_id, following_id),
+                CHECK (follower_id <> following_id)
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS post_likes (
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (post_id, user_id)
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS comments (
+                id SERIAL PRIMARY KEY,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                ref_id INTEGER,
+                is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS dms (
+                id SERIAL PRIMARY KEY,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                read_at TIMESTAMP NULL
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                id SERIAL PRIMARY KEY,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
+
+        # Purane database ke liye missing columns add karein.
+        for stmt in [
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT",
+            "ALTER TABLE posts ADD COLUMN IF NOT EXISTS user_id INTEGER",
+            "ALTER TABLE posts ADD COLUMN IF NOT EXISTS image TEXT",
+            "ALTER TABLE posts ALTER COLUMN content DROP NOT NULL",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS follower_id INTEGER",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS following_id INTEGER",
+            "ALTER TABLE follows ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS actor_id INTEGER",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id INTEGER",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE dms ADD COLUMN IF NOT EXISTS read_at TIMESTAMP NULL",
+        ]:
+            conn.execute(stmt)
+
+        # Purane posts columns se user_id backfill karein (agar exist karte hon).
+        conn.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'author_id'
+                ) THEN
+                    EXECUTE 'UPDATE posts SET user_id = author_id WHERE user_id IS NULL';
+                ELSIF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'posts' AND column_name = 'owner_id'
+                ) THEN
+                    EXECUTE 'UPDATE posts SET user_id = owner_id WHERE user_id IS NULL';
+                END IF;
+            END $$;
+        """)
+
+        # Purane 'followee_id' column se data copy karein aur uski NOT NULL restriction hatayein.
+        conn.execute("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'follows' AND column_name = 'followee_id'
+                ) THEN
+                    EXECUTE 'UPDATE follows SET following_id = followee_id WHERE following_id IS NULL';
+                    EXECUTE 'ALTER TABLE follows ALTER COLUMN followee_id DROP NOT NULL';
+                END IF;
+            END $$;
+        """)
+
+        # Purane schema ke extra NOT NULL columns nullable karein (users table).
+        conn.execute("""
+            DO $$
+            DECLARE r record;
+            BEGIN
+                FOR r IN
+                    SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'users'
+                      AND is_nullable = 'NO'
+                      AND column_name NOT IN ('id', 'username', 'password_hash', 'verified', 'created_at')
+                LOOP
+                    EXECUTE format('ALTER TABLE users ALTER COLUMN %I DROP NOT NULL', r.column_name);
+                END LOOP;
+            END $$;
+        """)
+
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_id_desc ON posts(id DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_posts_user_id ON posts(user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dms_sender ON dms(sender_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_dms_recipient ON dms(recipient_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, id)")
+        conn.commit()
+
+
+def init_auth_posts_tables():
     init_db()
-    print("init_db OK")
-except Exception as e:
-    print("init_db failed:", repr(e))
-
-if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-class Command(BaseModel):
-    command: str
+# ---------------- MODELS ----------------
+
+class AuthPayload(BaseModel):
+    username: str = Field(..., min_length=2, max_length=40)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
-class DMRequest(BaseModel):
-    sender: str
-    receiver: str
-    message: str
+class PostCreate(BaseModel):
+    content: str = Field("", max_length=MAX_TEXT)
+    image: Optional[str] = Field(None, max_length=MAX_POST_IMAGE)
 
 
-MAX_ROOM_USERS = 2
-MAX_CHAT_MESSAGES = 100
-MAX_DM_MESSAGES = 500
-MAX_USERNAME_LENGTH = 30
-MAX_MESSAGE_LENGTH = 1000
+class TextPayload(BaseModel):
+    content: Optional[str] = Field(None, max_length=MAX_TEXT)
+    body: Optional[str] = Field(None, max_length=MAX_TEXT)
 
 
-# ---------------- DM STORAGE & REAL-TIME ----------------
-
-dm_connections: dict[str, list[WebSocket]] = {}
-
-
-def _ist_time() -> str:
-    return datetime.datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
+class ProfileUpdate(BaseModel):
+    display_name: Optional[str] = Field(None, max_length=40)
+    bio: Optional[str] = Field(None, max_length=160)
+    avatar: Optional[str] = Field(None, max_length=MAX_AVATAR)
 
 
-def _dm_pair_key(user_a: str, user_b: str) -> str:
-    pair = sorted([user_a.strip().lower(), user_b.strip().lower()])
-    return f"{pair[0]}__{pair[1]}"
+# ---------------- HELPERS ----------------
+
+def _verified(row) -> dict:
+    d = dict(row)
+    d["verified"] = True
+    return d
 
 
-def _load_dms() -> list[dict]:
-    if not DM_STORAGE_FILE.exists():
-        return []
-    try:
-        data = json.loads(DM_STORAGE_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
+def _extract_token(request: Request) -> str:
+    auth = (request.headers.get("Authorization") or "").strip()
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return (request.cookies.get(COOKIE_NAME) or "").strip()
 
 
-def _save_dms(items: list[dict]) -> None:
-    DM_STORAGE_FILE.write_text(
-        json.dumps(items[-MAX_DM_MESSAGES:], ensure_ascii=False, indent=2),
-        encoding="utf-8",
+def _set_auth_cookie(response: Response, token: str):
+    response.set_cookie(key=COOKIE_NAME, value=token, httponly=True, samesite="lax", path="/")
+
+
+def _user_from_token(token: str) -> Optional[dict]:
+    if not token:
+        return None
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT u.id, u.username, COALESCE(u.display_name, u.username) AS display_name
+            FROM sessions s JOIN users u ON u.id = s.user_id
+            WHERE s.token = %s LIMIT 1
+            """,
+            (token,),
+        ).fetchone()
+    return _verified(row) if row else None
+
+
+def get_current_user(request: Request) -> dict:
+    token = _extract_token(request)
+    if not token:
+        raise HTTPException(status_code=401, detail="Login required")
+    user = _user_from_token(token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    return user
+
+
+def _get_user(conn, username: str) -> Optional[dict]:
+    row = conn.execute(
+        f"SELECT {USER_COLS} FROM users u WHERE LOWER(TRIM(u.username)) = %s LIMIT 1",
+        ((username or "").strip().lower(),),
+    ).fetchone()
+    return _verified(row) if row else None
+
+
+def _notify(conn, user_id: int, actor_id: int, kind: str, ref_id: Optional[int] = None):
+    if user_id == actor_id:
+        return
+    conn.execute(
+        "INSERT INTO notifications (user_id, actor_id, kind, ref_id) VALUES (%s, %s, %s, %s)",
+        (user_id, actor_id, kind, ref_id),
     )
 
 
-def _append_dm(sender: str, receiver: str, message: str) -> dict:
-    entry = {
-        "type": "dm",
-        "from": sender,
-        "to": receiver,
-        "message": message,
-        "time": _ist_time(),
-    }
-    items = _load_dms()
-    items.append(entry)
-    _save_dms(items)
-    return entry
+POST_SQL = """
+SELECT p.id, p.user_id, COALESCE(p.content, '') AS content, p.image,
+       TO_CHAR(p.created_at, 'DD Mon HH24:MI') AS created_at,
+       u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar,
+       (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
+       (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
+       EXISTS (SELECT 1 FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = %s) AS liked_by_me
+FROM posts p
+JOIN users u ON u.id = p.user_id
+{where}
+ORDER BY p.id DESC
+LIMIT 100
+"""
 
 
-async def _broadcast_dm(key: str, payload: dict, exclude: WebSocket | None = None):
-    dead = []
-    for ws in list(dm_connections.get(key, [])):
-        if ws is exclude:
-            continue
-        try:
-            await ws.send_json(payload)
-        except Exception:
-            dead.append(ws)
-    for ws in dead:
-        if ws in dm_connections.get(key, []):
-            dm_connections[key].remove(ws)
+def _fetch_posts(conn, viewer_id: int, where: str = "", params: tuple = ()) -> list:
+    rows = conn.execute(POST_SQL.format(where=where), (viewer_id, *params)).fetchall()
+    out = []
+    for r in rows:
+        d = _verified(r)
+        d["can_delete"] = d["user_id"] == viewer_id
+        out.append(d)
+    return out
 
 
-@app.post("/api/dm/send")
-async def dm_send(payload: DMRequest):
-    sender = payload.sender.strip()[:MAX_USERNAME_LENGTH]
-    receiver = payload.receiver.strip()[:MAX_USERNAME_LENGTH]
-    message = payload.message.strip()[:MAX_MESSAGE_LENGTH]
+# ---------------- AUTH ----------------
 
-    if not sender or not receiver or not message:
-        raise HTTPException(
-            status_code=400,
-            detail="sender, receiver, and message are required",
+@router.get("/health")
+def health():
+    return {"status": "ok", "db_configured": bool(DATABASE_URL)}
+
+
+@router.post("/signup", status_code=201)
+def signup(payload: AuthPayload, response: Response):
+    username = payload.username.strip().lower()
+    if len(payload.password) < 4:
+        raise HTTPException(status_code=400, detail="Password kam se kam 4 characters ka hona chahiye")
+
+    pw_hash = _make_password_hash(payload.password)
+    token = secrets.token_urlsafe(32)
+
+    with get_conn() as conn:
+        cols = _get_user_columns(conn)
+        if conn.execute(
+            "SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)
+        ).fetchone():
+            raise HTTPException(status_code=409, detail="Username already exists")
+
+        insert_cols = ["username", "display_name", "password_hash", "verified"]
+        insert_vals = [username, username, pw_hash, True]
+        if "password" in cols:
+            insert_cols.insert(3, "password")
+            insert_vals.insert(3, pw_hash)
+
+        user = conn.execute(
+            f"INSERT INTO users ({', '.join(insert_cols)}) "
+            f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username",
+            tuple(insert_vals),
+        ).fetchone()
+        conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
+        conn.commit()
+
+    _set_auth_cookie(response, token)
+    return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
+
+
+@router.post("/login")
+def login(payload: AuthPayload, response: Response):
+    username = payload.username.strip().lower()
+
+    with get_conn() as conn:
+        cols = _get_user_columns(conn)
+        select_cols = ["id", "username"]
+        if "password_hash" in cols:
+            select_cols.append("password_hash")
+        if "password" in cols:
+            select_cols.append("password")
+
+        user = conn.execute(
+            f"SELECT {', '.join(select_cols)} FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
+            (username,),
+        ).fetchone()
+        if not user:
+            raise HTTPException(status_code=401, detail="User nahi mila, pehle signup karo")
+
+        stored = user.get("password_hash") or user.get("password")
+        if not stored:
+            raise HTTPException(status_code=401, detail="Is account ka password DB mein set nahi hai")
+        if not _verify_stored_password(payload.password, stored):
+            raise HTTPException(status_code=401, detail="Password galat hai")
+
+        if "password_hash" in cols and not user.get("password_hash"):
+            conn.execute(
+                "UPDATE users SET password_hash = %s WHERE id = %s",
+                (_make_password_hash(payload.password), user["id"]),
+            )
+
+        token = secrets.token_urlsafe(32)
+        conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
+        conn.commit()
+
+    _set_auth_cookie(response, token)
+    return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    token = _extract_token(request)
+    if token:
+        with get_conn() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = %s", (token,))
+            conn.commit()
+    response.delete_cookie(COOKIE_NAME, path="/")
+    return {"logged_out": True}
+
+
+@router.get("/me")
+def me(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        return _get_user(conn, user["username"])
+
+
+# ---------------- PROFILE ----------------
+
+@router.get("/users/{username}")
+def get_profile(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        tid = target["id"]
+        counts = conn.execute(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM follows WHERE following_id = %s) AS followers,
+                (SELECT COUNT(*) FROM follows WHERE follower_id = %s) AS following,
+                (SELECT COUNT(*) FROM posts WHERE user_id = %s) AS posts,
+                EXISTS (SELECT 1 FROM follows WHERE follower_id = %s AND following_id = %s) AS is_following
+            """,
+            (tid, tid, tid, user["id"], tid),
+        ).fetchone()
+    return {**target, **dict(counts), "is_me": tid == user["id"]}
+
+
+@router.get("/users/{username}/posts")
+def user_posts(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        posts = _fetch_posts(conn, user["id"], "WHERE p.user_id = %s", (target["id"],))
+    return {"posts": posts}
+
+
+@router.put("/profile")
+def update_profile(payload: ProfileUpdate, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        if payload.display_name is not None:
+            name = payload.display_name.strip() or user["username"]
+            conn.execute("UPDATE users SET display_name = %s WHERE id = %s", (name, user["id"]))
+        if payload.bio is not None:
+            conn.execute("UPDATE users SET bio = %s WHERE id = %s", (payload.bio.strip(), user["id"]))
+        if payload.avatar is not None:
+            avatar = payload.avatar.strip() or None
+            if avatar and not avatar.startswith("data:image/"):
+                raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
+            conn.execute("UPDATE users SET avatar = %s WHERE id = %s", (avatar, user["id"]))
+        conn.commit()
+    return {"updated": True}
+
+
+# ---------------- FOLLOW / SEARCH ----------------
+
+@router.post("/follow/{username}")
+def follow(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        if target["id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="Khud ko follow nahi kar sakte")
+        cur = conn.execute(
+            "INSERT INTO follows (follower_id, following_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (user["id"], target["id"]),
         )
-
-    entry = _append_dm(sender, receiver, message)
-    key = _dm_pair_key(sender, receiver)
-    await _broadcast_dm(key, entry)
-
-    return {"success": True, "message": entry}
+        if cur.rowcount:
+            _notify(conn, target["id"], user["id"], "follow")
+        conn.commit()
+    return {"following": True}
 
 
-@app.get("/api/dm/history")
-async def dm_history(
-    user1: str = Query(..., min_length=1),
-    user2: str = Query(..., min_length=1),
-    limit: int = Query(100, ge=1, le=300),
-):
-    u1 = user1.strip().lower()
-    u2 = user2.strip().lower()
+@router.delete("/follow/{username}")
+def unfollow(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        conn.execute(
+            "DELETE FROM follows WHERE follower_id = %s AND following_id = %s",
+            (user["id"], target["id"]),
+        )
+        conn.commit()
+    return {"following": False}
 
-    items = _load_dms()
-    thread = [
-        m for m in items
-        if (str(m.get("from", "")).strip().lower() == u1 and str(m.get("to", "")).strip().lower() == u2)
-        or (str(m.get("from", "")).strip().lower() == u2 and str(m.get("to", "")).strip().lower() == u1)
+
+@router.get("/followers/{username}")
+def list_followers(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        rows = conn.execute(
+            f"""SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.follower_id
+                WHERE f.following_id = %s ORDER BY f.created_at DESC LIMIT 200""",
+            (target["id"],),
+        ).fetchall()
+    return {"users": [_verified(r) for r in rows]}
+
+
+@router.get("/following/{username}")
+def list_following(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        rows = conn.execute(
+            f"""SELECT {USER_COLS} FROM follows f JOIN users u ON u.id = f.following_id
+                WHERE f.follower_id = %s ORDER BY f.created_at DESC LIMIT 200""",
+            (target["id"],),
+        ).fetchall()
+    return {"users": [_verified(r) for r in rows]}
+
+
+@router.get("/search")
+def search_users(q: str = "", user: dict = Depends(get_current_user)):
+    q = (q or "").strip().lower()
+    if not q:
+        return []
+    pattern = f"%{q}%"
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+            FROM users u
+            WHERE LOWER(u.username) LIKE %s OR LOWER(COALESCE(u.display_name, '')) LIKE %s
+            ORDER BY u.username LIMIT 20
+            """,
+            (pattern, pattern),
+        ).fetchall()
+    return [_verified(r) for r in rows]
+
+
+# ---------------- POSTS ----------------
+
+@router.get("/posts")
+def feed(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        posts = _fetch_posts(conn, user["id"])
+    return {"posts": posts, "current_user": user["username"]}
+
+
+@router.post("/posts", status_code=201)
+def create_post(payload: PostCreate, user: dict = Depends(get_current_user)):
+    content = payload.content.strip()
+    image = payload.image or None
+    if image and not image.startswith("data:image/"):
+        raise HTTPException(status_code=400, detail="Sirf image file allowed hai")
+    if not content and not image:
+        raise HTTPException(status_code=400, detail="Post khaali nahi ho sakti")
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "INSERT INTO posts (user_id, content, image) VALUES (%s, %s, %s) RETURNING id",
+            (user["id"], content, image),
+        ).fetchone()
+        conn.commit()
+        post = _fetch_posts(conn, user["id"], "WHERE p.id = %s", (row["id"],))
+    return {"post": post[0]}
+
+
+@router.delete("/posts/{post_id}")
+def delete_post(post_id: int, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        row = conn.execute("SELECT user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Post nahi mili")
+        if row["user_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Sirf apni post delete kar sakte hain")
+        conn.execute("DELETE FROM posts WHERE id = %s", (post_id,))
+        conn.commit()
+    return {"deleted": True, "id": post_id}
+
+
+@router.post("/posts/{post_id}/like")
+def toggle_like(post_id: int, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        post = conn.execute("SELECT user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
+        if not post:
+            raise HTTPException(status_code=404, detail="Post nahi mili")
+        exists = conn.execute(
+            "SELECT 1 FROM post_likes WHERE post_id = %s AND user_id = %s",
+            (post_id, user["id"]),
+        ).fetchone()
+        if exists:
+            conn.execute("DELETE FROM post_likes WHERE post_id = %s AND user_id = %s", (post_id, user["id"]))
+            liked = False
+        else:
+            conn.execute("INSERT INTO post_likes (post_id, user_id) VALUES (%s, %s)", (post_id, user["id"]))
+            _notify(conn, post["user_id"], user["id"], "like", post_id)
+            liked = True
+        count = conn.execute(
+            "SELECT COUNT(*) AS c FROM post_likes WHERE post_id = %s", (post_id,)
+        ).fetchone()["c"]
+        conn.commit()
+    return {"liked": liked, "like_count": count}
+
+
+# ---------------- COMMENTS ----------------
+
+@router.get("/posts/{post_id}/comments")
+def list_comments(post_id: int, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.id AS comment_id, c.content,
+                   TO_CHAR(c.created_at, 'DD Mon HH24:MI') AS created_at,
+                   u.id AS author_id, u.username,
+                   COALESCE(u.display_name, u.username) AS display_name, u.avatar
+            FROM comments c JOIN users u ON u.id = c.user_id
+            WHERE c.post_id = %s
+            ORDER BY c.id ASC LIMIT 200
+            """,
+            (post_id,),
+        ).fetchall()
+    comments = [
+        {
+            "id": r["comment_id"],
+            "content": r["content"],
+            "created_at": r["created_at"],
+            "username": r["username"],
+            "display_name": r["display_name"],
+            "avatar": r["avatar"],
+            "verified": True,
+            "can_delete": r["author_id"] == user["id"],
+        }
+        for r in rows
     ]
+    return {"comments": comments}
 
+
+@router.post("/posts/{post_id}/comments", status_code=201)
+def add_comment(post_id: int, payload: TextPayload, user: dict = Depends(get_current_user)):
+    content = (payload.content or payload.body or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Comment khaali nahi ho sakta")
+    with get_conn() as conn:
+        post = conn.execute("SELECT user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
+        if not post:
+            raise HTTPException(status_code=404, detail="Post nahi mili")
+        row = conn.execute(
+            "INSERT INTO comments (post_id, user_id, content) VALUES (%s, %s, %s) RETURNING id",
+            (post_id, user["id"], content),
+        ).fetchone()
+        _notify(conn, post["user_id"], user["id"], "comment", post_id)
+        conn.commit()
+    return {"id": row["id"]}
+
+
+@router.delete("/comments/{comment_id}")
+def delete_comment(comment_id: int, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        row = conn.execute("SELECT user_id FROM comments WHERE id = %s", (comment_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Comment nahi mila")
+        if row["user_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Sirf apna comment delete kar sakte hain")
+        conn.execute("DELETE FROM comments WHERE id = %s", (comment_id,))
+        conn.commit()
+    return {"deleted": True}
+
+
+# ---------------- NOTIFICATIONS ----------------
+
+@router.get("/notifications")
+def get_notifications(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT n.id, n.kind, n.ref_id, n.is_read,
+                   TO_CHAR(n.created_at, 'DD Mon HH24:MI') AS created_at,
+                   u.username AS actor, COALESCE(u.display_name, u.username) AS actor_name,
+                   u.avatar AS actor_avatar
+            FROM notifications n JOIN users u ON u.id = n.actor_id
+            WHERE n.user_id = %s
+            ORDER BY n.id DESC LIMIT 50
+            """,
+            (user["id"],),
+        ).fetchall()
+        unread = conn.execute(
+            "SELECT COUNT(*) AS c FROM notifications WHERE user_id = %s AND is_read = FALSE",
+            (user["id"],),
+        ).fetchone()["c"]
+    return {"notifications": [dict(r) for r in rows], "unread": unread}
+
+
+@router.post("/notifications/read")
+def mark_read(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE notifications SET is_read = TRUE WHERE user_id = %s AND is_read = FALSE",
+            (user["id"],),
+        )
+        conn.commit()
+    return {"ok": True}
+
+
+# ---------------- GLOBAL CHAT ----------------
+
+@router.get("/messages/global")
+def get_global_messages(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.id, m.sender_id, m.content,
+                   TO_CHAR(m.created_at, 'DD Mon HH24:MI') AS created_at,
+                   u.username
+            FROM messages m JOIN users u ON u.id = m.sender_id
+            ORDER BY m.id DESC LIMIT 100
+            """
+        ).fetchall()
+    return {"messages": [_verified(r) for r in reversed(rows)]}
+
+
+@router.post("/messages/global", status_code=201)
+def send_global_message(payload: TextPayload, user: dict = Depends(get_current_user)):
+    content = (payload.content or payload.body or "").strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO messages (sender_id, content) VALUES (%s, %s)
+            RETURNING id, sender_id, content, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
+            """,
+            (user["id"], content),
+        ).fetchone()
+        conn.commit()
+    return {"message": {**dict(row), "username": user["username"], "verified": True}}
+
+
+# ---------------- DIRECT MESSAGES ----------------
+
+def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body: str) -> dict:
+    body = (body or "").strip()[:MAX_TEXT]
+    if not body:
+        return {"ok": False, "error": "Message khaali nahi ho sakta"}
+    with get_conn() as conn:
+        target = _get_user(conn, recipient_username)
+        if not target:
+            return {"ok": False, "error": "User nahi mila"}
+        if target["id"] == sender_id:
+            return {"ok": False, "error": "Khud ko message nahi bhej sakte"}
+        row = conn.execute(
+            """
+            INSERT INTO dms (sender_id, recipient_id, content) VALUES (%s, %s, %s)
+            RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
+            """,
+            (sender_id, target["id"], body),
+        ).fetchone()
+        conn.commit()
     return {
-        "success": True,
-        "messages": thread[-limit:],
+        "ok": True,
+        "id": row["id"],
+        "sender_id": sender_id,
+        "sender": sender_username,
+        "recipient_id": target["id"],
+        "recipient": target["username"],
+        "body": body,
+        "created_at": row["created_at"],
     }
 
 
-@app.websocket("/ws/dm/{user1}/{user2}")
-async def dm_websocket(websocket: WebSocket, user1: str, user2: str):
-    key = _dm_pair_key(user1, user2)
+async def _deliver_dm(result: dict):
+    payload = {
+        "type": "dm",
+        "id": result["id"],
+        "to": result["recipient"],
+        "from": result["sender"],
+        "body": result["body"],
+        "created_at": result["created_at"],
+    }
+    for uid in (result["recipient_id"], result["sender_id"]):
+        for sock in list(ws_clients.get(uid, set())):
+            try:
+                await sock.send_json(payload)
+            except Exception:
+                ws_clients.get(uid, set()).discard(sock)
+
+
+@router.get("/dm/threads")
+def dm_threads(user: dict = Depends(get_current_user)):
+    me_id = user["id"]
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT d.sender_id, d.recipient_id, d.content,
+                   d.read_at IS NULL AS unread,
+                   TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                   su.username AS s_username, COALESCE(su.display_name, su.username) AS s_name, su.avatar AS s_avatar,
+                   ru.username AS r_username, COALESCE(ru.display_name, ru.username) AS r_name, ru.avatar AS r_avatar
+            FROM dms d
+            JOIN users su ON su.id = d.sender_id
+            JOIN users ru ON ru.id = d.recipient_id
+            WHERE d.sender_id = %s OR d.recipient_id = %s
+            ORDER BY d.id DESC LIMIT 500
+            """,
+            (me_id, me_id),
+        ).fetchall()
+
+    threads: dict = {}
+    for r in rows:
+        if r["sender_id"] == me_id:
+            pid, pu, pn, pa = r["recipient_id"], r["r_username"], r["r_name"], r["r_avatar"]
+            is_incoming_unread = False
+        else:
+            pid, pu, pn, pa = r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"]
+            is_incoming_unread = bool(r["unread"])
+
+        t = threads.get(pid)
+        if t is None:
+            t = {
+                "username": pu,
+                "display_name": pn,
+                "avatar": pa,
+                "last": r["content"],
+                "created_at": r["created_at"],
+                "unread": 0,
+                "verified": True,
+            }
+            threads[pid] = t
+        if is_incoming_unread:
+            t["unread"] += 1
+
+    return {"threads": list(threads.values())}
+
+
+@router.get("/messages/{username}")
+def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        me_id, tid = user["id"], target["id"]
+        rows = conn.execute(
+            """
+            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body,
+                   TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                   su.username AS sender
+            FROM dms d
+            JOIN users su ON su.id = d.sender_id
+            WHERE (d.sender_id = %s AND d.recipient_id = %s)
+               OR (d.sender_id = %s AND d.recipient_id = %s)
+            ORDER BY d.id ASC LIMIT 200
+            """,
+            (me_id, tid, tid, me_id),
+        ).fetchall()
+        conn.execute(
+            """
+            UPDATE dms SET read_at = CURRENT_TIMESTAMP
+            WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL
+            """,
+            (tid, me_id),
+        )
+        conn.commit()
+    return [dict(r) for r in rows]
+
+
+@router.post("/messages/{username}", status_code=201)
+async def post_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
+    text = (payload.body or payload.content or "").strip()
+    res = _save_dm(user["id"], user["username"], username, text)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Send failed"))
+    await _deliver_dm(res)
+    return {"id": res["id"], "body": res["body"], "created_at": res["created_at"]}
+
+
+# ---------------- WEBSOCKET (DM + CALL SIGNALING) ----------------
+
+@router.websocket("/ws/{token}")
+async def social_websocket(websocket: WebSocket, token: str):
+    user = _user_from_token(token)
+    if not user:
+        await websocket.close(code=1008)
+        return
+
+    uid = user["id"]
     await websocket.accept()
-    dm_connections.setdefault(key, []).append(websocket)
+    ws_clients.setdefault(uid, set()).add(websocket)
 
     try:
-        items = _load_dms()
-        u1 = user1.strip().lower()
-        u2 = user2.strip().lower()
-        history = [
-            m for m in items
-            if (str(m.get("from", "")).strip().lower() == u1 and str(m.get("to", "")).strip().lower() == u2)
-            or (str(m.get("from", "")).strip().lower() == u2 and str(m.get("to", "")).strip().lower() == u1)
-        ][-100:]
-        await websocket.send_json({"type": "history", "messages": history})
-
         while True:
-            data = await websocket.receive_json()
+            raw = await websocket.receive_text()
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
             if not isinstance(data, dict):
                 continue
 
-            sender = str(data.get("from", user1)).strip()[:MAX_USERNAME_LENGTH]
-            receiver = str(data.get("to", user2)).strip()[:MAX_USERNAME_LENGTH]
-            message = str(data.get("message", "")).strip()[:MAX_MESSAGE_LENGTH]
-
-            if not sender or not receiver or not message:
+            msg_type = str(data.get("type") or "dm")
+            to_username = str(data.get("to") or "").strip()
+            if not to_username:
                 continue
 
-            entry = _append_dm(sender, receiver, message)
-            await _broadcast_dm(key, entry)
-
-    except WebSocketDisconnect:
-        pass
-    except Exception:
-        pass
-    finally:
-        if websocket in dm_connections.get(key, []):
-            dm_connections[key].remove(websocket)
-
-
-# ---------------- LANGUAGE DETECTION ----------------
-
-def detect_language(text: str) -> str:
-    if any("\u0900" <= char <= "\u097F" for char in text):
-        return "hi"
-
-    hinglish_words = {
-        "hai", "kya", "kaise", "mera", "tum", "batao",
-        "kar", "chahiye", "nahi", "haan",
-    }
-
-    words = text.lower().split()
-
-    if any(word in hinglish_words for word in words):
-        return "hinglish"
-
-    return "en"
-
-
-# ---------------- JARVESH AI ANSWER ----------------
-
-def answer(raw: str) -> str:
-    text = raw.lower().strip()
-    lang = detect_language(raw)
-
-    if not text:
-        return "Please type something."
-
-    if text in ["hi", "hello", "hey", "namaste"]:
-        if lang == "hi":
-            return "नमस्ते! मैं JARVESH हूँ।"
-        if lang == "hinglish":
-            return "Namaste! Main JARVESH hoon."
-        return "Hello! I am JARVESH."
-
-    if "creator" in text or "who created you" in text or "kisne banaya" in text:
-        return "I was created by Arpit Shukla. My helper is Vinayak Mishra."
-
-    if "helper" in text:
-        return "My helper is Vinayak Mishra."
-
-    if "your name" in text or "tumhara naam" in text:
-        return "My name is JARVESH."
-
-    if "how are you" in text or "kaise ho" in text:
-        return "I am working perfectly!"
-
-    if "time" in text or "samay" in text:
-        return "Current time is " + _ist_time()
-
-    if "date" in text or "tarikh" in text:
-        now = datetime.datetime.now(ZoneInfo("Asia/Kolkata"))
-        return "Today's date is " + now.strftime("%d-%m-%Y")
-
-    if "thank" in text or "shukriya" in text:
-        return "You're welcome!"
-
-    if "joke" in text or "jokes" in text:
-        return "Why did the computer go to the doctor? Because it had a virus!"
-
-    if text.startswith("remember "):
-        return "Memory feature is handled by your browser."
-
-    if "parkour" in text:
-        return (
-            "Parkour Rush (Endless mode, Solo & Multiplayer, 1 min to 10 hr): "
-            "open /parkour"
-        )
-
-    if "games" in text or "game" in text:
-        return (
-            "Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, "
-            "Chess, Hangman, Number Guess, Parkour Rush. Open them here: /games "
-            "(Solo ya Multiplayer dono available hain)."
-        )
-
-    if "help" in text:
-        return (
-            "I can tell time and date, open websites, answer basic "
-            "questions, scan plants and help with chat rooms."
-        )
-
-    if "youtube" in text:
-        return "Opening YouTube: https://www.youtube.com"
-
-    if "google" in text:
-        return "Opening Google: https://www.google.com"
-
-    if "github" in text:
-        return "Opening GitHub: https://github.com"
-
-    if "good morning" in text:
-        return "Good morning!"
-
-    if "good night" in text:
-        return "Good night!"
-
-    return "I am JARVESH. Please try another command."
-
-
-# ---------------- CHAT ROOM SYSTEM ----------------
-
-rooms = {}
-
-
-def create_room_id() -> str:
-    characters = string.ascii_letters + string.digits
-    return "".join(secrets.choice(characters) for _ in range(12))
-
-
-async def send_to_room(room: dict, payload: dict, exclude: WebSocket = None):
-    dead_connections = []
-
-    for connection in list(room["connections"]):
-        if connection is exclude:
-            continue
-
-        try:
-            await connection.send_json(payload)
-        except Exception:
-            dead_connections.append(connection)
-
-    for connection in dead_connections:
-        if connection in room["connections"]:
-            room["connections"].remove(connection)
-
-
-@app.post("/api/room/create")
-async def create_room():
-    room_id = create_room_id()
-
-    while room_id in rooms:
-        room_id = create_room_id()
-
-    rooms[room_id] = {
-        "messages": [],
-        "connections": [],
-    }
-
-    return {
-        "success": True,
-        "room_id": room_id,
-        "room_link": f"/?room={room_id}",
-    }
-
-
-@app.get("/api/room/{room_id}")
-async def get_room(room_id: str):
-    room = rooms.get(room_id)
-
-    if room is None:
-        raise HTTPException(status_code=404, detail="Room not found")
-
-    return {
-        "success": True,
-        "room_id": room_id,
-        "messages": room["messages"],
-    }
-
-
-@app.websocket("/ws/room/{room_id}")
-async def room_websocket(websocket: WebSocket, room_id: str):
-    room = rooms.get(room_id)
-
-    if room is None:
-        await websocket.close(code=1008, reason="Room not found")
-        return
-
-    await websocket.accept()
-
-    if len(room["connections"]) >= MAX_ROOM_USERS:
-        await websocket.send_json({
-            "type": "room_full",
-            "message": "This room already has two connected users.",
-        })
-        await websocket.close(code=1008, reason="Room is full")
-        return
-
-    room["connections"].append(websocket)
-
-    try:
-        await websocket.send_json({
-            "type": "history",
-            "messages": room["messages"],
-        })
-
-        await send_to_room(room, {
-            "type": "presence",
-            "count": len(room["connections"]),
-        })
-
-        while True:
-            data = await websocket.receive_json()
-
-            if not isinstance(data, dict):
-                continue
-
-            message_type = str(data.get("type", "message"))
-
-            if message_type == "message":
-                username = str(data.get("username", "Guest")).strip()[:MAX_USERNAME_LENGTH] or "Guest"
-                message = str(data.get("message", "")).strip()[:MAX_MESSAGE_LENGTH]
-
-                if not message:
+            if msg_type == "signal":
+                signal_data = data.get("data") or {}
+                sig_kind = str(signal_data.get("type") or "")
+                if sig_kind not in ALLOWED_SIGNAL_TYPES:
                     continue
-
-                message_data = {
-                    "type": "message",
-                    "username": username,
-                    "message": message,
-                    "time": _ist_time(),
-                }
-
-                room["messages"].append(message_data)
-                room["messages"] = room["messages"][-MAX_CHAT_MESSAGES:]
-
-                await send_to_room(room, message_data)
-
-            elif message_type == "signal":
-                signal_data = data.get("data")
-                if not isinstance(signal_data, dict):
+                with get_conn() as conn:
+                    target = _get_user(conn, to_username)
+                if not target:
                     continue
-
-                signal_kind = str(signal_data.get("type", ""))
-                allowed_signal_types = {
-                    "offer",
-                    "answer",
-                    "candidate",
-                    "ice-candidate",
-                    "end",
-                }
-                if signal_kind not in allowed_signal_types:
-                    continue
-
-                await send_to_room(room, {
+                payload = {
                     "type": "signal",
+                    "from": user["username"],
+                    "kind": data.get("kind") or "voice",
                     "data": signal_data,
-                }, exclude=websocket)
-
+                }
+                for sock in list(ws_clients.get(target["id"], set())):
+                    try:
+                        await sock.send_json(payload)
+                    except Exception:
+                        ws_clients.get(target["id"], set()).discard(sock)
+            else:
+                body = str(data.get("body") or data.get("content") or "").strip()
+                res = _save_dm(uid, user["username"], to_username, body)
+                if not res.get("ok"):
+                    await websocket.send_json({"error": res.get("error", "Message failed")})
+                    continue
+                await _deliver_dm(res)
     except WebSocketDisconnect:
         pass
-    except Exception:
-        pass
     finally:
-        if websocket in room["connections"]:
-            room["connections"].remove(websocket)
-
-        await send_to_room(room, {
-            "type": "signal",
-            "data": {"type": "end"},
-        })
-
-        await send_to_room(room, {
-            "type": "presence",
-            "count": len(room["connections"]),
-        })
-
-
-# ---------------- PLANT DOCTOR ----------------
-
-@app.post("/api/plant-scan")
-async def plant_scan(file: UploadFile = File(...)):
-    contents = await file.read()
-
-    if len(contents) > 8 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Image must be under 8 MB")
-
-    image_array = np.frombuffer(contents, np.uint8)
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if image is None:
-        raise HTTPException(status_code=400, detail="Invalid image")
-
-    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
-
-    yellow_mask = cv2.inRange(hsv, np.array([15, 40, 40]), np.array([40, 255, 255]))
-    brown_mask = cv2.inRange(hsv, np.array([5, 40, 20]), np.array([20, 255, 180]))
-
-    yellow_pixels = cv2.countNonZero(yellow_mask)
-    brown_pixels = cv2.countNonZero(brown_mask)
-    total_pixels = image.shape[0] * image.shape[1]
-
-    yellow_percent = round(yellow_pixels / total_pixels * 100, 2)
-    brown_percent = round(brown_pixels / total_pixels * 100, 2)
-
-    report = (
-        f"Yellow area detected: {yellow_percent}%. "
-        f"Brown area detected: {brown_percent}%. "
-        "These are visual observations, not a confirmed diagnosis."
-    )
-
-    annotated = image.copy()
-
-    contours, _ = cv2.findContours(yellow_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cv2.drawContours(annotated, contours, -1, (0, 255, 255), 2)
-
-    contours, _ = cv2.findContours(brown_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cv2.drawContours(annotated, contours, -1, (42, 42, 165), 2)
-
-    success, encoded = cv2.imencode(".jpg", annotated)
-    if not success:
-        raise HTTPException(status_code=500, detail="Could not process image")
-
-    image_base64 = base64.b64encode(encoded.tobytes()).decode("utf-8")
-
-    return {
-        "report": report,
-        "yellow_percent": yellow_percent,
-        "brown_percent": brown_percent,
-        "image": image_base64,
-    }
-
-
-# ---------------- HOME PAGE ----------------
-
-@app.get("/", response_class=HTMLResponse)
-async def home():
-    index_file = STATIC_DIR / "index.html"
-
-    if not index_file.exists():
-        return HTMLResponse(
-            "JARVESH index.html not found. Please add static/index.html.",
-            status_code=404,
-        )
-
-    return HTMLResponse(index_file.read_text(encoding="utf-8"))
-
-
-# ---------------- COMMAND API ----------------
-
-@app.post("/api/command")
-async def command_api(data: Command):
-    return {"reply": answer(data.command)}
-
-
-# ---------------- HEALTH CHECK ----------------
-
-@app.get("/health")
-async def health():
-    return {
-        "status": "online",
-        "app": "JARVESH",
-        "ai_required": False,
-        "plant_doctor": True,
-        "chat_rooms": True,
-        "dm_enabled": True,
-        "chat_room_limit": MAX_ROOM_USERS,
-    }
+        ws_clients.get(uid, set()).discard(websocket)
