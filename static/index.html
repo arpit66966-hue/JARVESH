@@ -21,7 +21,6 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .bar{display:flex;gap:8px;padding:14px;border-top:1px solid #29415e}
 .bar input{flex:1;min-width:0;padding:12px;background:#091321;color:white;border:1px solid #35506f;border-radius:9px}
 .btn{background:#168bd0;color:white;border:0;border-radius:9px;padding:10px 14px;font-weight:bold;cursor:pointer}
-.btn:disabled{opacity:.5;cursor:not-allowed}
 .green{background:#176b4d}
 .red{background:#a83245}
 aside{padding:18px;background:#0b1523;border-left:1px solid #29415e;overflow:auto}
@@ -29,6 +28,7 @@ aside h3{font-size:13px;color:#36b7ff}
 aside button{display:block;width:100%;text-align:left;margin:7px 0;padding:10px;background:#14243a;color:white;border:1px solid #29415e;border-radius:8px;cursor:pointer}
 aside small{display:block;color:#9ab0c9}
 .panel{display:none;padding:12px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
+.panel video{width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px}
 .panel canvas{display:none}
 .panelStatus{color:#36b7ff;margin:8px 0;font-size:14px}
 .modeButtons{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -61,16 +61,14 @@ aside small{display:block;color:#9ab0c9}
 .camera-controls button{font-size:11px;padding:12px 4px}
 }
 
-.feature-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:62vh;overflow:auto}
+/* NEW JARVESH FEATURES */
+.feature-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
 .feature-panel h3{margin:3px 0 10px;color:#36b7ff}
 .feature-panel input,.feature-panel textarea{width:100%;padding:11px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:7px 0}
+.feature-panel video{width:100%;max-height:280px;object-fit:contain;background:#000;border-radius:10px}
 .feature-panel canvas{max-width:100%;border-radius:8px}
-.feature-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;align-items:center}
+.feature-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .feature-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
-.obj-wrap{position:relative}
-.obj-wrap video{width:100%;max-height:300px;object-fit:contain;background:#000;border-radius:10px;display:block}
-.obj-wrap canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-
 .avatar-panel{display:none;padding:18px;text-align:center;background:radial-gradient(circle,#17385b,#091321 70%);border-top:1px solid #29415e}
 .avatar-face{width:150px;height:150px;margin:8px auto 14px;border:3px solid #36b7ff;border-radius:50%;background:linear-gradient(145deg,#163b60,#07111f);box-shadow:0 0 28px #168bd066;position:relative}
 .avatar-eyes{position:absolute;top:48px;left:34px;right:34px;display:flex;justify-content:space-between}
@@ -80,6 +78,7 @@ aside small{display:block;color:#9ab0c9}
 @keyframes talk{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
 @media(max-width:700px){.feature-panel{max-height:42vh}.avatar-face{width:125px;height:125px}.avatar-eyes{top:39px}.avatar-mouth{left:42px;top:80px}}
 
+/* COLOUR DETECTOR */
 .color-select-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e}
 .color-select-panel h3{color:#36b7ff;margin:4px 0 10px}
 .color-select-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:9px 0}
@@ -94,6 +93,7 @@ aside small{display:block;color:#9ab0c9}
 .color-swatch{width:30px;height:30px;border:2px solid white;border-radius:7px;display:inline-block;vertical-align:middle}
 .color-status{color:#7dd3fc;font-weight:bold}
 
+/* PLANT DOCTOR */
 .plant-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:48vh;overflow:auto}
 .plant-panel h3{color:#36b7ff;margin:3px 0 10px}
 .plant-panel input[type=file]{width:100%;padding:10px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:8px 0}
@@ -102,15 +102,24 @@ aside small{display:block;color:#9ab0c9}
 .plant-marked{display:none;width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:8px;margin:10px 0}
 .plant-report{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
 
+/* CHAT ROOM + VOICE / VIDEO CALL */
 #roomPanel{max-height:62vh}
+#roomPanel .btn:disabled{opacity:.45;cursor:not-allowed}
 .room-messages{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
 .room-messages .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
 .room-bar{display:flex;gap:8px;margin:8px 0}
 .room-bar input{flex:1;min-width:0;margin:0}
 .room-link-box{font-size:12px}
+.room-incoming{display:none;background:#14243a;border:1px solid #36b7ff;border-radius:8px;padding:10px;margin:8px 0}
+.call-videos{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.call-videos.active{display:grid}
+.call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
+@media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
 
+/* DIRECT CHAT (LOGIN / SEARCH / 1-TO-1) */
 #dmPanel{max-height:62vh}
-#dmMsgs{height:220px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
+#dmResults button{display:block;width:100%;margin:4px 0;text-align:left}
+#dmMsgs{height:190px;overflow-y:auto;background:#0b1523;border:1px solid #29415e;border-radius:8px;padding:10px;margin:8px 0}
 #dmMsgs .msg{max-width:92%;margin-bottom:9px;padding:8px 11px}
 </style>
 
@@ -124,18 +133,18 @@ aside small{display:block;color:#9ab0c9}
 <body>
 
 <div class="camera-fullscreen" id="cameraFullscreen">
-  <div class="camera-view">
-    <div class="camera-title" id="cameraTitle">JARVESH AI CAMERA</div>
-    <div class="live-result">
-      <div id="liveGestureText">Waiting for detection...</div>
-      <div class="live-description" id="liveDescription">Camera starting...</div>
-    </div>
-    <video id="fullCameraVideo" autoplay playsinline muted></video>
-  </div>
-  <div class="camera-controls">
-    <button class="btn red" onclick="stopActiveCamera()">STOP CAMERA</button>
-    <div class="muted" id="fullCameraStatus">Camera starting...</div>
-  </div>
+<div class="camera-view">
+<div class="camera-title" id="cameraTitle">JARVESH AI CAMERA</div>
+<div class="live-result">
+<div id="liveGestureText">Waiting for detection...</div>
+<div class="live-description" id="liveDescription">Camera starting...</div>
+</div>
+<video id="fullCameraVideo" autoplay playsinline muted></video>
+</div>
+<div class="camera-controls">
+<button class="btn red" onclick="stopActiveCamera()">STOP CAMERA</button>
+<div class="muted" id="fullCameraStatus">Camera starting...</div>
+</div>
 </div>
 
 <div class="color-fullscreen" id="colorFullscreen">
@@ -158,351 +167,426 @@ aside small{display:block;color:#9ab0c9}
 
 <div class="app">
 <main>
-  <header class="top">
-    <div>
-      <div class="brand">JARVESH</div>
-      <div class="muted">PERSONAL AI ASSISTANT · WEB EDITION</div>
-    </div>
-    <button type="button" class="mobile-command-btn" id="mobileCommandToggle" aria-controls="commandSidebar" aria-expanded="false" onclick="toggleCommandCenter()">☰ COMMANDS</button>
-    <div>
-      <span id="status" class="muted">● ONLINE</span><br>
-      <select id="voice">
-        <option value="default">Default voice</option>
-        <option value="male">Male</option>
-        <option value="female">Female</option>
-      </select>
-    </div>
-  </header>
+<header class="top">
+<div>
+<div class="brand">JARVESH</div>
+<div class="muted">PERSONAL AI ASSISTANT · WEB EDITION</div>
+</div>
+<button type="button" class="mobile-command-btn" id="mobileCommandToggle" aria-controls="commandSidebar" aria-expanded="false" onclick="toggleCommandCenter()">☰ COMMANDS</button>
+<div>
+<span id="status" class="muted">● ONLINE</span><br>
+<select id="voice">
+<option value="default">Default voice</option>
+<option value="male">Male</option>
+<option value="female">Female</option>
+</select>
+</div>
+</header>
 
-  <section class="chat" id="chat">
-    <div class="msg bot">
-      <div class="who">JARVESH</div>
-      Hello! I am JARVESH. Type help to see commands.
-    </div>
-  </section>
+<section class="chat" id="chat">
+<div class="msg bot">
+<div class="who">JARVESH</div>
+Hello! I am JARVESH. Type help to see commands.
+</div>
+</section>
 
-  <div class="color-select-panel" id="colorSelectPanel">
-    <h3>JARVESH COLOUR DETECTOR</h3>
-    <div class="muted">Choose a colour. JARVESH will find matching areas in the fullscreen camera and draw a box around them.</div>
-    <div class="color-select-row">
-      <label for="colorPreset">Choose colour:</label>
-      <select id="colorPreset" onchange="applyColorPreset()">
-        <option value="red">Red</option><option value="orange">Orange</option>
-        <option value="yellow">Yellow</option><option value="lime">Lime</option>
-        <option value="green">Green</option><option value="cyan">Cyan</option>
-        <option value="blue">Blue</option><option value="navy">Navy</option>
-        <option value="purple">Purple</option><option value="magenta">Magenta</option>
-        <option value="pink">Pink</option><option value="brown">Brown</option>
-        <option value="white">White</option><option value="grey">Grey</option>
-        <option value="black">Black</option><option value="custom">Custom colour</option>
-      </select>
-      <input type="color" id="customColor" value="#ff0000" aria-label="Pick custom colour" onchange="chooseCustomColor()">
-    </div>
-    <div class="feature-actions">
-      <button class="btn green" onclick="startColorDetection()">START FULLSCREEN CAMERA</button>
-      <button class="btn red" onclick="closeColorPicker()">CLOSE</button>
-    </div>
-    <div class="muted">A short beep plays while the selected colour is detected. Keep the tab open and allow camera access.</div>
-  </div>
+<div class="color-select-panel" id="colorSelectPanel">
+<h3>JARVESH COLOUR DETECTOR</h3>
+<div class="muted">Choose a colour. JARVESH will find matching areas in the fullscreen camera and draw a box around them.</div>
+<div class="color-select-row">
+<label for="colorPreset">Choose colour:</label>
+<select id="colorPreset" onchange="applyColorPreset()">
+<option value="red">Red</option><option value="orange">Orange</option>
+<option value="yellow">Yellow</option><option value="lime">Lime</option>
+<option value="green">Green</option><option value="cyan">Cyan</option>
+<option value="blue">Blue</option><option value="navy">Navy</option>
+<option value="purple">Purple</option><option value="magenta">Magenta</option>
+<option value="pink">Pink</option><option value="brown">Brown</option>
+<option value="white">White</option><option value="grey">Grey</option>
+<option value="black">Black</option><option value="custom">Custom colour</option>
+</select>
+<input type="color" id="customColor" value="#ff0000" aria-label="Pick custom colour" onchange="chooseCustomColor()">
+</div>
+<div class="feature-actions">
+<button class="btn green" onclick="startColorDetection()">START FULLSCREEN CAMERA</button>
+<button class="btn red" onclick="closeColorPicker()">CLOSE</button>
+</div>
+<div class="muted">A short repeating alert sounds while the selected colour is detected. Keep the tab open and allow camera access.</div>
+</div>
 
-  <div class="panel" id="bodyPanel">
-    <strong>JARVESH BODY DETECTION AI</strong>
-    <div class="panelStatus" id="bodyStatus">Camera waiting...</div>
-    <video id="bodyVideo" class="hidden-source" autoplay playsinline muted></video>
-    <canvas id="bodyCanvas"></canvas>
-  </div>
+<div class="panel" id="bodyPanel">
+<strong>JARVESH BODY DETECTION AI</strong>
+<div class="panelStatus" id="bodyStatus">Camera waiting...</div>
+<video id="bodyVideo" class="hidden-source" autoplay playsinline muted></video>
+<canvas id="bodyCanvas"></canvas>
+</div>
 
-  <div class="panel" id="handPanel">
-    <strong>JARVESH AI HAND GESTURE RECOGNIZER</strong>
-    <div class="panelStatus" id="handStatus">Mode select karein</div>
-    <video id="handVideo" class="hidden-source" autoplay playsinline muted></video>
-    <canvas id="handCanvas"></canvas>
-    <strong>Detected text:</strong>
-    <div class="output" id="signOutput">No gesture detected yet</div>
-    <div class="modeButtons">
-      <button class="btn" onclick="addSignSpace()">SPACE</button>
-      <button class="btn" onclick="deleteSignLetter()">DELETE</button>
-      <button class="btn" onclick="clearSignText()">CLEAR TEXT</button>
-      <button class="btn green" onclick="speakSignText()">SPEAK TEXT</button>
-    </div>
-    <small style="color:#9ab0c9">
-      AI Gestures: Open Palm, Closed Fist, Pointing Up,
-      Thumbs Up, Thumbs Down, Victory, I Love You.
-      This is not a complete ISL translator.
-    </small>
-  </div>
+<div class="panel" id="handPanel">
+<strong>JARVESH AI HAND GESTURE RECOGNIZER</strong>
+<div class="panelStatus" id="handStatus">Mode select karein</div>
+<video id="handVideo" class="hidden-source" autoplay playsinline muted></video>
+<canvas id="handCanvas"></canvas>
+<strong>Detected text:</strong>
+<div class="output" id="signOutput">No gesture detected yet</div>
+<div class="modeButtons">
+<button class="btn" onclick="addSignSpace()">SPACE</button>
+<button class="btn" onclick="deleteSignLetter()">DELETE</button>
+<button class="btn" onclick="clearSignText()">CLEAR TEXT</button>
+<button class="btn green" onclick="speakSignText()">SPEAK TEXT</button>
+</div>
+<small style="color:#9ab0c9">
+AI Gestures: Open Palm, Closed Fist, Pointing Up,
+Thumbs Up, Thumbs Down, Victory, I Love You.
+This is not a complete ISL translator.
+</small>
+</div>
 
-  <div class="feature-panel" id="objectPanel">
-    <h3>JARVESH AI OBJECT DETECTION</h3>
-    <div class="panelStatus" id="objectStatus">Object detection is off.</div>
-    <div class="obj-wrap">
-      <video id="objectVideo" autoplay playsinline muted></video>
-      <canvas id="objectCanvas"></canvas>
-    </div>
-    <div class="feature-actions"><button class="btn red" onclick="stopObjectDetection()">STOP OBJECT AI</button></div>
-    <div class="feature-result" id="objectResult">Say or type "object detection" to start.</div>
-  </div>
+<div class="feature-panel" id="objectPanel">
+<h3>JARVESH AI OBJECT DETECTION</h3>
+<div class="panelStatus" id="objectStatus">Object detection is off.</div>
+<video id="objectVideo" autoplay playsinline muted></video>
+<canvas id="objectCanvas"></canvas>
+<div class="feature-actions"><button class="btn red" onclick="stopObjectDetection()">STOP OBJECT AI</button></div>
+<div class="feature-result" id="objectResult">Say or type "object detection" to start.</div>
+</div>
 
-  <div class="feature-panel" id="imagePanel">
-    <h3>JARVESH AI IMAGE READER</h3>
-    <p class="muted">Upload a clear image containing printed text.</p>
-    <input type="file" id="readerFile" accept="image/*">
-    <div class="feature-actions"><button class="btn" onclick="readUploadedImage()">READ IMAGE</button><button class="btn red" onclick="hideFeaturePanels()">CLOSE</button></div>
-    <div class="feature-result" id="readerResult">Extracted text will appear here.</div>
-  </div>
+<div class="feature-panel" id="imagePanel">
+<h3>JARVESH AI IMAGE READER</h3>
+<p class="muted">Upload a clear image containing printed or handwritten text.</p>
+<input type="file" id="readerFile" accept="image/*">
+<div class="feature-actions"><button class="btn" onclick="readUploadedImage()">READ IMAGE</button></div>
+<div class="feature-result" id="readerResult">Extracted text will appear here.</div>
+</div>
 
-  <div class="feature-panel" id="memoryPanel">
-    <h3>JARVESH SMART MEMORY</h3>
-    <p class="muted">Yahan likhi baat isi browser mein save hogi. Password ya private details save na karein.</p>
-    <textarea id="memoryInput" rows="3" placeholder="Example: My favourite subject is Science..."></textarea>
-    <div class="feature-actions">
-      <button class="btn green" onclick="saveJarveshMemory()">SAVE MEMORY</button>
-      <button class="btn" onclick="showJarveshMemory()">VIEW MEMORY</button>
-      <button class="btn red" onclick="clearJarveshMemory()">CLEAR MEMORY</button>
-      <button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
-    </div>
-    <div class="feature-result" id="memoryResult">Your saved memories will appear here.</div>
-  </div>
+<div class="feature-panel" id="memoryPanel">
+<h3>JARVESH SMART MEMORY</h3>
+<p class="muted">Yahan likhi baat isi browser mein save hogi. Password ya private details save na karein.</p>
+<textarea id="memoryInput" rows="3" placeholder="Example: My favourite subject is Science..."></textarea>
+<div class="feature-actions">
+<button class="btn green" onclick="saveJarveshMemory()">SAVE MEMORY</button>
+<button class="btn" onclick="showJarveshMemory()">VIEW MEMORY</button>
+<button class="btn red" onclick="clearJarveshMemory()">CLEAR MEMORY</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+<div class="feature-result" id="memoryResult">Your saved memories will appear here.</div>
+</div>
 
-  <div class="feature-panel" id="studyPanel">
-    <h3>JARVESH AI STUDY MODE</h3>
-    <p class="muted">Ask a school question, request notes, or create a quiz.</p>
-    <textarea id="studyQuestion" rows="3" placeholder="Example: Explain photosynthesis in simple Hindi..."></textarea>
-    <div class="feature-actions">
-      <button class="btn" onclick="askStudyMode()">ASK JARVESH</button>
-      <button class="btn red" onclick="hideFeaturePanels()">CLOSE</button>
-    </div>
-  </div>
+<div class="feature-panel" id="studyPanel">
+<h3>JARVESH AI STUDY MODE</h3>
+<p class="muted">Ask a school question, request notes, or create a quiz.</p>
+<textarea id="studyQuestion" rows="3" placeholder="Example: Explain photosynthesis in simple Hindi..."></textarea>
+<div class="feature-actions"><button class="btn" onclick="askStudyMode()">ASK JARVESH</button><button class="btn red" onclick="hideFeaturePanels()">CLOSE</button></div>
+</div>
 
-  <div class="feature-panel" id="roomPanel">
-    <h3>JARVESH CHAT ROOM</h3>
-    <div class="panelStatus" id="roomStatus">Room banao ya link se join karo. Maximum 2 users.</div>
-    <div id="roomSetup">
-      <input id="roomName" maxlength="30" placeholder="Aapka naam (optional)" autocomplete="off">
-      <div class="feature-actions"><button class="btn green" onclick="createRoom()">CREATE ROOM</button></div>
-      <input id="roomJoinInput" placeholder="Room link ya room ID paste karo" autocomplete="off">
-      <div class="feature-actions">
-        <button class="btn" onclick="joinRoomFromInput()">JOIN ROOM</button>
-        <button class="btn red" onclick="closeRoomPanel()">CLOSE</button>
-      </div>
-    </div>
-    <div id="roomActive" style="display:none">
-      <div class="muted" id="roomInfo"></div>
-      <input id="roomLinkBox" class="room-link-box" readonly aria-label="Room link">
-      <div class="feature-actions">
-        <button class="btn green" onclick="copyRoomLink()">COPY LINK</button>
-        <button class="btn red" onclick="leaveRoom()">LEAVE ROOM</button>
-        <button class="btn" onclick="closeRoomPanel()">HIDE PANEL</button>
-      </div>
-      <div class="room-messages" id="roomMessages"></div>
-      <form class="room-bar" onsubmit="return sendRoomMessage(event)">
-        <input id="roomMessageInput" maxlength="1000" placeholder="Type a message" autocomplete="off">
-        <button class="btn">SEND</button>
-      </form>
-    </div>
-  </div>
+<div class="feature-panel" id="roomPanel">
+<h3>JARVESH CHAT ROOM</h3>
+<div class="panelStatus" id="roomStatus">Create a room or join one with a link. Maximum 2 users per room.</div>
 
-  <div class="feature-panel" id="dmPanel">
-    <h3>JARVESH DIRECT CHAT</h3>
-    <div class="muted" id="dmWhoami"></div>
-    <div class="panelStatus" id="dmStatus">Login ya signup karo.</div>
+<div id="roomSetup">
+<input id="roomName" maxlength="30" placeholder="Your name" autocomplete="off">
+<div class="feature-actions">
+<button class="btn green" onclick="createRoom()">CREATE ROOM</button>
+</div>
+<input id="roomJoinInput" placeholder="Paste room link or room ID" autocomplete="off">
+<div class="feature-actions">
+<button class="btn" onclick="joinRoomFromInput()">JOIN ROOM</button>
+<button class="btn red" onclick="closeRoomPanel()">CLOSE</button>
+</div>
+</div>
 
-    <div id="dmAuth">
-      <input id="dmUsername" placeholder="Username" autocomplete="username" maxlength="40">
-      <input id="dmPassword" type="password" placeholder="Password" autocomplete="current-password">
-      <div class="feature-actions">
-        <button class="btn green" type="button" id="dmLoginBtn" onclick="dmAuth('login')">LOGIN</button>
-        <button class="btn" type="button" id="dmSignupBtn" onclick="dmAuth('signup')">SIGN UP</button>
-        <button class="btn red" type="button" onclick="hideFeaturePanels()">CLOSE</button>
-      </div>
-    </div>
+<div id="roomActive" style="display:none">
+<div class="muted" id="roomInfo"></div>
+<input id="roomLinkBox" class="room-link-box" readonly aria-label="Room link">
+<div class="feature-actions">
+<button class="btn green" onclick="shareRoomLink()">SHARE LINK</button>
+<button class="btn" onclick="copyRoomLink()">COPY LINK</button>
+<button class="btn red" onclick="leaveRoom()">LEAVE ROOM</button>
+<button class="btn" onclick="closeRoomPanel()">HIDE PANEL</button>
+</div>
 
-    <div id="dmMain" style="display:none">
-      <div class="feature-actions">
-        <input id="dmSearch" placeholder="Username search karo" autocomplete="off" style="flex:1">
-        <button class="btn" type="button" onclick="dmSearchUsers()">SEARCH</button>
-      </div>
-      <div id="dmResults"></div>
-      <div id="dmThreads"></div>
+<div class="room-messages" id="roomMessages"></div>
+<form class="room-bar" id="roomForm" onsubmit="return sendRoomMessage(event)">
+<input id="roomMessageInput" maxlength="1000" placeholder="Type a message" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
 
-      <div id="dmChatBox" style="display:none">
-        <div class="panelStatus" id="dmPartnerLabel"></div>
-        <div id="dmMsgs"></div>
-        <form class="room-bar" onsubmit="return sendDM(event)">
-          <input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
-          <button class="btn">SEND</button>
-        </form>
-      </div>
+<div class="room-incoming" id="roomIncoming">
+<div id="roomIncomingText">Incoming call</div>
+<div class="feature-actions">
+<button class="btn green" onclick="acceptRoomCall()">ACCEPT</button>
+<button class="btn red" onclick="declineRoomCall()">DECLINE</button>
+</div>
+</div>
 
-      <div class="feature-actions">
-        <a class="btn" href="/static/social.html" style="text-decoration:none;display:inline-flex;align-items:center">FULL SOCIAL PAGE</a>
-        <button class="btn red" type="button" onclick="dmLogout()">LOGOUT</button>
-        <button class="btn" type="button" onclick="hideFeaturePanels()">CLOSE</button>
-      </div>
-    </div>
-  </div>
+<div class="feature-actions">
+<button class="btn green" id="roomVoiceBtn" onclick="startRoomCall('voice')">VOICE CALL</button>
+<button class="btn green" id="roomVideoBtn" onclick="startRoomCall('video')">VIDEO CALL</button>
+<button class="btn" id="roomMuteBtn" onclick="toggleRoomMute()">MUTE</button>
+<button class="btn" id="roomCamBtn" onclick="toggleRoomCamera()">CAMERA OFF</button>
+<button class="btn red" id="roomEndBtn" onclick="endRoomCall(true,'Call ended.')">END CALL</button>
+</div>
+<div class="call-videos" id="roomCallVideos">
+<video id="roomRemoteVideo" autoplay playsinline muted></video>
+<video id="roomLocalVideo" autoplay playsinline muted></video>
+</div>
+<div class="muted">Calls use free browser WebRTC. Camera and microphone need browser permission and HTTPS.</div>
+</div>
+</div>
 
-  <div class="plant-panel" id="plantPanel">
-    <h3>JARVESH PLANT DOCTOR</h3>
-    <p class="muted">Plant photo upload ya camera se capture karein. Scanner visible yellow/brown areas ko mark karega. Ye confirmed disease diagnosis nahi hai.</p>
-    <div class="feature-actions">
-      <button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button>
-      <button class="btn" onclick="capturePlantCamera()">CAPTURE</button>
-      <button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button>
-    </div>
-    <video id="plantCameraVideo" autoplay playsinline muted></video>
-    <canvas id="plantCameraCanvas" style="display:none"></canvas>
-    <input type="file" id="plantFile" accept="image/*" capture="environment" onchange="previewPlantImage()">
-    <img id="plantPreview" class="plant-preview" alt="Plant photo preview">
-    <div class="feature-actions">
-      <button class="btn green" onclick="scanPlant()">SCAN PLANT</button>
-      <button class="btn" onclick="speakPlantReport()">READ REPORT</button>
-      <button class="btn red" onclick="closePlantDoctor()">CLOSE</button>
-    </div>
-    <img id="plantMarked" class="plant-marked" alt="Plant scan with marked areas">
-    <div class="plant-report" id="plantReport">Choose a plant image and press SCAN PLANT.</div>
-  </div>
+<div class="feature-panel" id="dmPanel">
+<h3>JARVESH DIRECT CHAT</h3>
+<div class="muted" id="dmWhoami"></div>
+<div class="panelStatus" id="dmStatus">Login ya signup karo.</div>
 
-  <div class="avatar-panel" id="avatarPanel">
-    <h3 style="color:#36b7ff">JARVESH 3D-STYLE AI AVATAR</h3>
-    <div class="avatar-face"><div class="avatar-eyes"><span></span><span></span></div><div class="avatar-mouth"></div></div>
-    <div class="muted">Your virtual assistant is ready.</div>
-    <button class="btn red" style="margin-top:12px" onclick="hideFeaturePanels()">CLOSE AVATAR</button>
-  </div>
+<div id="dmAuth">
+<input id="dmUsername" placeholder="Username (letters, numbers, _ .)" autocomplete="username" maxlength="20">
+<input id="dmPassword" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+<div class="feature-actions">
+<button class="btn green" onclick="dmAuth('login')">LOGIN</button>
+<button class="btn" onclick="dmAuth('signup')">SIGN UP</button>
+<button class="btn red" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
 
-  <form class="bar" id="form">
-    <input id="input" placeholder="send a message to jarvesh" autocomplete="off">
-    <button class="btn">SEND</button>
-    <button type="button" class="btn green" id="mic">START MIC</button>
-  </form>
+<div id="dmMain" style="display:none">
+<div class="feature-actions">
+<input id="dmSearch" placeholder="Username search karo" autocomplete="off" style="flex:1">
+<button class="btn" onclick="dmSearch()">SEARCH</button>
+</div>
+<div id="dmResults"></div>
+
+<div id="dmChatBox" style="display:none">
+<div id="dmMsgs"></div>
+<form class="room-bar" onsubmit="return sendDM(event)">
+<input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off">
+<button class="btn">SEND</button>
+</form>
+</div>
+
+<div class="feature-actions">
+<button class="btn red" onclick="dmLogout()">LOGOUT</button>
+<button class="btn" onclick="hideFeaturePanels()">CLOSE</button>
+</div>
+</div>
+</div>
+
+<div class="plant-panel" id="plantPanel">
+<h3>JARVESH PLANT DOCTOR</h3>
+<p class="muted">Plant photo upload karein. Scanner visible yellow/brown areas ko mark karke visual observation report banayega. Yeh confirmed disease diagnosis nahi hai.</p>
+<div class="feature-actions"><button class="btn" onclick="startPlantCamera()">OPEN CAMERA</button><button class="btn" onclick="capturePlantCamera()">CAPTURE & SCAN</button><button class="btn red" onclick="stopPlantCamera()">STOP CAMERA</button></div>
+<video id="plantCameraVideo" autoplay playsinline muted></video><canvas id="plantCameraCanvas" style="display:none"></canvas>
+<input type="file" id="plantFile" accept="image/*" capture="environment" onchange="previewPlantImage()">
+<img id="plantPreview" class="plant-preview" alt="Plant photo preview">
+<div class="feature-actions">
+<button class="btn green" onclick="scanPlant()">SCAN PLANT</button>
+<button class="btn" onclick="speakPlantReport()">READ REPORT</button>
+<button class="btn red" onclick="closePlantDoctor()">CLOSE</button>
+</div>
+<img id="plantMarked" class="plant-marked" alt="Plant scan with marked areas">
+<div class="plant-report" id="plantReport">Choose a plant image and press SCAN PLANT.</div>
+</div>
+
+<div class="avatar-panel" id="avatarPanel">
+<h3 style="color:#36b7ff">JARVESH 3D-STYLE AI AVATAR</h3>
+<div class="avatar-face"><div class="avatar-eyes"><span></span><span></span></div><div class="avatar-mouth"></div></div>
+<div class="muted">Your virtual assistant is ready.</div>
+<button class="btn red" style="margin-top:12px" onclick="hideFeaturePanels()">CLOSE AVATAR</button>
+</div>
+
+<form class="bar" id="form">
+<input id="input" placeholder="send a message to jarvesh" autocomplete="off">
+<button class="btn">SEND</button>
+<button type="button" class="btn green" id="mic">START MIC</button>
+</form>
 </main>
 
 <aside class="side" id="commandSidebar">
-  <h3>COMMAND CENTER</h3>
-  <div id="commands"></div>
-  <h3>ABOUT</h3>
-  <small>Creator: Arpit Shukla</small>
-  <small>Helper: Vinayak Mishra</small>
-  <h3>IMPORTANT</h3>
-  <small>Camera and microphone require browser permission. Open this website using HTTPS.</small>
+<h3>COMMAND CENTER</h3>
+<div id="commands"></div>
+<h3>ABOUT</h3>
+<small>Creator: Arpit Shukla</small>
+<small>Helper: Vinayak Mishra</small>
+<h3>IMPORTANT</h3>
+<small>Camera and microphone require browser permission. Open this website using HTTPS.</small>
 </aside>
 </div>
 
+<audio id="roomRemoteAudio" autoplay playsinline></audio>
+
 <script>
-const TOKEN_KEY = "jarvesh_token";
-const COLOR_HEX = {
-  red:'#ff0000', orange:'#ff8000', yellow:'#ffff00', lime:'#80ff00', green:'#00a000',
-  cyan:'#00ffff', blue:'#0000ff', navy:'#000080', purple:'#800080', magenta:'#ff00ff',
-  pink:'#ff88cc', brown:'#8b4513', white:'#ffffff', grey:'#808080', black:'#000000'
-};
-const COLOR_TOL = 4500;
-
-const chat = document.getElementById('chat');
-const input = document.getElementById('input');
-
-// ---------- STATE ----------
-let bodyCamera=null, poseModel=null, bodyRunning=false, bodyStream=null;
-let handCamera=null, handModel=null, handRunning=false, handMode='basic', lastHandLabel='', lastHandTime=0, signText='', handStream=null;
-let activeCamera=null;
-let objModel=null, objStream=null, objRunning=false, objTimer=null;
-let colorTarget=[255,0,0], colorStream=null, colorRunning=false, colorTimer=null, colorBeepAt=0, colorAudioCtx=null;
-const colorOff=document.createElement('canvas');
-let plantStream=null, plantBlob=null;
-let roomWs=null, roomId=null, roomName='';
-let dmWs=null, dmMe=null, dmPartner=null, dmWsTimer=null, dmThreadTimer=null;
-let micEnabled=false, micBusy=false, rec=null, restartTimer=null, isSpeaking=false;
-
-// ---------- HELPERS ----------
-function cleanText(v){ return String(v??'').toLowerCase().replace(/\s+/g,' ').trim(); }
-function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-async function parseJsonSafe(res){
-  const raw=await res.text();
-  try{ return JSON.parse(raw); }catch{ return {detail: raw || ('HTTP '+res.status)}; }
+function cleanText(value){
+  return String(value??'')
+    .toLowerCase()
+    .replace(/[.,!?;:…'"“”‘’()[\]{}<>—–\-_*~`/\\|@#$%^&+=]+$/gu,'')
+    .trim();
 }
-function scrollChat(){ requestAnimationFrame(()=>{ chat.scrollTop=chat.scrollHeight; }); }
-function add(who,msg){
-  const w=String(who??'').toLowerCase().trim();
-  const d=document.createElement('div');
-  d.className='msg '+(w==='you'?'user':'bot');
-  d.innerHTML=`<div class="who">${esc(w)}</div><div>${esc(msg)}</div>`;
-  chat.appendChild(d);
-  scrollChat();
-}
+
+const chat=document.getElementById('chat');
+const input=document.getElementById('input');
+
+const cmds=[
+  ['HELP','help'],
+  ['NAMASTE','namaste'],
+  ['HOW ARE YOU','how are you'],
+  ['YOUR NAME','your name'],
+  ['CREATOR','creator'],
+  ['TIME','time'],
+  ['DATE','date'],
+  ['YOUTUBE','open youtube'],
+  ['GOOGLE','open google'],
+  ['GITHUB','open github'],
+  ['CHATGPT','open chatgpt'],
+  ['SEARCH','search python tutorial'],
+  ['BODY LANGUAGE','body language'],
+  ['STOP BODY','stop body'],
+  ['HAND GESTURE','hand gesture'],
+  ['SIGN LANGUAGE','sign language'],
+  ['STOP HAND','stop hand'],
+  ['JOKE','joke'],
+  ['CLEAR CHAT','clear chat'],
+  ['OBJECT DETECTION','object detection'],
+  ['STOP OBJECT AI','stop object detection'],
+  ['IMAGE READER','image reader'],
+  ['STUDY MODE','study mode'],
+  ['3D AVATAR','avatar'],
+  ['WEB SEARCH','search latest AI news'],
+  ['COLOUR DETECTOR','colour detect'],
+  ['STOP COLOUR AI','stop color detection'],
+  ['PLANT DOCTOR','plant doctor'],
+  ['PLANT SCAN','plant scan'],
+  ['SMART MEMORY','smart memory'],
+  ['CHAT ROOM','chat room'],
+  ['DM CHAT','dm chat'],
+  ['GAMES','games'],
+  ['PARKOUR RUSH','parkour rush']
+];
+
 function hideFeaturePanels(){
   ['bodyPanel','handPanel','objectPanel','imagePanel','memoryPanel','studyPanel','roomPanel','dmPanel','plantPanel','avatarPanel','colorSelectPanel']
-    .forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
+    .forEach(id=>{
+      const el=document.getElementById(id);
+      if(!el)return;
+      if(el.classList.contains('feature-panel')||el.classList.contains('plant-panel')||el.classList.contains('avatar-panel')||el.classList.contains('color-select-panel')){
+        el.style.display='none';
+      }else{
+        el.style.display='none';
+      }
+    });
 }
+
 function showFeaturePanel(id){
   hideFeaturePanels();
   const el=document.getElementById(id);
-  if(el) el.style.display='block';
+  if(el)el.style.display='block';
   scrollChat();
 }
+
 function toggleCommandCenter(forceClose=false){
   const panel=document.getElementById('commandSidebar');
   const toggle=document.getElementById('mobileCommandToggle');
-  if(!panel||!toggle) return;
+  if(!panel||!toggle)return;
   const shouldOpen=forceClose?false:!panel.classList.contains('mobile-open');
   panel.classList.toggle('mobile-open',shouldOpen);
   toggle.setAttribute('aria-expanded',String(shouldOpen));
 }
-window.addEventListener('resize',()=>{ if(window.innerWidth>700) toggleCommandCenter(true); });
+window.addEventListener('resize',()=>{
+  if(window.innerWidth>700)toggleCommandCenter(true);
+});
 
+function scrollChat(){
+  requestAnimationFrame(()=>{ chat.scrollTop=chat.scrollHeight; });
+}
+
+function add(who,msg){
+  msg=String(msg??'');
+  who=String(who??'').toLowerCase().trim();
+  const d=document.createElement('div');
+  d.className='msg '+(who==='you'?'user':'bot');
+  const n=document.createElement('div');
+  n.className='who';
+  n.textContent=who;
+  const t=document.createElement('div');
+  t.textContent=msg;
+  d.append(n,t);
+  chat.appendChild(d);
+  scrollChat();
+}
+
+let micEnabled=false, micBusy=false, rec=null, restartTimer=null, isSpeaking=false;
+function scheduleMicRestart(delay){
+  clearTimeout(restartTimer);
+  restartTimer=setTimeout(()=>{
+    if(micEnabled&&!isSpeaking&&rec&&!micBusy){
+      try{rec.start();micBusy=true;}catch(e){}
+    }
+  },delay||600);
+}
 function say(msg){
-  if(!window.speechSynthesis) return;
+  if(!window.speechSynthesis)return;
   isSpeaking=true;
   const avatar=document.getElementById('avatarPanel');
-  avatar.classList.add('talking');
-  if(rec&&micBusy){ try{ rec.stop(); }catch(e){} }
-  const text=String(msg??'');
-  const u=new SpeechSynthesisUtterance(text);
-  const hasHindi=/[\u0900-\u097F]/.test(text);
+  if(avatar)avatar.classList.add('talking');
+  if(rec&&micBusy){try{rec.stop();}catch(e){}}
+  const speechText=String(msg??'');
+  const u=new SpeechSynthesisUtterance(speechText);
+  const hasHindi=/[\u0900-\u097F]/.test(speechText);
   u.lang=hasHindi?'hi-IN':'en-IN';
   const vs=speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(hasHindi?'hi':'en'));
   const mode=document.getElementById('voice').value;
-  if(mode==='female') u.voice=vs.find(v=>/female|swara|kalpana/i.test(v.name))||vs[0];
-  else if(mode==='male') u.voice=vs.find(v=>/male|madhur/i.test(v.name))||vs[0];
+  if(mode==='female')u.voice=vs.find(v=>/female|swara|kalpana/i.test(v.name))||vs[0];
+  else if(mode==='male')u.voice=vs.find(v=>/male|madhur/i.test(v.name))||vs[0];
   else u.voice=vs[0];
   u.onend=u.onerror=()=>{
     isSpeaking=false;
-    avatar.classList.remove('talking');
-    if(micEnabled) scheduleMicRestart(700);
+    if(avatar)avatar.classList.remove('talking');
+    if(micEnabled)scheduleMicRestart(700);
   };
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 
-// ---------- COMMAND CENTER ----------
-const cmds=[
-  ['HELP','help'],['NAMASTE','namaste'],['HOW ARE YOU','how are you'],['YOUR NAME','your name'],['CREATOR','creator'],
-  ['TIME','time'],['DATE','date'],['YOUTUBE','open youtube'],['GOOGLE','open google'],['GITHUB','open github'],
-  ['CHATGPT','open chatgpt'],['SEARCH','search python tutorial'],['BODY LANGUAGE','body language'],['STOP BODY','stop body'],
-  ['HAND GESTURE','hand gesture'],['SIGN LANGUAGE','sign language'],['STOP HAND','stop hand'],['JOKE','joke'],
-  ['CLEAR CHAT','clear chat'],['OBJECT DETECTION','object detection'],['STOP OBJECT AI','stop object detection'],
-  ['IMAGE READER','image reader'],['STUDY MODE','study mode'],['3D AVATAR','avatar'],['WEB SEARCH','search latest AI news'],
-  ['COLOUR DETECTOR','colour detect'],['STOP COLOUR AI','stop color detection'],['PLANT DOCTOR','plant doctor'],
-  ['PLANT SCAN','plant scan'],['SMART MEMORY','smart memory'],['CHAT ROOM','chat room'],['DM CHAT','dm chat'],
-  ['GAMES','games'],['PARKOUR RUSH','parkour rush']
-];
 cmds.forEach(([label,cmd])=>{
   const b=document.createElement('button');
   b.innerHTML=label+'<small>'+cmd+'</small>';
   b.onclick=()=>{
     toggleCommandCenter(true);
-    input.value=cmd;
+    if(cmd==='smart memory'){
+      showFeaturePanel('memoryPanel');
+      showJarveshMemory();
+      return;
+    }
+    if(cmd==='dm chat'){
+      add('you','dm chat');
+      showDM();
+      return;
+    }
+    if(cmd==='parkour rush'){
+      add('you','parkour rush');
+      add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
+      window.location.href='/parkour';
+      return;
+    }
+    if(cmd==='games'){
+      add('you','games');
+      add('jarvesh','Opening JARVESH Games section...');
+      window.location.href='/games';
+      return;
+    }
+    input.value=cleanText(cmd);
     document.getElementById('form').requestSubmit();
   };
   document.getElementById('commands').appendChild(b);
 });
 
-// ---------- FULLSCREEN CAMERA ----------
+// CAMERA FULLSCREEN
+let activeCamera=null;
 function openFullCamera(videoId,title){
   const source=document.getElementById(videoId);
   const display=document.getElementById('fullCameraVideo');
-  document.getElementById('cameraTitle').textContent=title;
+  document.getElementById('cameraTitle').textContent=cleanText(title);
   document.getElementById('cameraFullscreen').classList.add('active');
   display.srcObject=source.srcObject;
-  display.play().catch(()=>{});
+  display.play().catch(console.error);
   activeCamera=videoId;
   document.getElementById('fullCameraStatus').textContent='camera on';
 }
@@ -516,17 +600,17 @@ function closeFullCamera(){
   display.pause(); display.srcObject=null; activeCamera=null;
 }
 function stopActiveCamera(){
-  if(activeCamera==='bodyVideo') stopBody();
-  else if(activeCamera==='handVideo') stopHand();
+  if(activeCamera==='bodyVideo'){stopBody();add('jarvesh','body camera stopped');}
+  else if(activeCamera==='handVideo'){stopHand();add('jarvesh','hand ai camera stopped');}
   else closeFullCamera();
 }
 
-// ---------- BODY AI ----------
+// BODY AI
+let bodyCamera=null, poseModel=null, bodyRunning=false, bodyStream=null;
 async function startBody(){
-  if(bodyRunning) return;
+  if(bodyRunning)return;
   showFeaturePanel('bodyPanel');
-  const st=document.getElementById('bodyStatus');
-  st.textContent='requesting camera permission';
+  document.getElementById('bodyStatus').textContent='requesting camera permission';
   try{
     const video=document.getElementById('bodyVideo');
     bodyStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
@@ -534,36 +618,34 @@ async function startBody(){
     poseModel=new Pose({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/pose/'+f});
     poseModel.setOptions({modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:0.6,minTrackingConfidence:0.6});
     poseModel.onResults(r=>{
-      if(!bodyRunning) return;
+      if(!bodyRunning)return;
       if(r.poseLandmarks){
-        st.textContent='body detected';
+        document.getElementById('bodyStatus').textContent='body detected';
         updateLiveCamera('body detected','body landmarks visible');
       }else{
-        st.textContent='body not detected';
+        document.getElementById('bodyStatus').textContent='body not detected';
         updateLiveCamera('body not detected','position yourself in front of camera');
       }
     });
-    bodyCamera=new Camera(video,{onFrame:async()=>{ if(bodyRunning&&poseModel) await poseModel.send({image:video}); },width:640,height:480});
+    bodyCamera=new Camera(video,{onFrame:async()=>{if(bodyRunning&&poseModel)await poseModel.send({image:video});},width:640,height:480});
     bodyCamera.start();
     openFullCamera('bodyVideo','JARVESH BODY DETECTION AI');
-  }catch(e){
-    stopBody();
-    add('jarvesh','camera could not start');
-  }
+  }catch(e){stopBody();add('jarvesh','camera could not start');}
 }
 function stopBody(){
   bodyRunning=false;
-  if(bodyCamera){ bodyCamera.stop(); bodyCamera=null; }
-  if(poseModel){ poseModel.close(); poseModel=null; }
-  if(bodyStream){ bodyStream.getTracks().forEach(t=>t.stop()); bodyStream=null; }
+  if(bodyCamera){bodyCamera.stop();bodyCamera=null;}
+  if(poseModel){poseModel.close();poseModel=null;}
+  if(bodyStream){bodyStream.getTracks().forEach(t=>t.stop());bodyStream=null;}
   document.getElementById('bodyPanel').style.display='none';
   closeFullCamera();
 }
 
-// ---------- HAND AI ----------
-function updateSignOutput(){ document.getElementById('signOutput').textContent=signText||'No gesture detected yet'; }
+// HAND AI
+let handCamera=null, handModel=null, handRunning=false, handMode='basic', lastHandLabel='', lastHandTime=0, signText='', handStream=null;
+function updateSignOutput(){document.getElementById('signOutput').textContent=signText||'No gesture detected yet';}
 async function startHand(mode){
-  if(handRunning) stopHand();
+  if(handRunning)stopHand();
   handMode=mode; lastHandLabel=''; lastHandTime=0;
   showFeaturePanel('handPanel');
   try{
@@ -579,655 +661,274 @@ async function startHand(mode){
     handRunning=true;
     handCamera=new Camera(video,{onFrame:async()=>{
       if(handRunning&&handModel&&video.readyState>=2){
-        try{ onHandResults(handModel.recognizeForVideo(video,performance.now())); }catch(e){}
+        try{onHandResults(handModel.recognizeForVideo(video,performance.now()));}catch(e){}
       }
     },width:640,height:480});
     handCamera.start();
     openFullCamera('handVideo','JARVESH AI GESTURE RECOGNIZER');
-  }catch(e){
-    stopHand();
-    add('jarvesh','ai model could not load');
-  }
+  }catch(e){stopHand();add('jarvesh','ai model could not load');}
 }
 function onHandResults(result){
-  if(!handRunning) return;
+  if(!handRunning)return;
   const g=result.gestures?.[0]?.[0];
-  if(!g||g.categoryName==='None'||g.score<0.55){ updateLiveCamera('gesture not detected','show your hand clearly'); return; }
+  if(!g||g.categoryName==='None'||g.score<0.55){updateLiveCamera('gesture not detected','show your hand clearly');return;}
   const label=g.categoryName.toLowerCase();
-  updateLiveCamera('detected: '+label, Math.round(g.score*100)+'%');
+  updateLiveCamera('detected: '+label,Math.round(g.score*100)+'%');
   const now=Date.now();
-  if(label===lastHandLabel&&now-lastHandTime<1800) return;
+  if(label===lastHandLabel&&now-lastHandTime<1800)return;
   lastHandLabel=label; lastHandTime=now;
-  if(handMode==='basic'){
-    document.getElementById('signOutput').textContent=label;
-    say(label);
-  }else{
-    signText+=label+' ';
-    updateSignOutput();
-  }
+  if(handMode==='basic'){document.getElementById('signOutput').textContent=label;say(label);}
+  else{signText+=label+' ';updateSignOutput();}
 }
 function stopHand(){
   handRunning=false;
-  if(handCamera){ handCamera.stop(); handCamera=null; }
-  if(handModel){ handModel.close(); handModel=null; }
-  if(handStream){ handStream.getTracks().forEach(t=>t.stop()); handStream=null; }
+  if(handCamera){handCamera.stop();handCamera=null;}
+  if(handModel){handModel.close();handModel=null;}
+  if(handStream){handStream.getTracks().forEach(t=>t.stop());handStream=null;}
   document.getElementById('handPanel').style.display='none';
   closeFullCamera();
 }
-function addSignSpace(){ signText+=' '; updateSignOutput(); }
-function deleteSignLetter(){ signText=signText.slice(0,-1); updateSignOutput(); }
-function clearSignText(){ signText=''; updateSignOutput(); }
-function speakSignText(){ if(signText) say(signText); }
+function addSignSpace(){signText+=' ';updateSignOutput();}
+function deleteSignLetter(){signText=signText.slice(0,-1);updateSignOutput();}
+function clearSignText(){signText='';updateSignOutput();}
+function speakSignText(){if(signText)say(signText);}
 
-// ---------- OBJECT DETECTION ----------
-async function startObjectDetection(){
-  if(objRunning) return;
-  showFeaturePanel('objectPanel');
-  const st=document.getElementById('objectStatus');
-  try{
-    st.textContent='Object model load ho raha hai (pehli baar thoda time lagega)...';
-    if(!objModel) objModel=await cocoSsd.load();
-    objStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    const v=document.getElementById('objectVideo');
-    v.srcObject=objStream; await v.play();
-    objRunning=true;
-    st.textContent='Object detection chal raha hai';
-    objectLoop();
-  }catch(e){
-    stopObjectDetection(false);
-    st.textContent='Camera ya model load nahi hua';
-  }
-}
-async function objectLoop(){
-  if(!objRunning) return;
-  const v=document.getElementById('objectVideo');
-  const c=document.getElementById('objectCanvas');
-  if(v.readyState>=2 && objModel){
-    try{
-      const preds=(await objModel.detect(v)).filter(p=>p.score>0.5);
-      c.width=v.videoWidth; c.height=v.videoHeight;
-      const g=c.getContext('2d');
-      g.clearRect(0,0,c.width,c.height);
-      g.lineWidth=3; g.font='16px sans-serif';
-      preds.forEach(p=>{
-        const [x,y,w,h]=p.bbox;
-        g.strokeStyle='#36b7ff'; g.strokeRect(x,y,w,h);
-        g.fillStyle='#36b7ff'; g.fillText(`${p.class} ${Math.round(p.score*100)}%`,x,Math.max(16,y-6));
-      });
-      document.getElementById('objectResult').textContent=
-        preds.length ? preds.map(p=>p.class).join(', ') : 'Kuch detect nahi hua';
-    }catch(e){}
-  }
-  if(objRunning) objTimer=setTimeout(objectLoop,150);
-}
-function stopObjectDetection(showMsg=true){
-  objRunning=false;
-  if(objTimer){ clearTimeout(objTimer); objTimer=null; }
-  if(objStream){ objStream.getTracks().forEach(t=>t.stop()); objStream=null; }
-  const v=document.getElementById('objectVideo'); v.srcObject=null;
-  const c=document.getElementById('objectCanvas'); c.getContext('2d').clearRect(0,0,c.width,c.height);
-  document.getElementById('objectPanel').style.display='none';
-  if(showMsg) add('jarvesh','object detection stopped');
-}
-
-// ---------- IMAGE READER ----------
-async function readUploadedImage(){
-  const f=document.getElementById('readerFile').files[0];
-  const out=document.getElementById('readerResult');
-  if(!f){ out.textContent='Pehle image select karo.'; return; }
-  out.textContent='Text padh raha hoon... (pehli baar thoda time lagega)';
-  try{
-    const r=await Tesseract.recognize(f,'eng');
-    out.textContent=r.data.text.trim()||'Koi text nahi mila.';
-  }catch(e){
-    out.textContent='Image reader error. Internet check karo.';
-  }
-}
-
-// ---------- COLOUR DETECTOR ----------
-function closeColorPicker(){ document.getElementById('colorSelectPanel').style.display='none'; }
-function setColorTarget(hex,name){
-  colorTarget=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
-  document.getElementById('colorSwatch').style.background=hex;
-  document.getElementById('colorSelectedLabel').textContent='Selected colour: '+name;
-}
-function applyColorPreset(){
-  const v=document.getElementById('colorPreset').value;
-  if(v==='custom') setColorTarget(document.getElementById('customColor').value,'custom');
-  else setColorTarget(COLOR_HEX[v],v);
-}
-function chooseCustomColor(){
-  document.getElementById('colorPreset').value='custom';
-  applyColorPreset();
-}
-async function startColorDetection(){
-  closeColorPicker();
-  document.getElementById('colorFullscreen').classList.add('active');
-  const st=document.getElementById('colorStatus');
-  st.textContent='Camera start ho raha hai...';
-  try{
-    colorStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    const v=document.getElementById('colorVideo');
-    v.srcObject=colorStream; await v.play();
-    colorRunning=true;
-    st.textContent='Scanning...';
-    colorLoop();
-  }catch(e){
-    st.textContent='Camera start nahi hua. Permission check karo.';
-  }
-}
-function colorBeep(){
-  try{
-    colorAudioCtx=colorAudioCtx||new (window.AudioContext||window.webkitAudioContext)();
-    const o=colorAudioCtx.createOscillator(), g=colorAudioCtx.createGain();
-    o.frequency.value=880; g.gain.value=0.15;
-    o.connect(g); g.connect(colorAudioCtx.destination);
-    o.start(); o.stop(colorAudioCtx.currentTime+0.2);
-  }catch(e){}
-}
-function colorLoop(){
-  if(!colorRunning) return;
-  const v=document.getElementById('colorVideo');
-  const c=document.getElementById('colorCanvas');
-  const st=document.getElementById('colorStatus');
-  const readout=document.getElementById('colorReadout');
-  if(v.readyState>=2 && v.videoWidth){
-    const W=320, H=Math.round(320*v.videoHeight/v.videoWidth);
-    colorOff.width=W; colorOff.height=H;
-    const ctx=colorOff.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(v,0,0,W,H);
-    const d=ctx.getImageData(0,0,W,H).data;
-    const [tr,tg,tb]=colorTarget;
-    let minX=W,minY=H,maxX=-1,maxY=-1,count=0;
-    for(let y=0;y<H;y++){
-      for(let x=0;x<W;x++){
-        const i=(y*W+x)*4;
-        const dr=d[i]-tr, dg=d[i+1]-tg, db=d[i+2]-tb;
-        if(dr*dr+dg*dg+db*db<COLOR_TOL){
-          count++;
-          if(x<minX)minX=x; if(x>maxX)maxX=x;
-          if(y<minY)minY=y; if(y>maxY)maxY=y;
-        }
-      }
-    }
-    c.width=v.videoWidth; c.height=v.videoHeight;
-    const g=c.getContext('2d');
-    g.clearRect(0,0,c.width,c.height);
-    const found=count>W*H*0.01;
-    if(found){
-      const f=v.videoWidth/W;
-      g.strokeStyle='#22c55e'; g.lineWidth=4;
-      g.strokeRect(minX*f,minY*f,(maxX-minX)*f,(maxY-minY)*f);
-      st.textContent='Colour mil gaya';
-      readout.textContent=`Area: ${Math.round(count/(W*H)*100)}%`;
-      if(Date.now()-colorBeepAt>1200){ colorBeep(); colorBeepAt=Date.now(); }
-    }else{
-      st.textContent='Scanning...';
-      readout.textContent='Selected colour abhi nahi dikh raha';
-    }
-  }
-  if(colorRunning) colorTimer=setTimeout(colorLoop,200);
-}
-function stopColorDetection(){
-  colorRunning=false;
-  if(colorTimer){ clearTimeout(colorTimer); colorTimer=null; }
-  if(colorStream){ colorStream.getTracks().forEach(t=>t.stop()); colorStream=null; }
-  document.getElementById('colorVideo').srcObject=null;
-  document.getElementById('colorFullscreen').classList.remove('active');
-  add('jarvesh','colour detection stopped');
-}
-
-// ---------- SMART MEMORY & STUDY ----------
+// MEMORY & STUDY & OBJECT & IMAGE & COLOR & PLANT & ROOM stubs preserved
 function saveJarveshMemory(){
   const v=document.getElementById('memoryInput').value.trim();
-  if(!v) return;
+  if(!v)return;
   const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  list.push(v);
-  localStorage.setItem('jarvesh_mem',JSON.stringify(list));
-  document.getElementById('memoryInput').value='';
+  list.push(v); localStorage.setItem('jarvesh_mem',JSON.stringify(list));
   showJarveshMemory();
 }
 function showJarveshMemory(){
   const list=JSON.parse(localStorage.getItem('jarvesh_mem')||'[]');
-  document.getElementById('memoryResult').textContent=list.length?list.map((x,i)=>`${i+1}. ${x}`).join('\n'):'No saved memory.';
+  document.getElementById('memoryResult').textContent=list.length?list.map((x,i)=>(i+1)+'. '+x).join('\n'):'No saved memory.';
 }
-function clearJarveshMemory(){
-  localStorage.removeItem('jarvesh_mem');
-  showJarveshMemory();
-}
+function clearJarveshMemory(){localStorage.removeItem('jarvesh_mem');showJarveshMemory();}
 function askStudyMode(){
   const q=document.getElementById('studyQuestion').value.trim();
-  if(!q) return;
+  if(!q)return;
   input.value='study: '+q;
   document.getElementById('form').requestSubmit();
 }
 
-// ---------- PLANT DOCTOR ----------
-function previewPlantImage(){
-  const f=document.getElementById('plantFile').files[0];
-  if(!f) return;
-  plantBlob=null;
-  const img=document.getElementById('plantPreview');
-  img.src=URL.createObjectURL(f);
-  img.style.display='block';
-}
-async function startPlantCamera(){
-  try{
-    plantStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
-    const v=document.getElementById('plantCameraVideo');
-    v.srcObject=plantStream; v.style.display='block';
-    await v.play();
-  }catch(e){
-    document.getElementById('plantReport').textContent='Camera open nahi hua. Permission check karo.';
-  }
-}
-function capturePlantCamera(){
-  const v=document.getElementById('plantCameraVideo');
-  const c=document.getElementById('plantCameraCanvas');
-  if(!plantStream||!v.videoWidth){
-    document.getElementById('plantReport').textContent='Pehle camera open karo.';
-    return;
-  }
-  c.width=v.videoWidth; c.height=v.videoHeight;
-  c.getContext('2d').drawImage(v,0,0);
-  c.toBlob(b=>{
-    plantBlob=b;
-    const p=document.getElementById('plantPreview');
-    p.src=URL.createObjectURL(b); p.style.display='block';
-    document.getElementById('plantReport').textContent='Photo capture ho gayi. SCAN PLANT dabao.';
-  },'image/jpeg',0.9);
-}
-function stopPlantCamera(){
-  if(plantStream){ plantStream.getTracks().forEach(t=>t.stop()); plantStream=null; }
-  document.getElementById('plantCameraVideo').style.display='none';
-}
-async function scanPlant(){
-  const f=document.getElementById('plantFile').files[0];
-  const report=document.getElementById('plantReport');
-  const fd=new FormData();
-  if(plantBlob) fd.append('file',plantBlob,'plant.jpg');
-  else if(f) fd.append('file',f);
-  else { report.textContent='Pehle image select ya capture karo.'; return; }
-  report.textContent='Scan ho raha hai...';
-  try{
-    const res=await fetch('/api/plant-scan',{method:'POST',body:fd});
-    const data=await parseJsonSafe(res);
-    if(!res.ok){ report.textContent=data.detail||'Scan failed.'; return; }
-    report.textContent=data.report||'Scan failed.';
-    if(data.image){
-      const m=document.getElementById('plantMarked');
-      m.src='data:image/jpeg;base64,'+data.image;
-      m.style.display='block';
-    }
-  }catch(e){
-    report.textContent='Plant scan error.';
-  }
-}
-function closePlantDoctor(){
-  stopPlantCamera();
-  plantBlob=null;
-  hideFeaturePanels();
-}
-function speakPlantReport(){
-  const txt=document.getElementById('plantReport').textContent;
-  say(txt);
+// DIRECT CHAT: LOGIN, SIGNUP, USERNAME SEARCH, 1-TO-1 MESSAGES
+let dmToken=localStorage.getItem('jarvesh_token')||'';
+let dmUser=localStorage.getItem('jarvesh_user')||'';
+let dmPartner='';
+let dmSocket=null;
+
+function dmStatus(text){document.getElementById('dmStatus').textContent=text;}
+
+function refreshDMView(){
+  const loggedIn=!!dmToken;
+  document.getElementById('dmAuth').style.display=loggedIn?'none':'block';
+  document.getElementById('dmMain').style.display=loggedIn?'block':'none';
+  document.getElementById('dmWhoami').textContent=loggedIn?'Logged in as @'+dmUser:'';
+  document.getElementById('dmChatBox').style.display=(loggedIn&&dmPartner)?'block':'none';
+  if(loggedIn)dmStatus(dmPartner?'Chatting with @'+dmPartner:'Search karke kisi user ko chuno.');
+  else dmStatus('Login ya signup karo.');
 }
 
-// ---------- CHAT ROOM (text) ----------
-function roomMsg(who,text){
-  const box=document.getElementById('roomMessages');
-  const d=document.createElement('div');
-  d.className='msg '+(who===roomName?'user':'bot');
-  d.innerHTML=`<div class="who">${esc(who)}</div><div>${esc(text)}</div>`;
-  box.appendChild(d);
-  box.scrollTop=box.scrollHeight;
-}
-async function createRoom(){
-  try{
-    const res=await fetch('/api/room/create',{method:'POST'});
-    const data=await parseJsonSafe(res);
-    if(!data.room_id) throw new Error('no id');
-    joinRoom(data.room_id);
-  }catch(e){
-    document.getElementById('roomStatus').textContent='Room create nahi hua.';
-  }
-}
-function roomIdFromText(v){
-  v=(v||'').trim();
-  const m=v.match(/room=([A-Za-z0-9]+)/);
-  return m?m[1]:v;
-}
-function joinRoomFromInput(){
-  const id=roomIdFromText(document.getElementById('roomJoinInput').value);
-  if(!id){ document.getElementById('roomStatus').textContent='Room ID ya link daalo.'; return; }
-  joinRoom(id);
-}
-function joinRoom(id){
-  roomName=(document.getElementById('roomName').value||'').trim().slice(0,30)||('Guest'+Math.floor(100+Math.random()*900));
-  if(roomWs){ const old=roomWs; roomWs=null; old.onclose=null; old.close(); }
-  roomId=id;
-  document.getElementById('roomSetup').style.display='none';
-  document.getElementById('roomActive').style.display='block';
-  document.getElementById('roomLinkBox').value=location.origin+'/?room='+id;
-  document.getElementById('roomInfo').textContent='Room: '+id+' · Naam: '+roomName;
-  document.getElementById('roomMessages').innerHTML='';
-  document.getElementById('roomStatus').textContent='Connecting...';
-  const proto=location.protocol==='https:'?'wss://':'ws://';
-  const ws=new WebSocket(proto+location.host+'/ws/room/'+encodeURIComponent(id));
-  roomWs=ws;
-  ws.onmessage=ev=>{
-    let m; try{ m=JSON.parse(ev.data); }catch{ return; }
-    if(m.type==='history') (m.messages||[]).forEach(x=>roomMsg(x.username,x.message));
-    else if(m.type==='message') roomMsg(m.username,m.message);
-    else if(m.type==='presence') document.getElementById('roomStatus').textContent='Connected users: '+m.count+' / 2';
-    else if(m.type==='room_full') document.getElementById('roomStatus').textContent=m.message;
-  };
-  ws.onclose=()=>{
-    if(roomWs===ws) document.getElementById('roomStatus').textContent='Room connection band ho gaya.';
-  };
-}
-function sendRoomMessage(e){
-  e.preventDefault();
-  const inp=document.getElementById('roomMessageInput');
-  const text=inp.value.trim();
-  if(!text||!roomWs||roomWs.readyState!==1) return false;
-  roomWs.send(JSON.stringify({type:'message',username:roomName,message:text}));
-  inp.value='';
-  return false;
-}
-function copyRoomLink(){
-  const el=document.getElementById('roomLinkBox');
-  el.select();
-  if(navigator.clipboard) navigator.clipboard.writeText(el.value).catch(()=>{});
-}
-function leaveRoom(){
-  if(roomWs){ const old=roomWs; roomWs=null; old.onclose=null; old.close(); }
-  roomId=null;
-  document.getElementById('roomActive').style.display='none';
-  document.getElementById('roomSetup').style.display='block';
-  document.getElementById('roomStatus').textContent='Room banao ya link se join karo. Maximum 2 users.';
-}
-function closeRoomPanel(){ hideFeaturePanels(); }
-
-// ---------- DIRECT CHAT (same backend as social.html) ----------
-function getToken(){ return localStorage.getItem(TOKEN_KEY)||''; }
-function authHeaders(extra={}){
-  const h={...extra};
-  const t=getToken();
-  if(t) h.Authorization='Bearer '+t;
-  return h;
-}
-function dmStatus(t){ document.getElementById('dmStatus').textContent=t; }
-
-async function apiJson(path,opts={}){
-  const headers=authHeaders(opts.headers||{});
-  let body;
-  if(opts.body!==undefined){
-    headers['Content-Type']='application/json';
-    body=JSON.stringify(opts.body);
-  }
-  const res=await fetch(path,{method:opts.method||'GET',headers,body});
-  const data=await parseJsonSafe(res);
-  if(!res.ok){
-    const err=new Error(data.detail||('Error '+res.status));
-    err.status=res.status;
-    throw err;
-  }
-  return data;
-}
-
-async function showDM(){
+function showDM(){
   showFeaturePanel('dmPanel');
-  if(!getToken()){ showDMAuth(); return; }
-  dmStatus('Session check ho raha hai...');
-  try{
-    dmMe=await apiJson('/api/me');
-    showDMMain();
-  }catch(e){
-    if(e.status===401) localStorage.removeItem(TOKEN_KEY);
-    showDMAuth();
-  }
+  refreshDMView();
 }
-function showDMAuth(){
-  document.getElementById('dmAuth').style.display='block';
-  document.getElementById('dmMain').style.display='none';
-  document.getElementById('dmWhoami').textContent='';
-  dmStatus('Login ya signup karo.');
-}
-function showDMMain(){
-  document.getElementById('dmAuth').style.display='none';
-  document.getElementById('dmMain').style.display='block';
-  document.getElementById('dmWhoami').textContent='Logged in as @'+dmMe.username+' ✔';
-  dmStatus('Connected.');
-  connectDMSocket();
-  loadThreads();
-  if(dmThreadTimer) clearInterval(dmThreadTimer);
-  dmThreadTimer=setInterval(loadThreads,15000);
-}
+
 async function dmAuth(mode){
   const username=document.getElementById('dmUsername').value.trim();
   const password=document.getElementById('dmPassword').value;
-  if(username.length<2||!password){ dmStatus('Username aur password daalo.'); return; }
-  const lb=document.getElementById('dmLoginBtn'), sb=document.getElementById('dmSignupBtn');
-  lb.disabled=sb.disabled=true;
-  dmStatus('Please wait...');
+  if(!username||!password){dmStatus('Username aur password dono likho.');return;}
   try{
-    const data=await apiJson('/api/'+mode,{method:'POST',body:{username,password}});
-    localStorage.setItem(TOKEN_KEY,data.token);
+    const res=await fetch('/api/'+mode,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password})
+    });
+    const data=await res.json();
+    if(!res.ok){dmStatus(data.detail||'Kuch galat ho gaya.');return;}
+
+    if(mode==='signup'){
+      dmStatus('Account ban gaya. Login ho raha hai...');
+      await dmAuth('login');
+      return;
+    }
+
+    dmToken=data.token;
+    dmUser=username;
+    localStorage.setItem('jarvesh_token',dmToken);
+    localStorage.setItem('jarvesh_user',dmUser);
     document.getElementById('dmPassword').value='';
-    dmMe=await apiJson('/api/me');
-    showDMMain();
+    refreshDMView();
   }catch(e){
-    dmStatus(e.message||'Login fail hua');
-  }finally{
-    lb.disabled=sb.disabled=false;
+    dmStatus('Server se connect nahi ho paya.');
   }
 }
-async function dmLogout(){
-  try{ await fetch('/api/logout',{method:'POST',headers:authHeaders()}); }catch(e){}
-  localStorage.removeItem(TOKEN_KEY);
-  disconnectDM();
-  dmMe=null; dmPartner=null;
-  document.getElementById('dmChatBox').style.display='none';
-  document.getElementById('dmThreads').innerHTML='';
+
+function dmLogout(){
+  if(dmSocket){dmSocket.close();dmSocket=null;}
+  dmToken='';dmUser='';dmPartner='';
+  localStorage.removeItem('jarvesh_token');
+  localStorage.removeItem('jarvesh_user');
+  document.getElementById('dmMsgs').innerHTML='';
   document.getElementById('dmResults').innerHTML='';
-  showDMAuth();
+  refreshDMView();
 }
-function disconnectDM(clearTimers=true){
-  if(dmWs){ const w=dmWs; dmWs=null; w.onclose=null; w.close(); }
-  if(dmWsTimer){ clearTimeout(dmWsTimer); dmWsTimer=null; }
-  if(clearTimers&&dmThreadTimer){ clearInterval(dmThreadTimer); dmThreadTimer=null; }
+
+async function dmSearch(){
+  const q=document.getElementById('dmSearch').value.trim();
+  if(!q)return;
+  try{
+    const res=await fetch('/api/search?q='+encodeURIComponent(q),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.status===401){dmLogout();dmStatus('Session khatam, dobara login karo.');return;}
+    const list=await res.json();
+    const box=document.getElementById('dmResults');
+    box.innerHTML='';
+    list.filter(u=>u.username.toLowerCase()!==dmUser.toLowerCase()).forEach(u=>{
+      const b=document.createElement('button');
+      b.className='btn';
+      b.textContent='@'+u.username+(u.display_name&&u.display_name!==u.username?' ('+u.display_name+')':'');
+      b.onclick=()=>openDM(u.username);
+      box.appendChild(b);
+    });
+    if(!box.children.length)box.textContent='Koi user nahi mila.';
+  }catch(e){
+    dmStatus('Search nahi ho paya.');
+  }
 }
-function connectDMSocket(){
-  disconnectDM(false);
-  const t=getToken();
-  if(!t||!dmMe) return;
-  const proto=location.protocol==='https:'?'wss://':'ws://';
-  const ws=new WebSocket(proto+location.host+'/api/ws/'+t);
-  dmWs=ws;
-  ws.onmessage=ev=>{
-    let m; try{ m=JSON.parse(ev.data); }catch{ return; }
-    if(m.error){ dmStatus(m.error); return; }
-    if(m.type==='dm'){
-      const partner=m.from===dmMe.username?m.to:m.from;
-      if(dmPartner===partner) dmBubble(m.from,m.body,m.created_at);
-      loadThreads();
-    }
-  };
-  ws.onclose=()=>{
-    if(dmWs!==ws) return;
-    dmStatus('Connection band hua, dobara jod raha hoon...');
-    dmWsTimer=setTimeout(()=>{ if(getToken()&&dmMe) connectDMSocket(); },4000);
-  };
-}
-function dmBubble(sender,body,time){
+
+function dmBubble(who,text){
   const box=document.getElementById('dmMsgs');
   const d=document.createElement('div');
-  d.className='msg '+(sender===dmMe.username?'user':'bot');
-  d.innerHTML=`<div class="who">@${esc(sender)} ✔${time?' · '+esc(time):''}</div><div>${esc(body)}</div>`;
+  d.className='msg '+(who==='you'?'user':'bot');
+  const n=document.createElement('div');
+  n.className='who';
+  n.textContent=who==='you'?'you':'@'+who;
+  const t=document.createElement('div');
+  t.textContent=text;
+  d.append(n,t);
   box.appendChild(d);
   box.scrollTop=box.scrollHeight;
 }
-function userButton(username,name,unread,last){
-  const b=document.createElement('button');
-  b.className='btn';
-  b.style.cssText='display:block;width:100%;margin:4px 0;text-align:left;background:#14243a;border:1px solid #29415e';
-  b.innerHTML=`<b>${esc(name||username)}</b> <span style="color:#7dd3fc">✔</span> <span class="muted">@${esc(username)}</span>`+
-    (unread?` <span style="background:#a83245;border-radius:10px;padding:1px 7px;font-size:11px">${unread}</span>`:'')+
-    (last?`<div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(last)}</div>`:'');
-  b.onclick=()=>openDMChat(username);
-  return b;
-}
-async function loadThreads(){
-  if(!dmMe) return;
-  try{
-    const d=await apiJson('/api/dm/threads');
-    const box=document.getElementById('dmThreads');
-    box.innerHTML='';
-    if(!d.threads.length){
-      box.innerHTML='<div class="muted">Abhi koi chat nahi. Search karke kisi ko message karo.</div>';
-      return;
-    }
-    d.threads.forEach(t=>box.appendChild(userButton(t.username,t.display_name,t.unread,t.last)));
-  }catch(e){}
-}
-async function openDMChat(username){
+
+async function openDM(username){
   dmPartner=username;
+  document.getElementById('dmMsgs').innerHTML='';
   document.getElementById('dmResults').innerHTML='';
   document.getElementById('dmChatBox').style.display='block';
-  document.getElementById('dmPartnerLabel').textContent='Chatting with @'+username+' ✔';
-  document.getElementById('dmMsgs').innerHTML='';
+  dmStatus('Chatting with @'+username);
+
   try{
-    const msgs=await apiJson('/api/messages/'+encodeURIComponent(username));
-    msgs.forEach(m=>dmBubble(m.sender,m.body,m.created_at));
-  }catch(e){
-    dmStatus(e.message);
-  }
-  loadThreads();
+    const res=await fetch('/api/messages/'+encodeURIComponent(username),{
+      headers:{'Authorization':'Bearer '+dmToken}
+    });
+    if(res.ok){
+      const list=await res.json();
+      list.forEach(m=>dmBubble(m.sender.toLowerCase()===dmUser.toLowerCase()?'you':m.sender,m.body));
+    }
+  }catch(e){}
+
+  connectDMSocket();
 }
+
+function connectDMSocket(){
+  if(dmSocket)dmSocket.close();
+  const proto=location.protocol==='https:'?'wss://':'ws://';
+  dmSocket=new WebSocket(proto+location.host+'/api/ws/'+dmToken);
+
+  dmSocket.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.error){dmStatus(m.error);return;}
+    // Message received from the partner: "to" is my username.
+    if(String(m.to).toLowerCase()===dmUser.toLowerCase()){
+      dmBubble(dmPartner,m.body);
+    }else{
+      // Echo of my own message: "to" is the partner's username.
+      dmBubble('you',m.body);
+    }
+  };
+
+  dmSocket.onclose=()=>{
+    if(dmToken)dmStatus('Connection band ho gaya. Chat dobara kholo.');
+  };
+}
+
 function sendDM(e){
   e.preventDefault();
-  const inp=document.getElementById('dmInput');
-  const body=inp.value.trim();
-  if(!body||!dmPartner) return false;
-  if(!dmWs||dmWs.readyState!==1){
+  const el=document.getElementById('dmInput');
+  const body=el.value.trim();
+  if(!body||!dmPartner)return false;
+  if(!dmSocket||dmSocket.readyState!==WebSocket.OPEN){
     dmStatus('Connect ho raha hai, thodi der baad try karo.');
     return false;
   }
-  dmWs.send(JSON.stringify({to:dmPartner,body}));
-  inp.value='';
+  dmSocket.send(JSON.stringify({to:dmPartner,body}));
+  el.value='';
   return false;
 }
-async function dmSearchUsers(){
-  const q=document.getElementById('dmSearch').value.trim();
-  const out=document.getElementById('dmResults');
-  out.innerHTML='';
-  if(!q||!dmMe) return;
-  try{
-    const list=await apiJson('/api/search?q='+encodeURIComponent(q));
-    const people=list.filter(u=>u.username!==dmMe.username);
-    if(!people.length){ out.innerHTML='<div class="muted">Koi user nahi mila.</div>'; return; }
-    people.forEach(u=>out.appendChild(userButton(u.username,u.display_name,0,'')));
-  }catch(e){
-    dmStatus(e.message);
-  }
-}
 
-// ---------- COMMAND ROUTER ----------
-async function askServer(raw){
+// COMMAND SUBMIT
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const cmd=cleanText(input.value);
+  if(!cmd)return;
+  input.value='';
+  add('you',cmd);
+
+  if(cmd.includes('parkour')){
+    add('jarvesh','Opening Parkour Rush (Endless mode, Solo & Multiplayer)...');
+    window.location.href='/parkour';
+    return;
+  }
+  if(cmd==='games'||cmd==='open games'){
+    add('jarvesh','Opening JARVESH Games section...');
+    window.location.href='/games';
+    return;
+  }
+  if(cmd.includes('body')){startBody();return;}
+  if(cmd.includes('stop body')){stopBody();return;}
+  if(cmd.includes('hand')||cmd.includes('sign')){startHand(cmd.includes('sign')?'sign':'basic');return;}
+  if(cmd.includes('stop hand')){stopHand();return;}
+  if(cmd.includes('memory')){showFeaturePanel('memoryPanel');showJarveshMemory();return;}
+  if(cmd.includes('study')){showFeaturePanel('studyPanel');return;}
+  if(cmd==='dm chat'||cmd.includes('login')||cmd.includes('direct chat')){showDM();return;}
+  if(cmd.includes('room')){showFeaturePanel('roomPanel');return;}
+  if(cmd.includes('plant')){showFeaturePanel('plantPanel');return;}
+  if(cmd.includes('color')||cmd.includes('colour')){showFeaturePanel('colorSelectPanel');return;}
+  if(cmd.includes('avatar')){showFeaturePanel('avatarPanel');return;}
+  if(cmd.includes('clear chat')){chat.innerHTML='';return;}
+
   try{
-    const res=await fetch('/api/command',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({command:raw})
-    });
-    const data=await parseJsonSafe(res);
-    const reply=data.reply||'OK';
-    add('jarvesh',reply);
-    say(reply);
+    const res=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({command:cmd})});
+    const data=await res.json();
+    add('jarvesh',data.reply||'OK');
+    say(data.reply||'OK');
   }catch(err){
     add('jarvesh','Server se connect nahi ho paya.');
   }
-}
-
-document.getElementById('form').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const raw=input.value.trim();
-  if(!raw) return;
-  input.value='';
-  add('you',raw);
-  const t=cleanText(raw);
-  if(!t) return;
-
-  // study question seedha server ko jaye
-  if(t.startsWith('study:')){ askServer(raw); return; }
-
-  if(t==='clear chat'){ chat.innerHTML=''; return; }
-  if(/^(games|open games)$/.test(t)){ add('jarvesh','Opening JARVESH Games section...'); window.location.href='/games'; return; }
-  if(t.includes('parkour')){ add('jarvesh','Opening Parkour Rush...'); window.location.href='/parkour'; return; }
-
-  // stop commands pehle, warna "stop body" bhi "body" se match ho jata
-  if(/\bstop\b.*\bbody\b/.test(t)){ stopBody(); add('jarvesh','body camera stopped'); return; }
-  if(/\bstop\b.*\bhand\b/.test(t)){ stopHand(); add('jarvesh','hand ai camera stopped'); return; }
-  if(/\bstop\b.*\bobject\b/.test(t)){ stopObjectDetection(); return; }
-  if(/\bstop\b.*\bcolou?r\b/.test(t)){ stopColorDetection(); return; }
-
-  if(/\bbody\b/.test(t)){ startBody(); return; }
-  if(/\b(hand|sign)\b/.test(t)){ startHand(t.includes('sign')?'sign':'basic'); return; }
-  if(/\bobject\b/.test(t)){ startObjectDetection(); return; }
-  if(/\bimage reader\b/.test(t)){ showFeaturePanel('imagePanel'); return; }
-  if(t==='study mode'||t==='study'){ showFeaturePanel('studyPanel'); return; }
-  if(/\bmemory\b/.test(t)){ showFeaturePanel('memoryPanel'); showJarveshMemory(); return; }
-  if(t==='dm chat'||t==='direct chat'||t.includes('login')){ showDM(); return; }
-  if(/\broom\b/.test(t)){ showFeaturePanel('roomPanel'); return; }
-  if(/\bplant\b/.test(t)){ showFeaturePanel('plantPanel'); return; }
-  if(/\bcolou?r\b/.test(t)){ showFeaturePanel('colorSelectPanel'); return; }
-  if(/\bavatar\b/.test(t)){ showFeaturePanel('avatarPanel'); return; }
-
-  askServer(raw);
 });
 
-// ---------- MIC ----------
+// MIC
 const micBtn=document.getElementById('mic');
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function scheduleMicRestart(delay){
-  clearTimeout(restartTimer);
-  restartTimer=setTimeout(()=>{
-    if(micEnabled&&!isSpeaking&&rec&&!micBusy){
-      try{ rec.start(); micBusy=true; }catch(e){}
-    }
-  },delay||600);
-}
 if(SR){
-  rec=new SR();
-  rec.lang='en-IN';
-  rec.interimResults=false;
+  rec=new SR(); rec.lang='en-IN'; rec.interimResults=false;
   rec.onresult=ev=>{
-    input.value=ev.results[0][0].transcript;
+    const txt=ev.results[0][0].transcript;
+    input.value=txt;
     document.getElementById('form').requestSubmit();
   };
-  rec.onend=()=>{ micBusy=false; if(micEnabled&&!isSpeaking) scheduleMicRestart(500); };
+  rec.onend=()=>{micBusy=false;if(micEnabled&&!isSpeaking)scheduleMicRestart(500);};
   micBtn.onclick=()=>{
     micEnabled=!micEnabled;
     micBtn.textContent=micEnabled?'STOP MIC':'START MIC';
-    if(micEnabled){ try{ rec.start(); micBusy=true; }catch(e){} }
-    else{ clearTimeout(restartTimer); try{ rec.stop(); }catch(e){} }
+    if(micEnabled){try{rec.start();micBusy=true;}catch(e){}}
+    else{clearTimeout(restartTimer);try{rec.stop();}catch(e){}}
   };
-}else{
-  micBtn.disabled=true;
-  micBtn.textContent='MIC NOT SUPPORTED';
 }
-
-// ---------- START ----------
-(function initFromLink(){
-  const params=new URLSearchParams(location.search);
-  const roomParam=params.get('room');
-  if(roomParam){
-    showFeaturePanel('roomPanel');
-    joinRoom(roomIdFromText(roomParam));
-  }
-})();
-setColorTarget(COLOR_HEX.red,'red');
 </script>
 </body>
 </html>
