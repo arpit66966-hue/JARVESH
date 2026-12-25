@@ -21,7 +21,7 @@ except ImportError:
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
 COOKIE_NAME = "jarvesh_token"
 MAX_TEXT = 1000
-MAX_POST_IMAGE = 1_500_000   # data URL characters (lagbhag 1 MB image)
+MAX_POST_IMAGE = 1_500_000
 MAX_AVATAR = 400_000
 ALLOWED_SIGNAL_TYPES = {"offer", "answer", "candidate", "decline", "end"}
 
@@ -149,6 +149,13 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 read_at TIMESTAMP NULL
             )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                id SERIAL PRIMARY KEY,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )""")
 
         # Purane database ke liye missing columns add karein.
         for stmt in [
@@ -159,6 +166,11 @@ def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT",
             "ALTER TABLE posts ADD COLUMN IF NOT EXISTS image TEXT",
             "ALTER TABLE posts ALTER COLUMN content DROP NOT NULL",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS actor_id INTEGER",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id INTEGER",
+            "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE dms ADD COLUMN IF NOT EXISTS read_at TIMESTAMP NULL",
         ]:
             conn.execute(stmt)
 
@@ -511,7 +523,6 @@ def list_following(username: str, user: dict = Depends(get_current_user)):
     return {"users": [_verified(r) for r in rows]}
 
 
-# index.html ka DM search plain array expect karta hai.
 @router.get("/search")
 def search_users(q: str = "", user: dict = Depends(get_current_user)):
     q = (q or "").strip().lower()
@@ -695,6 +706,40 @@ def mark_read(user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
+# ---------------- GLOBAL CHAT ----------------
+
+@router.get("/messages/global")
+def get_global_messages(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.id, m.sender_id, m.content,
+                   TO_CHAR(m.created_at, 'DD Mon HH24:MI') AS created_at,
+                   u.username
+            FROM messages m JOIN users u ON u.id = m.sender_id
+            ORDER BY m.id DESC LIMIT 100
+            """
+        ).fetchall()
+    return {"messages": [_verified(r) for r in reversed(rows)]}
+
+
+@router.post("/messages/global", status_code=201)
+def send_global_message(payload: TextPayload, user: dict = Depends(get_current_user)):
+    content = payload.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO messages (sender_id, content) VALUES (%s, %s)
+            RETURNING id, sender_id, content, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
+            """,
+            (user["id"], content),
+        ).fetchone()
+        conn.commit()
+    return {"message": {**dict(row), "username": user["username"], "verified": True}}
+
+
 # ---------------- DIRECT MESSAGES ----------------
 
 def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body: str) -> dict:
@@ -777,7 +822,6 @@ def dm_threads(user: dict = Depends(get_current_user)):
     return {"threads": list(threads.values())}
 
 
-# index.html bhi isi route ko DM history ke liye call karta hai (plain array).
 @router.get("/messages/{username}")
 def dm_history(username: str, user: dict = Depends(get_current_user)):
     me_id = user["id"]
@@ -803,6 +847,15 @@ def dm_history(username: str, user: dict = Depends(get_current_user)):
         )
         conn.commit()
     return [dict(r) for r in reversed(rows)]
+
+
+@router.post("/dm/{username}", status_code=201)
+async def send_dm(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
+    result = await asyncio.to_thread(_save_dm, user["id"], user["username"], username, payload.content)
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result["error"])
+    await _deliver_dm(result)
+    return {"message": {"sender": user["username"], "body": result["body"], "created_at": result["created_at"]}}
 
 
 # ---------------- LIVE SOCKET: DM + CALL SIGNALING ----------------
