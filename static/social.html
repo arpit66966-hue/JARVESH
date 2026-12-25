@@ -25,6 +25,8 @@ textarea{resize:vertical;min-height:70px}
 .btn.ok{background:var(--ok)}
 .btn.danger{background:#b91c1c}
 .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn:disabled{opacity:.6;cursor:not-allowed}
 .row{display:flex;gap:8px;align-items:center}
 .muted{color:var(--muted);font-size:13px}
 .tick{color:var(--tick);margin-left:4px;font-weight:800}
@@ -101,7 +103,7 @@ textarea{resize:vertical;min-height:70px}
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:8px">
           <b>Direct Messages</b>
-          <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="loadThreads()">Refresh</button>
+          <button class="btn ghost sm" onclick="loadThreads()">Refresh</button>
         </div>
         <input id="dmSearch" placeholder="Naya chat: username search" style="margin-bottom:8px">
         <div id="dmSearchRes"></div>
@@ -126,7 +128,7 @@ textarea{resize:vertical;min-height:70px}
   <div class="modal">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <b id="listTitle">Users</b>
-      <button class="btn ghost" style="padding:4px 10px" onclick="closeListModal()">✕</button>
+      <button class="btn ghost sm" onclick="closeListModal()">✕</button>
     </div>
     <div id="listBody"></div>
   </div>
@@ -151,17 +153,23 @@ const KEY = "jarvesh_token";
 const token = () => localStorage.getItem(KEY) || "";
 const enc = s => encodeURIComponent(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeImgSrc = src => {
+  const s = String(src || "").trim();
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  return "";
+};
 
-let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null, searchTimer, wsRetryTimer = null;
+let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
+let searchTimer, dmSearchTimer, wsRetryTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
+let myFollowingSet = new Set(), myFollowersSet = new Set();
 const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 const tickHtml = u => (u && u.verified !== false) ? '<span class="tick" title="Verified">✔</span>' : '';
 
 function apiUrl(path) {
-  if (API_BASE) return API_BASE.replace(/\/+$/, "") + "/api" + path;
-  return "/api" + path;
+  return (API_BASE ? API_BASE.replace(/\/+$/, "") : "") + "/api" + path;
 }
 
 function setWSStatus(state) {
@@ -177,7 +185,7 @@ async function api(path, opts = {}) {
   const headers = {};
   if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.body); }
   if (token()) headers.Authorization = "Bearer " + token();
-  const res = await fetch(apiUrl(path), { ...opts, headers });
+  const res = await fetch(apiUrl(path), { ...opts, headers, credentials: "include" });
   if (res.status === 401 && path !== "/login" && path !== "/signup") { logout(); throw new Error("login"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Error " + res.status);
@@ -186,22 +194,25 @@ async function api(path, opts = {}) {
 
 function av(u, big) {
   const name = u.display_name || u.username || "?";
-  const inner = u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : esc(name.charAt(0).toUpperCase());
+  const src = safeImgSrc(u.avatar);
+  const inner = src ? `<img src="${esc(src)}" alt="">` : esc(name.charAt(0).toUpperCase());
   return `<div class="av${big ? " big" : ""}" data-act="profile" data-u="${esc(u.username)}">${inner}</div>`;
 }
 
 function resizeImage(file, max, quality) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const url = URL.createObjectURL(file);
     img.onload = () => {
+      URL.revokeObjectURL(url);
       const s = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL("image/jpeg", quality));
     };
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    img.onerror = err => { URL.revokeObjectURL(url); reject(err); };
+    img.src = url;
   });
 }
 
@@ -211,6 +222,25 @@ async function refreshBadges() {
     const n = await api("/notifications"); setBadge("bNotif", n.unread);
     const t = await api("/dm/threads"); setBadge("bMsg", t.threads.reduce((a, x) => a + (x.unread || 0), 0));
   } catch (e) {}
+}
+
+async function syncFollowSets() {
+  if (!me) return;
+  try {
+    const [ing, ers] = await Promise.all([
+      api("/following/" + enc(me.username)),
+      api("/followers/" + enc(me.username))
+    ]);
+    myFollowingSet = new Set((ing.users || []).map(x => x.username));
+    myFollowersSet = new Set((ers.users || []).map(x => x.username));
+  } catch (e) {}
+}
+
+function followBtnHtml(username, isFollowing, followsMe, small = false) {
+  const cls = small ? "btn sm" : "btn";
+  if (isFollowing) return `<button class="${cls} ghost" data-act="unfollow" data-u="${esc(username)}">Following ✓</button>`;
+  if (followsMe) return `<button class="${cls} ok" data-act="follow" data-u="${esc(username)}">Follow Back</button>`;
+  return `<button class="${cls}" data-act="follow" data-u="${esc(username)}">Follow</button>`;
 }
 
 const VIEWS = ["feed", "search", "create", "alerts", "messages", "profile"];
@@ -230,28 +260,41 @@ function refreshCurrent() {
   else if (currentView === "profile" && profileUser) renderProfile(profileUser);
 }
 
+function notifyParentAuth(t) {
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: "jarvesh_auth", token: t || null }, "*"); } catch (e) {}
+  }
+}
+
 async function authAction(mode) {
   const username = $("authUser").value.trim(), password = $("authPass").value, msg = $("authMsg");
   if (!username || !password) { msg.textContent = "Username aur password dono daalo."; return; }
   msg.textContent = "Please wait...";
   try {
     const d = await api("/" + mode, { method: "POST", body: { username, password } });
-    localStorage.setItem(KEY, d.token); $("authPass").value = ""; msg.textContent = "";
+    localStorage.setItem(KEY, d.token);
+    notifyParentAuth(d.token);
+    $("authPass").value = ""; msg.textContent = "";
     await afterLogin();
   } catch (e) { msg.textContent = e.message; }
 }
 
 async function afterLogin() {
   me = await api("/me");
+  await syncFollowSets();
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden"); $("nav").classList.remove("hidden"); $("logoutBtn").classList.remove("hidden");
   setWSStatus("reconnecting"); connectWS(); show("feed"); refreshBadges();
+  const pendingDm = sessionStorage.getItem("jarvesh_pending_dm");
+  if (pendingDm) { sessionStorage.removeItem("jarvesh_pending_dm"); openChat(pendingDm); }
 }
 
 function logout() {
-  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() } }).catch(() => {});
-  localStorage.removeItem(KEY); clearTimeout(wsRetryTimer);
+  if (token()) fetch(apiUrl("/logout"), { method: "POST", headers: { Authorization: "Bearer " + token() }, credentials: "include" }).catch(() => {});
+  localStorage.removeItem(KEY);
+  notifyParentAuth(null);
+  clearTimeout(wsRetryTimer);
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  endCall(false); seenMsgIds.clear(); me = null; dmPartner = null;
+  endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); me = null; dmPartner = null;
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
   $("app").classList.add("hidden"); $("nav").classList.add("hidden"); $("logoutBtn").classList.add("hidden"); $("auth").classList.remove("hidden");
 }
@@ -265,14 +308,18 @@ async function loadFeed() {
 }
 
 function postCard(p) {
+  const imgSrc = safeImgSrc(p.image);
+  const inlineFollow = (me && p.username !== me.username)
+    ? followBtnHtml(p.username, myFollowingSet.has(p.username), myFollowersSet.has(p.username), true)
+    : "";
   return `
   <article class="card">
     <div class="row" style="justify-content:space-between">
       <div class="row">${av(p)}<div><span class="name" data-act="profile" data-u="${esc(p.username)}">${esc(p.display_name)}</span>${tickHtml(p)}<div class="muted">@${esc(p.username)} · ${esc(p.created_at)}</div></div></div>
-      ${p.can_delete ? `<button class="btn danger" onclick="deletePost(${p.id})">Delete</button>` : ""}
+      <div class="row">${inlineFollow}${p.can_delete ? `<button class="btn danger sm" onclick="deletePost(${p.id})">Delete</button>` : ""}</div>
     </div>
     ${p.content ? `<div style="white-space:pre-wrap;margin-top:10px">${esc(p.content)}</div>` : ""}
-    ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="">` : ""}
+    ${imgSrc ? `<img class="post-img" src="${esc(imgSrc)}" alt="">` : ""}
     <div class="actions">
       <button class="${p.liked_by_me ? "liked" : ""}" onclick="toggleLike(${p.id})">${p.liked_by_me ? "♥" : "♡"} ${p.like_count}</button>
       <button onclick="toggleComments(${p.id})">💬 ${p.comment_count}</button>
@@ -300,7 +347,7 @@ async function toggleComments(id) { const box = $("cm-" + id); box.classList.tog
 async function loadComments(id) {
   const box = $("cm-" + id), d = await api(`/posts/${id}/comments`);
   box.innerHTML = d.comments.map(c => `
-    <div class="comment">${av(c)}<div class="txt"><span class="name" data-act="profile" data-u="${esc(c.username)}">${esc(c.display_name)}</span>${tickHtml(c)} <span class="muted">${esc(c.created_at)}</span>${c.can_delete ? `<button class="btn ghost" style="padding:1px 7px;font-size:11px;margin-left:6px" onclick="deleteComment(${c.id},${id})">x</button>` : ""}<div>${esc(c.content)}</div></div></div>
+    <div class="comment">${av(c)}<div class="txt"><span class="name" data-act="profile" data-u="${esc(c.username)}">${esc(c.display_name)}</span>${tickHtml(c)} <span class="muted">${esc(c.created_at)}</span>${c.can_delete ? `<button class="btn ghost sm" style="margin-left:6px" onclick="deleteComment(${c.id},${id})">x</button>` : ""}<div>${esc(c.content)}</div></div></div>
   `).join("") + `<div class="row" style="margin-top:8px"><input id="ci-${id}" maxlength="300" placeholder="Comment likho..."><button class="btn" onclick="addComment(${id})">Send</button></div>`;
 }
 async function addComment(id) { const content = $("ci-" + id).value.trim(); if (!content) return; await api(`/posts/${id}/comments`, { method: "POST", body: { content } }); await loadComments(id); }
@@ -313,15 +360,16 @@ async function renderProfile(username) {
     const u = await api("/users/" + enc(username)), posts = await api("/users/" + enc(username) + "/posts");
     let actions = "";
     if (!u.is_me) {
-      actions = u.is_following ? `<button class="btn ghost" data-act="unfollow" data-u="${esc(u.username)}">Following ✓</button>` : `<button class="btn" data-act="follow" data-u="${esc(u.username)}">Follow</button>`;
+      actions = followBtnHtml(u.username, u.is_following, myFollowersSet.has(u.username), false);
       actions += ` <button class="btn ok" data-act="message" data-u="${esc(u.username)}">Message</button>`;
     }
+    const relTag = (!u.is_me && myFollowersSet.has(u.username)) ? '<span class="pill" style="margin-left:8px">Follows you</span>' : "";
     box.innerHTML = `
       <div class="card"><div class="row" style="gap:18px;align-items:flex-start;flex-wrap:wrap">${av(u, true)}<div style="flex:1;min-width:200px">
-        <div style="font-size:20px;font-weight:800">${esc(u.display_name)}${tickHtml(u)}</div>
+        <div style="font-size:20px;font-weight:800">${esc(u.display_name)}${tickHtml(u)}${relTag}</div>
         <div class="muted">@${esc(u.username)}</div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(u.bio)}</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><span><b>${u.posts}</b> posts</span><button class="btn ghost" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button><button class="btn ghost" data-act="following" data-u="${esc(u.username)}">${u.following} following</button></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><span><b>${u.posts}</b> posts</span><button class="btn ghost sm" data-act="followers" data-u="${esc(u.username)}">${u.followers} followers</button><button class="btn ghost sm" data-act="following" data-u="${esc(u.username)}">${u.following} following</button></div>
         <div class="row" style="margin-top:10px;flex-wrap:wrap">${actions}</div>
       </div></div></div>
       ${u.is_me ? editBox(u) : ""}
@@ -352,15 +400,30 @@ function closeListModal() { $("listModal").classList.add("hidden"); }
 async function showUsersModal(kind, username) {
   const d = await api(`/${kind}/${enc(username)}`);
   $("listTitle").textContent = kind === "followers" ? "Followers" : "Following";
-  $("listBody").innerHTML = (d.users || []).map(userRow).join("") || '<div class="muted">Koi nahi.</div>';
+  $("listBody").innerHTML = (d.users || []).map(u => {
+    const btn = (me && u.username !== me.username)
+      ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true)
+      : "";
+    return `<div class="thread" style="justify-content:space-between"><div class="row" data-act="profile" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>${btn}</div>`;
+  }).join("") || '<div class="muted">Koi nahi.</div>';
   $("listModal").classList.remove("hidden");
 }
-function userRow(u) { return `<div class="thread" data-act="profile" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`; }
+function userRow(u) {
+  const btn = (me && u.username !== me.username)
+    ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true)
+    : "";
+  return `<div class="card row" style="justify-content:space-between"><div class="row" data-act="profile" data-u="${esc(u.username)}" style="cursor:pointer">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>${btn}</div>`;
+}
 
 async function loadAlerts() {
   const d = await api("/notifications");
   const text = { follow: "ne aapko follow kiya", like: "ne aapki post like ki", comment: "ne aapki post par comment kiya" };
-  $("alertList").innerHTML = d.notifications.map(n => `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar })}<div style="flex:1"><b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}<div class="muted">${esc(n.created_at)}</div></div></div>`).join("") || '<div class="card muted">Koi notification nahi.</div>';
+  $("alertList").innerHTML = d.notifications.map(n => {
+    const fb = (n.kind === "follow" && me && n.actor !== me.username)
+      ? followBtnHtml(n.actor, myFollowingSet.has(n.actor), true, true)
+      : "";
+    return `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar })}<div style="flex:1"><b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}<div class="muted">${esc(n.created_at)}</div></div>${fb}</div>`;
+  }).join("") || '<div class="card muted">Koi notification nahi.</div>';
   if (d.unread) await api("/notifications/read", { method: "POST" });
   setBadge("bNotif", 0);
 }
@@ -371,12 +434,15 @@ async function loadThreads() {
 }
 
 async function openChat(username) {
-  show("messages"); dmPartner = username; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
-  const p = await api("/users/" + enc(username)), pane = $("chatPane");
+  const clean = String(username || "").trim().toLowerCase();
+  if (!clean) return;
+  show("messages"); dmPartner = clean; $("dmSearch").value = ""; $("dmSearchRes").innerHTML = "";
+  const p = await api("/users/" + enc(clean)), pane = $("chatPane");
   pane.classList.remove("hidden");
-  pane.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row">${av(p)}<div><b>${esc(p.display_name)}</b>${tickHtml(p)}<div class="muted">@${esc(p.username)}</div></div></div><div class="row"><button class="btn ok" onclick="startCall('voice')">📞</button><button class="btn ok" onclick="startCall('video')">🎥</button></div></div><div id="chatbox" class="chatbox"></div><form class="row" style="margin-top:8px" onsubmit="sendDM(event)"><input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off"><button id="dmSendBtn" class="btn">Send</button></form></div>`;
-  const msgs = await api("/messages/" + enc(username));
+  pane.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row">${av(p)}<div><b>${esc(p.display_name)}</b>${tickHtml(p)}<div class="muted">@${esc(p.username)}</div></div></div><div class="row"><button class="btn ok sm" onclick="startCall('voice')">📞</button><button class="btn ok sm" onclick="startCall('video')">🎥</button></div></div><div id="chatbox" class="chatbox"></div><form class="row" style="margin-top:8px" onsubmit="sendDM(event)"><input id="dmInput" maxlength="1000" placeholder="Message likho" autocomplete="off"><button id="dmSendBtn" class="btn">Send</button></form></div>`;
+  const msgs = await api("/messages/" + enc(clean));
   msgs.forEach(m => bubble(m.sender, m.body, m.created_at, m.id, Boolean(m.read_at)));
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "read", to: clean }));
   $("dmInput").focus(); loadThreads(); refreshBadges();
 }
 
@@ -395,12 +461,18 @@ async function sendDM(e) {
   e.preventDefault();
   const el = $("dmInput"), btn = $("dmSendBtn"), body = el.value.trim();
   if (!body || !dmPartner) return;
-  if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ to: dmPartner, body })); el.value = ""; return; }
   btn.disabled = true;
   try {
     const res = await api("/messages/" + enc(dmPartner), { method: "POST", body: { body } });
-    bubble(me.username, body, res.created_at || "Just now", res.id, false); el.value = ""; loadThreads();
-  } catch (err) { alert("Message send nahi hua: " + err.message); } finally { btn.disabled = false; }
+    bubble(me.username, body, res.created_at || "Just now", res.id, false);
+    el.value = "";
+    loadThreads();
+  } catch (err) {
+    alert("Message send nahi hua: " + err.message);
+  } finally {
+    btn.disabled = false;
+    el.focus();
+  }
 }
 
 function connectWS() {
@@ -414,8 +486,15 @@ function connectWS() {
     if (m.error) { alert(m.error); return; }
     if (m.type === "dm") {
       const partner = m.from === me.username ? m.to : m.from;
-      if (currentView === "messages" && dmPartner === partner) bubble(m.from, m.body, m.created_at, m.id, false);
+      if (currentView === "messages" && dmPartner === partner) {
+        bubble(m.from, m.body, m.created_at, m.id, false);
+        if (m.from !== me.username && sock.readyState === 1) sock.send(JSON.stringify({ type: "read", to: partner }));
+      }
       if (currentView === "messages") loadThreads(); refreshBadges();
+    } else if (m.type === "read" && currentView === "messages" && dmPartner === m.by) {
+      document.querySelectorAll("#chatbox .bubble.me .meta").forEach(el => {
+        if (!el.textContent.includes("Seen")) el.textContent = el.textContent ? el.textContent.replace("Sent", "Seen") : "Seen";
+      });
     } else if (m.type === "signal") onSignal(m);
   };
   sock.onclose = () => { if (ws === sock) { ws = null; setWSStatus("reconnecting"); } if (token()) wsRetryTimer = setTimeout(connectWS, 4000); };
@@ -467,16 +546,31 @@ async function runSearch(query, target, renderFn) {
   target.innerHTML = list.map(renderFn).join("") || '<div class="card muted">Koi user nahi mila.</div>';
 }
 $("searchQ").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("searchQ").value, $("searchRes"), userRow), 300); });
-$("dmSearch").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
+$("dmSearch").addEventListener("input", () => { clearTimeout(dmSearchTimer); dmSearchTimer = setTimeout(() => runSearch($("dmSearch").value, $("dmSearchRes"), u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`), 300); });
 
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const u = el.dataset.u, act = el.dataset.act;
   try {
     closeListModal();
-    if (act === "profile") openProfile(u); else if (act === "message") openChat(u);
-    else if (act === "follow") { await api("/follow/" + enc(u), { method: "POST" }); renderProfile(u); }
-    else if (act === "unfollow") { await api("/follow/" + enc(u), { method: "DELETE" }); renderProfile(u); }
+    if (act === "profile") openProfile(u);
+    else if (act === "message") openChat(u);
+    else if (act === "follow") {
+      await api("/follow/" + enc(u), { method: "POST" });
+      await syncFollowSets();
+      if (currentView === "profile") renderProfile(profileUser || u);
+      else if (currentView === "alerts") loadAlerts();
+      else if (currentView === "search") runSearch($("searchQ").value, $("searchRes"), userRow);
+      else if (currentView === "feed") loadFeed();
+    }
+    else if (act === "unfollow") {
+      await api("/follow/" + enc(u), { method: "DELETE" });
+      await syncFollowSets();
+      if (currentView === "profile") renderProfile(profileUser || u);
+      else if (currentView === "alerts") loadAlerts();
+      else if (currentView === "search") runSearch($("searchQ").value, $("searchRes"), userRow);
+      else if (currentView === "feed") loadFeed();
+    }
     else if (act === "followers" || act === "following") showUsersModal(act, u);
   } catch (err) { if (err.message !== "login") alert(err.message); }
 });
@@ -488,6 +582,17 @@ document.addEventListener("change", async e => {
     else if (e.target.id === "pAvatar") { pendingAvatar = await resizeImage(f, 256, 0.85); $("pHint").textContent = "PFP ready, Save dabayein"; }
   } catch (err) { alert("Photo load nahi hui"); }
 });
+
+window.addEventListener("message", ev => {
+  const d = ev.data;
+  if (!d || d.type !== "jarvesh_open_dm" || !d.username) return;
+  const target = String(d.username).trim().toLowerCase();
+  if (me) openChat(target);
+  else sessionStorage.setItem("jarvesh_pending_dm", target);
+});
+
+const toParam = (new URLSearchParams(location.search).get("to") || "").trim().toLowerCase();
+if (toParam) sessionStorage.setItem("jarvesh_pending_dm", toParam);
 
 setInterval(() => { if (token() && me) refreshBadges(); }, 20000);
 if (token()) afterLogin().catch(() => {});
