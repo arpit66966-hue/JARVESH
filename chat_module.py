@@ -199,7 +199,11 @@ def init_db():
                     WHERE table_schema = 'public' AND table_name = 'follows' AND column_name = 'followee_id'
                 ) THEN
                     EXECUTE 'UPDATE follows SET following_id = followee_id WHERE following_id IS NULL';
-                    EXECUTE 'ALTER TABLE follows ALTER COLUMN followee_id DROP NOT NULL';
+                    BEGIN
+                        EXECUTE 'ALTER TABLE follows ALTER COLUMN followee_id DROP NOT NULL';
+                    EXCEPTION WHEN OTHERS THEN
+                        NULL;
+                    END;
                 END IF;
             END $$;
         """)
@@ -214,7 +218,11 @@ def init_db():
                       AND is_nullable = 'NO'
                       AND column_name NOT IN ('id', 'username', 'password_hash', 'verified', 'created_at')
                 LOOP
-                    EXECUTE format('ALTER TABLE users ALTER COLUMN %I DROP NOT NULL', r.column_name);
+                    BEGIN
+                        EXECUTE format('ALTER TABLE users ALTER COLUMN %I DROP NOT NULL', r.column_name);
+                    EXCEPTION WHEN OTHERS THEN
+                        NULL;
+                    END;
                 END LOOP;
             END $$;
         """)
