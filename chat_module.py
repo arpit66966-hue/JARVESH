@@ -6,8 +6,8 @@ import secrets
 from typing import Optional
 
 from fastapi import (
-    APIRouter, Depends, HTTPException, Request, Response,
-    WebSocket, WebSocketDisconnect,
+    APIRouter, Depends, HTTPException, Query, Request, Response,
+    WebSocket, WebSocketDisconnect, status,
 )
 from pydantic import BaseModel, Field
 import psycopg
@@ -31,7 +31,7 @@ ws_clients: dict[int, set] = {}
 
 USER_COLS = (
     "u.id, u.username, COALESCE(u.display_name, u.username) AS display_name, "
-    "COALESCE(u.bio, '') AS bio, u.avatar"
+    "COALESCE(u.bio, '') AS bio, u.avatar, COALESCE(u.verified, FALSE) AS verified"
 )
 
 
@@ -142,6 +142,7 @@ def init_db():
                 sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 content TEXT NOT NULL,
+                reply_to_id INTEGER NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 read_at TIMESTAMP NULL
             )""")
@@ -170,6 +171,7 @@ def init_db():
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id INTEGER",
             "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE dms ADD COLUMN IF NOT EXISTS reply_to_id INTEGER NULL",
             "ALTER TABLE dms ADD COLUMN IF NOT EXISTS read_at TIMESTAMP NULL",
         ]:
             conn.execute(stmt)
@@ -252,6 +254,17 @@ class PostCreate(BaseModel):
 class TextPayload(BaseModel):
     content: Optional[str] = Field(None, max_length=MAX_TEXT)
     body: Optional[str] = Field(None, max_length=MAX_TEXT)
+    reply_to_id: Optional[int] = None
+
+
+class DmEditPayload(BaseModel):
+    content: str = Field(..., min_length=1, max_length=MAX_TEXT)
+
+
+class SignalPayload(BaseModel):
+    to: str = Field(..., min_length=2, max_length=40)
+    kind: str = Field(..., min_length=2, max_length=20)
+    data: Optional[dict] = None
 
 
 class ProfileUpdate(BaseModel):
@@ -262,7 +275,7 @@ class ProfileUpdate(BaseModel):
 
 def _verified(row) -> dict:
     d = dict(row)
-    d["verified"] = True
+    d["verified"] = bool(d.get("verified"))
     return d
 
 
@@ -286,7 +299,8 @@ def _user_from_token(token: str) -> Optional[dict]:
     with get_conn() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.username, COALESCE(u.display_name, u.username) AS display_name
+            SELECT u.id, u.username, COALESCE(u.display_name, u.username) AS display_name,
+                   COALESCE(u.verified, FALSE) AS verified
             FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.token = %s LIMIT 1
             """,
@@ -326,6 +340,7 @@ POST_SQL = """
 SELECT p.id, p.user_id, COALESCE(p.content, '') AS content, p.image,
        TO_CHAR(p.created_at, 'DD Mon HH24:MI') AS created_at,
        u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar,
+       COALESCE(u.verified, FALSE) AS verified,
        (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.id) AS like_count,
        (SELECT COUNT(*) FROM comments c WHERE c.post_id = p.id) AS comment_count,
        EXISTS (SELECT 1 FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = %s) AS liked_by_me
@@ -364,19 +379,22 @@ def signup(payload: AuthPayload, response: Response):
         if conn.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)).fetchone():
             raise HTTPException(status_code=409, detail="Username already exists")
         insert_cols = ["username", "display_name", "password_hash", "verified"]
-        insert_vals = [username, username, pw_hash, True]
+        insert_vals = [username, username, pw_hash, False]
         if "password" in cols:
             insert_cols.insert(3, "password")
             insert_vals.insert(3, pw_hash)
         user = conn.execute(
             f"INSERT INTO users ({', '.join(insert_cols)}) "
-            f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username",
+            f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username, COALESCE(verified, FALSE) AS verified",
             tuple(insert_vals),
         ).fetchone()
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
     _set_auth_cookie(response, token)
-    return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
+    return {
+        "token": token,
+        "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"])},
+    }
 
 
 @router.post("/login")
@@ -385,6 +403,8 @@ def login(payload: AuthPayload, response: Response):
     with get_conn() as conn:
         cols = _get_user_columns(conn)
         select_cols = ["id", "username"]
+        if "verified" in cols:
+            select_cols.append("COALESCE(verified, FALSE) AS verified")
         if "password_hash" in cols:
             select_cols.append("password_hash")
         if "password" in cols:
@@ -394,18 +414,11 @@ def login(payload: AuthPayload, response: Response):
             (username,),
         ).fetchone()
         if not user:
-            print(f"[AUTH_DEBUG] user not found: {username}", flush=True)
             raise HTTPException(status_code=401, detail="User nahi mila, pehle signup karo")
         stored = (user.get("password_hash") or user.get("password") or "").strip()
         if not stored:
-            print(f"[AUTH_DEBUG] empty password id={user['id']} user={user['username']}", flush=True)
             raise HTTPException(status_code=401, detail="Is account ka password DB mein set nahi hai")
         if not _verify_stored_password(payload.password, stored):
-            print(
-                f"[AUTH_DEBUG] mismatch id={user['id']} pw_len={len(payload.password)} "
-                f"stored_len={len(stored)} prefix={stored[:10]}",
-                flush=True,
-            )
             raise HTTPException(status_code=401, detail="Password galat hai")
         if "password_hash" in cols and not user.get("password_hash"):
             conn.execute(
@@ -416,7 +429,10 @@ def login(payload: AuthPayload, response: Response):
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
         conn.commit()
     _set_auth_cookie(response, token)
-    return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": True}}
+    return {
+        "token": token,
+        "user": {"id": user["id"], "username": user["username"], "verified": bool(user.get("verified"))},
+    }
 
 
 @router.post("/logout")
@@ -547,7 +563,8 @@ def search_users(q: str = "", user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name, u.avatar
+            SELECT u.username, COALESCE(u.display_name, u.username) AS display_name,
+                   u.avatar, COALESCE(u.verified, FALSE) AS verified
             FROM users u
             WHERE LOWER(u.username) LIKE %s OR LOWER(COALESCE(u.display_name, '')) LIKE %s
             ORDER BY u.username LIMIT 20
@@ -622,7 +639,8 @@ def list_comments(post_id: int, user: dict = Depends(get_current_user)):
             SELECT c.id AS comment_id, c.content,
                    TO_CHAR(c.created_at, 'DD Mon HH24:MI') AS created_at,
                    u.id AS author_id, u.username,
-                   COALESCE(u.display_name, u.username) AS display_name, u.avatar
+                   COALESCE(u.display_name, u.username) AS display_name, u.avatar,
+                   COALESCE(u.verified, FALSE) AS verified
             FROM comments c JOIN users u ON u.id = c.user_id
             WHERE c.post_id = %s ORDER BY c.id ASC LIMIT 200
             """,
@@ -632,7 +650,7 @@ def list_comments(post_id: int, user: dict = Depends(get_current_user)):
         {
             "id": r["comment_id"], "content": r["content"], "created_at": r["created_at"],
             "username": r["username"], "display_name": r["display_name"], "avatar": r["avatar"],
-            "verified": True, "can_delete": r["author_id"] == user["id"],
+            "verified": bool(r["verified"]), "can_delete": r["author_id"] == user["id"],
         }
         for r in rows
     ]}
@@ -677,7 +695,7 @@ def get_notifications(user: dict = Depends(get_current_user)):
             SELECT n.id, n.kind, n.ref_id, n.is_read,
                    TO_CHAR(n.created_at, 'DD Mon HH24:MI') AS created_at,
                    u.username AS actor, COALESCE(u.display_name, u.username) AS actor_name,
-                   u.avatar AS actor_avatar
+                   u.avatar AS actor_avatar, COALESCE(u.verified, FALSE) AS actor_verified
             FROM notifications n JOIN users u ON u.id = n.actor_id
             WHERE n.user_id = %s ORDER BY n.id DESC LIMIT 50
             """,
@@ -698,7 +716,36 @@ def mark_read(user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
-def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body: str) -> dict:
+async def _ws_send_user(user_id: int, payload: dict):
+    sockets = ws_clients.get(user_id)
+    if not sockets:
+        return
+    for sock in list(sockets):
+        try:
+            await sock.send_json(payload)
+        except Exception:
+            sockets.discard(sock)
+
+
+async def _broadcast_presence(user_id: int, username: str, online: bool):
+    payload = {"type": "presence", "user": username, "online": online}
+    for uid, sockets in list(ws_clients.items()):
+        if uid == user_id:
+            continue
+        for sock in list(sockets):
+            try:
+                await sock.send_json(payload)
+            except Exception:
+                sockets.discard(sock)
+
+
+def _save_dm(
+    sender_id: int,
+    sender_username: str,
+    recipient_username: str,
+    body: str,
+    reply_to_id: Optional[int] = None,
+) -> dict:
     body = (body or "").strip()[:MAX_TEXT]
     if not body:
         return {"ok": False, "error": "Message khaali nahi ho sakta"}
@@ -708,28 +755,64 @@ def _save_dm(sender_id: int, sender_username: str, recipient_username: str, body
             return {"ok": False, "error": "User nahi mila"}
         if target["id"] == sender_id:
             return {"ok": False, "error": "Khud ko message nahi bhej sakte"}
+        reply_preview = None
+        if reply_to_id is not None:
+            ref = conn.execute(
+                """
+                SELECT d.id, d.content, u.username AS sender
+                FROM dms d JOIN users u ON u.id = d.sender_id
+                WHERE d.id = %s
+                """,
+                (reply_to_id,),
+            ).fetchone()
+            if ref:
+                reply_preview = {"id": ref["id"], "sender": ref["sender"], "body": ref["content"]}
         row = conn.execute(
-            "INSERT INTO dms (sender_id, recipient_id, content) VALUES (%s, %s, %s) RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at",
-            (sender_id, target["id"], body),
+            """
+            INSERT INTO dms (sender_id, recipient_id, content, reply_to_id)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, TO_CHAR(created_at, 'DD Mon HH24:MI') AS created_at
+            """,
+            (sender_id, target["id"], body, reply_to_id),
         ).fetchone()
         conn.commit()
     return {
-        "ok": True, "id": row["id"], "sender_id": sender_id, "sender": sender_username,
-        "recipient_id": target["id"], "recipient": target["username"], "body": body, "created_at": row["created_at"],
+        "ok": True,
+        "id": row["id"],
+        "sender_id": sender_id,
+        "sender": sender_username,
+        "recipient_id": target["id"],
+        "recipient": target["username"],
+        "body": body,
+        "reply_to_id": reply_to_id,
+        "reply_preview": reply_preview,
+        "created_at": row["created_at"],
     }
 
 
 async def _deliver_dm(result: dict):
     payload = {
-        "type": "dm", "id": result["id"], "to": result["recipient"],
-        "from": result["sender"], "body": result["body"], "created_at": result["created_at"],
+        "type": "dm",
+        "id": result["id"],
+        "to": result["recipient"],
+        "from": result["sender"],
+        "body": result["body"],
+        "reply_to_id": result.get("reply_to_id"),
+        "reply_preview": result.get("reply_preview"),
+        "created_at": result["created_at"],
     }
     for uid in (result["recipient_id"], result["sender_id"]):
-        for sock in list(ws_clients.get(uid, set())):
-            try:
-                await sock.send_json(payload)
-            except Exception:
-                ws_clients.get(uid, set()).discard(sock)
+        await _ws_send_user(uid, payload)
+
+
+@router.get("/presence/online")
+def online_users(user: dict = Depends(get_current_user)):
+    ids = [uid for uid, sockets in ws_clients.items() if sockets]
+    if not ids:
+        return {"online": []}
+    with get_conn() as conn:
+        rows = conn.execute("SELECT username FROM users WHERE id = ANY(%s)", (ids,)).fetchall()
+    return {"online": [r["username"] for r in rows]}
 
 
 @router.get("/dm/threads")
@@ -740,8 +823,10 @@ def dm_threads(user: dict = Depends(get_current_user)):
             """
             SELECT d.sender_id, d.recipient_id, d.content, d.read_at IS NULL AS unread,
                    TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
-                   su.username AS s_username, COALESCE(su.display_name, su.username) AS s_name, su.avatar AS s_avatar,
-                   ru.username AS r_username, COALESCE(ru.display_name, ru.username) AS r_name, ru.avatar AS r_avatar
+                   su.username AS s_username, COALESCE(su.display_name, su.username) AS s_name,
+                   su.avatar AS s_avatar, COALESCE(su.verified, FALSE) AS s_verified,
+                   ru.username AS r_username, COALESCE(ru.display_name, ru.username) AS r_name,
+                   ru.avatar AS r_avatar, COALESCE(ru.verified, FALSE) AS r_verified
             FROM dms d
             JOIN users su ON su.id = d.sender_id
             JOIN users ru ON ru.id = d.recipient_id
@@ -753,12 +838,17 @@ def dm_threads(user: dict = Depends(get_current_user)):
     threads: dict = {}
     for r in rows:
         if r["sender_id"] == me_id:
-            pid, pu, pn, pa, is_inc_unread = r["recipient_id"], r["r_username"], r["r_name"], r["r_avatar"], False
+            pid, pu, pn, pa, pv, is_inc_unread = (
+                r["recipient_id"], r["r_username"], r["r_name"], r["r_avatar"], bool(r["r_verified"]), False
+            )
         else:
-            pid, pu, pn, pa, is_inc_unread = r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"], bool(r["unread"])
+            pid, pu, pn, pa, pv, is_inc_unread = (
+                r["sender_id"], r["s_username"], r["s_name"], r["s_avatar"], bool(r["s_verified"]), bool(r["unread"])
+            )
         t = threads.setdefault(pid, {
             "username": pu, "display_name": pn, "avatar": pa,
-            "last": r["content"], "created_at": r["created_at"], "unread": 0, "verified": True,
+            "last": r["content"], "created_at": r["created_at"], "unread": 0,
+            "verified": pv, "online": bool(ws_clients.get(pid)),
         })
         if is_inc_unread:
             t["unread"] += 1
@@ -774,9 +864,14 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
         me_id, tid = user["id"], target["id"]
         rows = conn.execute(
             """
-            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.read_at,
-                   TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at, su.username AS sender
-            FROM dms d JOIN users su ON su.id = d.sender_id
+            SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
+                   rd.content AS reply_body, ru.username AS reply_sender,
+                   d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                   su.username AS sender
+            FROM dms d
+            JOIN users su ON su.id = d.sender_id
+            LEFT JOIN dms rd ON rd.id = d.reply_to_id
+            LEFT JOIN users ru ON ru.id = rd.sender_id
             WHERE (d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s)
             ORDER BY d.id ASC LIMIT 200
             """,
@@ -790,16 +885,69 @@ def get_dm_messages(username: str, user: dict = Depends(get_current_user)):
     return {"messages": [dict(r) for r in rows]}
 
 
+@router.get("/messages/{username}/paged")
+def get_dm_messages_paged(
+    username: str,
+    before_id: Optional[int] = Query(default=None, ge=1),
+    limit: int = Query(default=40, ge=1, le=100),
+    user: dict = Depends(get_current_user),
+):
+    with get_conn() as conn:
+        target = _get_user(conn, username)
+        if not target:
+            raise HTTPException(status_code=404, detail="User nahi mila")
+        me_id, tid = user["id"], target["id"]
+        if before_id:
+            rows = conn.execute(
+                """
+                SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
+                       rd.content AS reply_body, ru.username AS reply_sender,
+                       d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                       su.username AS sender
+                FROM dms d
+                JOIN users su ON su.id = d.sender_id
+                LEFT JOIN dms rd ON rd.id = d.reply_to_id
+                LEFT JOIN users ru ON ru.id = rd.sender_id
+                WHERE ((d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s))
+                  AND d.id < %s
+                ORDER BY d.id DESC LIMIT %s
+                """,
+                (me_id, tid, tid, me_id, before_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT d.id, d.sender_id, d.recipient_id, d.content AS body, d.reply_to_id,
+                       rd.content AS reply_body, ru.username AS reply_sender,
+                       d.read_at, TO_CHAR(d.created_at, 'DD Mon HH24:MI') AS created_at,
+                       su.username AS sender
+                FROM dms d
+                JOIN users su ON su.id = d.sender_id
+                LEFT JOIN dms rd ON rd.id = d.reply_to_id
+                LEFT JOIN users ru ON ru.id = rd.sender_id
+                WHERE (d.sender_id = %s AND d.recipient_id = %s) OR (d.sender_id = %s AND d.recipient_id = %s)
+                ORDER BY d.id DESC LIMIT %s
+                """,
+                (me_id, tid, tid, me_id, limit),
+            ).fetchall()
+        conn.execute(
+            "UPDATE dms SET read_at = CURRENT_TIMESTAMP WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
+            (tid, me_id),
+        )
+        conn.commit()
+    return {"messages": [dict(r) for r in reversed(rows)], "has_more": len(rows) == limit}
+
+
 @router.post("/messages/{username}", status_code=201)
 async def send_dm_message(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
     body = (payload.content or payload.body or "").strip()
     if not body:
         raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
-    result = _save_dm(user["id"], user["username"], username, body)
+    result = _save_dm(user["id"], user["username"], username, body, payload.reply_to_id)
     if not result.get("ok"):
         err = result.get("error") or "Message send nahi hua"
-        status = 404 if "nahi mila" in err else 400
-        raise HTTPException(status_code=status, detail=err)
+        code = 404 if "nahi mila" in err else 400
+        raise HTTPException(status_code=code, detail=err)
     await _deliver_dm(result)
     return {
         "id": result["id"],
@@ -807,6 +955,8 @@ async def send_dm_message(username: str, payload: TextPayload, user: dict = Depe
         "recipient_id": result["recipient_id"],
         "sender": result["sender"],
         "body": result["body"],
+        "reply_to_id": result.get("reply_to_id"),
+        "reply_preview": result.get("reply_preview"),
         "created_at": result["created_at"],
     }
 
@@ -814,3 +964,118 @@ async def send_dm_message(username: str, payload: TextPayload, user: dict = Depe
 @router.post("/dm/{username}", status_code=201)
 async def send_dm_alias(username: str, payload: TextPayload, user: dict = Depends(get_current_user)):
     return await send_dm_message(username, payload, user)
+
+
+@router.patch("/messages/{message_id}")
+async def edit_dm_message(message_id: int, payload: DmEditPayload, user: dict = Depends(get_current_user)):
+    new_body = payload.content.strip()
+    if not new_body:
+        raise HTTPException(status_code=400, detail="Message khaali nahi ho sakta")
+    with get_conn() as conn:
+        row = conn.execute("SELECT id, sender_id, recipient_id FROM dms WHERE id = %s", (message_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Message nahi mila")
+        if row["sender_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Sirf apna message edit kar sakte hain")
+        conn.execute("UPDATE dms SET content = %s WHERE id = %s", (new_body, message_id))
+        conn.commit()
+    event = {"type": "dm_edited", "id": message_id, "body": new_body, "by": user["username"]}
+    await _ws_send_user(row["sender_id"], event)
+    await _ws_send_user(row["recipient_id"], event)
+    return {"id": message_id, "body": new_body, "edited": True}
+
+
+@router.delete("/messages/{message_id}")
+async def delete_dm_message(message_id: int, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        row = conn.execute("SELECT id, sender_id, recipient_id FROM dms WHERE id = %s", (message_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Message nahi mila")
+        if row["sender_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="Sirf apna message delete kar sakte hain")
+        conn.execute("DELETE FROM dms WHERE id = %s", (message_id,))
+        conn.commit()
+    event = {"type": "dm_deleted", "id": message_id, "by": user["username"]}
+    await _ws_send_user(row["sender_id"], event)
+    await _ws_send_user(row["recipient_id"], event)
+    return {"id": message_id, "deleted": True}
+
+
+@router.post("/call/signal")
+async def call_signal(payload: SignalPayload, user: dict = Depends(get_current_user)):
+    kind = payload.kind.strip().lower()
+    if kind not in ALLOWED_SIGNAL_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported signal type")
+    with get_conn() as conn:
+        target = _get_user(conn, payload.to)
+    if not target:
+        raise HTTPException(status_code=404, detail="User nahi mila")
+    await _ws_send_user(
+        target["id"],
+        {"type": "call_signal", "from": user["username"], "kind": kind, "data": payload.data},
+    )
+    return {"sent": True}
+
+
+@router.websocket("/ws/{token}")
+async def websocket_endpoint(websocket: WebSocket, token: str):
+    raw = (token or "").strip()
+    user = _user_from_token(raw)
+    if not user and len(raw) > 20:
+        user = _user_from_token(raw[1:])
+    if not user:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    await websocket.accept()
+    uid = user["id"]
+    ws_clients.setdefault(uid, set()).add(websocket)
+
+    online_ids = [oid for oid, socks in ws_clients.items() if socks]
+    with get_conn() as conn:
+        online_rows = (
+            conn.execute("SELECT username FROM users WHERE id = ANY(%s)", (online_ids,)).fetchall()
+            if online_ids else []
+        )
+    await websocket.send_json({"type": "presence_snapshot", "online": [r["username"] for r in online_rows]})
+    await _broadcast_presence(uid, user["username"], True)
+
+    try:
+        while True:
+            raw_msg = await websocket.receive_text()
+            try:
+                msg = json.loads(raw_msg)
+            except Exception:
+                await websocket.send_json({"type": "error", "detail": "Invalid JSON"})
+                continue
+
+            mtype = (msg.get("type") or "").strip().lower()
+            if mtype == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif mtype == "typing":
+                target_name = (msg.get("to") or "").strip().lower()
+                with get_conn() as conn:
+                    target = _get_user(conn, target_name)
+                if target:
+                    await _ws_send_user(
+                        target["id"],
+                        {"type": "typing", "from": user["username"], "is_typing": bool(msg.get("is_typing", True))},
+                    )
+            elif mtype == "dm":
+                to_user = (msg.get("to") or "").strip()
+                body = (msg.get("body") or msg.get("content") or "").strip()
+                reply_to_id = msg.get("reply_to_id")
+                saved = _save_dm(uid, user["username"], to_user, body, reply_to_id)
+                if not saved.get("ok"):
+                    await websocket.send_json({"type": "error", "detail": saved.get("error")})
+                else:
+                    await _deliver_dm(saved)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        sockets = ws_clients.get(uid)
+        if sockets:
+            sockets.discard(websocket)
+            if not sockets:
+                ws_clients.pop(uid, None)
+                await _broadcast_presence(uid, user["username"], False)
