@@ -862,6 +862,12 @@ def list_conversations(user: dict = Depends(get_current_user)):
     return {"conversations": [_verified(r) for r in rows]}
 
 
+@router.get("/dm/threads")
+def list_dm_threads_alias(user: dict = Depends(get_current_user)):
+    data = list_conversations(user=user)
+    return {"threads": data["conversations"], "conversations": data["conversations"]}
+
+
 @router.get("/dm/{username}")
 def get_dm_history(
     username: str,
@@ -987,8 +993,7 @@ async def send_signal(payload: SignalPayload, user: dict = Depends(get_current_u
     return {"ok": True}
 
 
-@router.websocket("/ws")
-async def ws_endpoint(websocket: WebSocket, token: Optional[str] = Query(default=None)):
+async def _run_ws_session(websocket: WebSocket, token: Optional[str]):
     tok = (token or websocket.cookies.get(COOKIE_NAME) or "").strip()
     user = _user_from_token(tok)
     if not user:
@@ -1042,3 +1047,13 @@ async def ws_endpoint(websocket: WebSocket, token: Optional[str] = Query(default
         if not sockets:
             ws_clients.pop(uid, None)
             await _broadcast_presence(uid, user["username"], False)
+
+
+@router.websocket("/ws")
+async def ws_endpoint(websocket: WebSocket, token: Optional[str] = Query(default=None)):
+    await _run_ws_session(websocket, token)
+
+
+@router.websocket("/ws/{token}")
+async def ws_endpoint_token_path(websocket: WebSocket, token: str):
+    await _run_ws_session(websocket, token)
