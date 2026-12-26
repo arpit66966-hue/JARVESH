@@ -8,6 +8,9 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:Arial,Helvetica,sans-serif}
   canvas{display:block}
   #ui{position:fixed;top:12px;left:14px;color:#fff;text-shadow:0 0 6px #000;font-size:18px;line-height:1.5;pointer-events:none;display:none}
+  #gear{position:fixed;bottom:14px;right:16px;color:#fff;font-size:44px;font-weight:bold;text-shadow:0 0 8px #000;pointer-events:none;display:none}
+  #nitroBox{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:260px;height:14px;background:rgba(0,0,0,.5);border:1px solid #334155;border-radius:8px;overflow:hidden;display:none;pointer-events:none}
+  #nitroBar{height:100%;width:100%;background:linear-gradient(90deg,#f97316,#fde047)}
   #camBtn{position:fixed;right:10px;top:50%;transform:translateY(-50%);display:none;width:auto;margin:0;padding:7px 9px;border:none;border-radius:8px;background:rgba(14,165,233,.85);color:#fff;font-weight:bold;font-size:12px;cursor:pointer;z-index:5;box-shadow:0 0 8px #000}
   #camBtn:hover{background:#38bdf8}
   #big{position:fixed;top:38%;left:0;right:0;text-align:center;color:#fff;font-size:72px;font-weight:bold;text-shadow:0 0 12px #000;pointer-events:none}
@@ -81,18 +84,20 @@
 </div>
 
 <div id="ui"><div id="pos"></div><div id="lap"></div><div id="speed"></div></div>
+<div id="gear"></div>
+<div id="nitroBox"><div id="nitroBar"></div></div>
 <button id="camBtn">🎥 3rd</button>
 <div id="big"></div>
-<div id="help">W/↑ gas · S/↓/Space brake · A/D/← → steer · C camera badlo</div>
+<div id="help">W/↑ gas · S/↓/Space brake · A/D/← → steer · Shift nitro · C camera · M sound</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const RX = 140, RZ = 90, TAU = Math.PI * 2, ROAD_HALF = 14, FINISH0 = 0.2;
-const DT = 1 / 20, RENDER_DELAY = 100;
-const GRAV = 24, BASE_CAP = 62, OFF_CAP = 34;
-const RAMP_STARTS = [0.95, 2.60, 4.25, 5.75], RAMP_LEN = 12, RAMP_A = RAMP_LEN / 115, RAMP_H = 2.4;
+const DT = 1 / 20, RENDER_DELAY = 100, SNAP_DIST = 3;
+const BASE_CAP = 62, OFF_CAP = 34, NITRO_VMAX = 92, NITRO_MULT = 1.8, NITRO_DRAIN = 28, NITRO_REGEN = 6;
+const GRIP_ROAD = 7.5, GRIP_OFF = 3, GRIP_DRIFT = 2.6, RESTITUTION = 0.35, WALL_OUT = 1.22, WALL_IN = 0.8;
+const GRAV = 24, RAMP_STARTS = [0.95, 2.60, 4.25, 5.75], RAMP_LEN = 12, RAMP_A = RAMP_LEN / 115, RAMP_H = 2.4;
 const LAUNCH_BASE = 7, LAUNCH_K = 0.09, BOOST = 1.12, BOOST_CAP = 96;
-const SNAP_DIST = 3;      // is se zyada farq ho to seedha sync, warna smooth
 
 const $ = id => document.getElementById(id);
 const mod = (a, m) => ((a % m) + m) % m;
@@ -106,13 +111,40 @@ const lerpAng = (a, b, k) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.c
 let renderer, scene, cam, hudScene, hudCam, hudGroup, hudWheel;
 let ws = null, myId = null, snap = null, camMode = 1;
 let nextSeq = 0, simAcc = 0, lastT = performance.now();
+let shake = 0, prevSpeed = 0, skidTimer = 0, skidIdx = 0, skids = [];
 const cars3d = {};
 const keys = {};
 const crowd = [];
 const GEO = {}, MAT = {}, _gc = {};
 const _v = new THREE.Vector3();
 
-// ---------- physics (same rules as race.py) ----------
+// ---------- sound (WebAudio, free) ----------
+let audioCtx = null, engOsc = null, engGain = null, engFilter = null, muted = false;
+function startAudio() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    engOsc = audioCtx.createOscillator();
+    engOsc.type = 'sawtooth';
+    engFilter = audioCtx.createBiquadFilter();
+    engFilter.type = 'lowpass';
+    engFilter.frequency.value = 900;
+    engGain = audioCtx.createGain();
+    engGain.gain.value = 0;
+    engOsc.connect(engFilter);
+    engFilter.connect(engGain);
+    engGain.connect(audioCtx.destination);
+    engOsc.start();
+  } catch (e) { audioCtx = null; }
+}
+function updateAudio(speed, nit) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  engOsc.frequency.setTargetAtTime(48 + Math.max(0, speed) * 2.2 + (nit ? 40 : 0), t, 0.05);
+  engGain.gain.setTargetAtTime(muted ? 0 : 0.03 + Math.min(0.08, Math.abs(speed) / 1200), t, 0.1);
+}
+
+// ---------- physics (must match race.py) ----------
 function groundAt(u) {
   for (let i = 0; i < RAMP_STARTS.length; i++) {
     const rel = mod(u - RAMP_STARTS[i], TAU);
@@ -132,7 +164,7 @@ function postStep(s, dt) {
     }
   } else if (s.ramp >= 0 && gi !== s.ramp) {
     s.air = true;
-    s.vy = LAUNCH_BASE + s.speed * LAUNCH_K;
+    s.vy = LAUNCH_BASE + Math.max(s.speed, 0) * LAUNCH_K;
     s.y = RAMP_H;
     s.ramp = -1;
     s.speed = Math.min(s.speed * BOOST, BOOST_CAP);
@@ -143,12 +175,27 @@ function postStep(s, dt) {
   }
 }
 
-function advance(s, nx, nz) {
+function moveCar(s, dt) {
+  const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+  const rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
+  let nx = s.x + (fx * s.speed + rx * s.vl) * dt;
+  let nz = s.z + (fz * s.speed + rz * s.vl) * dt;
   const nd = Math.hypot(nx / RX, nz / RZ);
-  if (nd > 1.22 || nd < 0.8) {
-    const f = (nd > 1.22 ? 1.22 : 0.8) / nd;
+  if (nd > WALL_OUT || nd < WALL_IN) {
+    let gx = nx / (RX * RX), gz = nz / (RZ * RZ);
+    const gl = Math.hypot(gx, gz) || 1;
+    gx /= gl; gz /= gl;
+    if (nd <= WALL_OUT) { gx = -gx; gz = -gz; }
+    const f = (nd > WALL_OUT ? WALL_OUT : WALL_IN) / nd;
     nx *= f; nz *= f;
-    s.speed *= 0.6;
+    let vx = fx * s.speed + rx * s.vl, vz = fz * s.speed + rz * s.vl;
+    const dot = vx * gx + vz * gz;
+    if (dot > 0) {
+      vx -= (1 + RESTITUTION) * dot * gx;
+      vz -= (1 + RESTITUTION) * dot * gz;
+      s.speed = (vx * fx + vz * fz) * 0.97;
+      s.vl = vx * rx + vz * rz;
+    }
   }
   s.x = nx; s.z = nz;
   const a2 = angleOf(nx, nz);
@@ -159,27 +206,41 @@ function advance(s, nx, nz) {
 }
 
 function stepCar(s, inp, dt) {
-  let thr, brk, tgt;
-  if (s.finished) { thr = false; brk = true; tgt = 0; }
-  else { thr = !!inp.thr; brk = !!inp.brk; tgt = inp.steer; }
+  let thr, brk, tgt, nit;
+  if (s.finished) { thr = false; brk = true; tgt = 0; nit = false; }
+  else { thr = !!inp.thr; brk = !!inp.brk; tgt = inp.steer || 0; nit = !!inp.nit; }
   s.steer += (tgt - s.steer) * Math.min(1, 6 * dt);
   const d = Math.hypot(s.x / RX, s.z / RZ);
   const onRoad = Math.abs(d - 1) < 0.1;
   if (s.cap > BASE_CAP) s.cap += (BASE_CAP - s.cap) * Math.min(1, 0.5 * dt);
-  const vmax = (onRoad || s.air) ? s.cap : OFF_CAP;
-  if (thr) s.speed += 24 * (1 - s.speed / vmax) * dt * 2.2 * (s.air ? 0.35 : 1);
+  let vmax = (onRoad || s.air) ? s.cap : OFF_CAP;
+  const boost = nit && thr && s.nitro > 0;
+  if (boost) {
+    s.nitro = Math.max(0, s.nitro - NITRO_DRAIN * dt);
+    vmax = Math.max(vmax, NITRO_VMAX);
+  } else {
+    s.nitro = Math.min(100, s.nitro + NITRO_REGEN * dt);
+  }
+  if (thr) s.speed += 24 * (1 - s.speed / vmax) * dt * 2.2 * (boost ? NITRO_MULT : 1) * (s.air ? 0.35 : 1);
   s.speed -= s.speed * (onRoad ? 0.05 : 0.4) * dt * (s.air ? 0.3 : 1);
   if (brk) s.speed = Math.max(0, s.speed - 50 * dt);
   s.speed = Math.min(s.speed, vmax);
-  s.yaw += s.steer * Math.min(1, s.speed / 18) * 1.8 * dt * (s.air ? 0.5 : 1);
-  advance(s, s.x + Math.sin(s.yaw) * s.speed * dt, s.z + Math.cos(s.yaw) * s.speed * dt);
+  const sp = Math.max(s.speed, 0);
+  const yr = s.steer * Math.min(1, sp / 18) * 1.8 * (s.air ? 0.5 : 1);
+  s.yaw += yr * dt;
+  s.vl += sp * yr * dt * 0.9;
+  const drifting = brk && Math.abs(s.steer) > 0.4 && s.speed > 25;
+  let grip = drifting ? GRIP_DRIFT : (onRoad ? GRIP_ROAD : GRIP_OFF);
+  if (s.air) grip = 0.5;
+  s.vl *= Math.exp(-grip * dt);
+  moveCar(s, dt);
   postStep(s, dt);
 }
 
 function fromServer(m) {
   return {
-    x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: m.speed, steer: m.steer,
-    u: m.u, a: m.a, vy: m.vy, air: m.air, ramp: m.ramp, cap: m.cap,
+    x: m.x, y: m.y, z: m.z, yaw: m.yaw, speed: m.speed, vl: m.vl, steer: m.steer,
+    u: m.u, a: m.a, vy: m.vy, air: m.air, ramp: m.ramp, cap: m.cap, nitro: m.nitro,
     finished: !!m.fin,
   };
 }
@@ -228,6 +289,7 @@ function buildShared() {
   MAT.gauge = new THREE.MeshPhongMaterial({ color: 0xf1f5f9, shininess: 80 });
   MAT.screen = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   MAT.ramp = new THREE.MeshPhongMaterial({ color: 0xf97316, shininess: 40, side: THREE.DoubleSide });
+  MAT.skid = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.5, depthWrite: false });
 }
 
 function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0) {
@@ -278,6 +340,7 @@ function init() {
   scene.add(line);
 
   buildRamps();
+  buildSkids();
   makeBarrier(RX + ROAD_HALF, RZ + ROAD_HALF);
   makeBarrier(RX - ROAD_HALF, RZ - ROAD_HALF);
   buildStadium();
@@ -318,6 +381,28 @@ function buildRamps() {
     m.rotation.y = tyawOf(s);
     scene.add(m);
   }
+}
+
+function buildSkids() {
+  const geo = new THREE.PlaneGeometry(0.3, 0.9);
+  for (let i = 0; i < 300; i++) {
+    const m = new THREE.Mesh(geo, MAT.skid);
+    m.rotation.x = -Math.PI / 2;
+    m.visible = false;
+    scene.add(m);
+    skids.push(m);
+  }
+}
+
+function placeSkid(x, z, yaw) {
+  const m = skids[skidIdx];
+  skidIdx = (skidIdx + 1) % skids.length;
+  m.position.set(x, 0.05, z);
+  m.rotation.set(-Math.PI / 2, 0, 0);
+  m.rotation.z = 0;
+  m.rotation.order = 'YXZ';
+  m.rotation.y = yaw;
+  m.visible = true;
 }
 
 // ---------- stadium ----------
@@ -417,25 +502,20 @@ function makeWheel(parent, tiltX) {
   return { tilt, spin };
 }
 
-// ---------- cockpit (neeche aur side mein, taaki samne ka road dikhe) ----------
+// ---------- cockpit ----------
 function buildCockpit(root) {
   const g = new THREE.Group();
   root.add(g);
-  // dashboard eye-level se neeche
   add(g, boxG(1.9, 0.26, 0.8), MAT.dash, 0, 0.8, 0.9);
   add(g, boxG(1.92, 0.04, 0.82), MAT.black, 0, 0.94, 0.9);
-  // side pillars (sirf kinare par)
   add(g, boxG(0.09, 0.5, 0.09), MAT.black, -0.95, 1.2, 0.2);
   add(g, boxG(0.09, 0.5, 0.09), MAT.black, 0.95, 1.2, 0.2);
   add(g, boxG(1.9, 0.07, 0.1), MAT.black, 0, 1.44, 0.2);
-  // gauges aur screen dashboard par
   add(g, GEO.gauge, MAT.gauge, -0.45, 0.86, 1.3, 0, 0);
   add(g, boxG(0.5, 0.2, 0.02), MAT.screen, 0.5, 0.86, 1.3);
-  // steering chhota aur neeche, center se hata kar
   const w = makeWheel(g, -0.7);
   w.tilt.position.set(-0.45, 0.78, 0.55);
   w.spin.scale.setScalar(0.75);
-  // sleeves neeche
   add(g, boxG(0.16, 0.16, 0.42), MAT.sleeve, -0.72, 0.8, 0.3, 0, 0.5);
   add(g, boxG(0.16, 0.16, 0.38), MAT.sleeve, -0.2, 0.8, 0.3, 0, -0.29);
   return { group: g, wheel: w.spin };
@@ -507,7 +587,6 @@ function setCamMode(m) {
 function updateCamera(root) {
   root.updateMatrixWorld(true);
   if (camMode === 1) {
-    // driver ki aankh ki height se, road ko door tak dekhte hue
     _v.set(-0.4, 1.16, -0.2);
     cam.position.copy(root.localToWorld(_v));
     _v.set(-0.4, 1.02, 40);
@@ -569,7 +648,6 @@ function onMsg(m) {
   }
 }
 
-// apni car: server state + abhi tak ke unacknowledged inputs ka replay
 function onMe(m) {
   const car = cars3d[myId];
   if (!car) return;
@@ -581,25 +659,27 @@ function onMe(m) {
     car.off = { x: 0, y: 0, z: 0 };
     return;
   }
-  // abhi dikh rahi position
   const dx = car.state.x + car.off.x, dy = car.state.y + car.off.y, dz = car.state.z + car.off.z;
   car.pending = car.pending.filter(p => p.seq > m.seq);
   for (const p of car.pending) stepCar(s, p, DT);
   const err = Math.hypot(dx - s.x, dy - s.y, dz - s.z);
   car.state = s;
-  // chhota farq smooth hoga, bada farq turant sync
   car.off = err > SNAP_DIST
     ? { x: 0, y: 0, z: 0 }
     : { x: dx - s.x, y: dy - s.y, z: dz - s.z };
 }
 
-function simStep(car) {
-  const inp = {
-    seq: ++nextSeq,
+function readInput() {
+  return {
     thr: !!(keys.ArrowUp || keys.KeyW),
     brk: !!(keys.Space || keys.ArrowDown || keys.KeyS),
+    nit: !!(keys.ShiftLeft || keys.ShiftRight),
     steer: (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
   };
+}
+
+function simStep(car) {
+  const inp = { seq: ++nextSeq, ...readInput() };
   car.pending.push(inp);
   if (car.pending.length > 200) car.pending.shift();
   stepCar(car.state, inp, DT);
@@ -674,6 +754,8 @@ function applyState(m) {
   $('ui').style.display = 'block';
   $('camBtn').style.display = 'block';
   $('help').style.display = 'block';
+  $('gear').style.display = 'block';
+  $('nitroBox').style.display = 'block';
 
   if (m.state === 'countdown') {
     $('big').textContent = String(Math.ceil(m.countdown));
@@ -697,15 +779,16 @@ function showResults(order) {
     li.textContent = name;
     list.appendChild(li);
   });
-  $('ui').style.display = 'none';
-  $('camBtn').style.display = 'none';
-  $('help').style.display = 'none';
+  ['ui', 'camBtn', 'help', 'gear', 'nitroBox'].forEach(id => $(id).style.display = 'none');
+  if (audioCtx) updateAudio(0, false);
 }
 
 // ---------- input ----------
 addEventListener('keydown', e => {
   keys[e.code] = true;
+  startAudio();
   if (e.code === 'KeyC' && snap && snap.state !== 'done') setCamMode(camMode === 1 ? 3 : 1);
+  if (e.code === 'KeyM') muted = !muted;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => keys[e.code] = false);
@@ -716,7 +799,6 @@ function frame(now) {
   lastT = now;
   const me = cars3d[myId];
 
-  // apni car: 20 steps/s (server ke barabar)
   if (me && me.state && snap && snap.state === 'racing' && !me.state.finished) {
     simAcc += dt;
     let n = 0;
@@ -734,7 +816,7 @@ function frame(now) {
     let px, py, pz, yaw, sp, st, u;
     if (id === myId && c.state) {
       const s = c.state, o = c.off;
-      const k = Math.exp(-dt * 5);          // correction dheere ghatega, jerk nahi hoga
+      const k = Math.exp(-dt * 5);
       o.x *= k; o.y *= k; o.z *= k;
       px = s.x + o.x; py = s.y + o.y; pz = s.z + o.z;
       yaw = s.yaw; sp = s.speed; st = s.steer; u = s.u;
@@ -760,14 +842,47 @@ function frame(now) {
 
   if (me && me.state) {
     const s = me.state;
+    const nit = !!(keys.ShiftLeft || keys.ShiftRight) && s.nitro > 0;
+
+    // zor ka jhatka (barrier ya takkar) par camera hilega
+    const drop = prevSpeed - s.speed;
+    if (drop > 6) shake = Math.min(1, shake + drop / 25);
+    prevSpeed = s.speed;
+    shake *= Math.exp(-dt * 6);
+
+    // drift ke nishan
+    const onRoad = Math.abs(Math.hypot(s.x / RX, s.z / RZ) - 1) < 0.1;
+    if (snap && snap.state === 'racing' && onRoad && Math.abs(s.vl) > 5 && s.speed > 20 && !s.air) {
+      skidTimer += dt;
+      if (skidTimer > 0.04) {
+        skidTimer = 0;
+        const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
+        for (const side of [-0.95, 0.95]) {
+          placeSkid(s.x - fx * 1.3 + rx * side, s.z - fz * 1.3 + rz * side, s.yaw);
+        }
+      }
+    }
+
     updateCamera(me.root);
+    if (shake > 0.01) {
+      cam.position.x += (Math.random() - 0.5) * shake * 0.5;
+      cam.position.y += (Math.random() - 0.5) * shake * 0.3;
+    }
+    const fovT = 70 + 16 * Math.min(1, Math.max(0, s.speed) / 90) + (nit ? 6 : 0);
+    cam.fov += (fovT - cam.fov) * Math.min(1, dt * 4);
+    cam.updateProjectionMatrix();
+
     hudWheel.spin.rotation.z = s.steer * 1.2;
     ranks.sort((a, b) => b.u - a.u);
     const pos = ranks.findIndex(r => r.id === myId) + 1;
     const lap = Math.min(snap ? snap.laps : 1, Math.max(1, Math.floor((s.u - FINISH0) / TAU) + 1));
     $('pos').textContent = `Position: ${pos} / ${ranks.length}`;
     $('lap').textContent = `Lap: ${lap} / ${snap ? snap.laps : '-'}`;
-    $('speed').textContent = `${Math.round(s.speed * 3.6)} km/h`;
+    $('speed').textContent = `${Math.round(Math.max(s.speed, 0) * 3.6)} km/h`;
+    const sp = Math.max(s.speed, 0);
+    $('gear').textContent = sp < 3 ? 'N' : `G${Math.min(6, 1 + Math.floor(sp / 16))}`;
+    $('nitroBar').style.width = `${Math.round(s.nitro)}%`;
+    updateAudio(sp, nit);
   }
 
   hudGroup.visible = camMode === 3;
@@ -807,7 +922,7 @@ $('hlaps').onchange = $('hbots').onchange = () => sendMsg({
   type: 'config', laps: +$('hlaps').value, bots: +$('hbots').value,
 });
 
-$('start').onclick = () => sendMsg({ type: 'start' });
+$('start').onclick = () => { startAudio(); sendMsg({ type: 'start' }); };
 $('leave').onclick = () => location.reload();
 $('again').onclick = () => location.href = location.pathname;
 $('cam').onchange = () => setCamMode(+$('cam').value);
