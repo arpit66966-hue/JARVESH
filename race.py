@@ -1,8 +1,8 @@
 """JARVESH multiplayer 3D race (server-authoritative, 20 ticks/s).
 
-Ramps launch cars into the air with a speed boost; gravity brings them back down.
-Clients send inputs with a sequence number. The server returns the last processed
-sequence in a "me" message so the client can reconcile its predicted car smoothly.
+Physics: forward speed + lateral slip (drift), grip per surface, nitro boost,
+ramps with air time, barrier bounce, and car-to-car collision.
+Clients predict their own car with the same rules and reconcile via "me" messages.
 """
 import asyncio
 import math
@@ -24,13 +24,24 @@ GRID_STEP = 0.07
 MAX_CARS = 100
 TICK_HZ = 20
 DT = 1.0 / TICK_HZ
-SEND_EVERY = 2            # snapshots go out at 10 per second
+SEND_EVERY = 2
 COUNTDOWN = 3.0
 ALLOWED_LAPS = (1, 3, 5)
 LOBBY_EXPIRE_S = 600
 
 BASE_CAP = 62.0
 OFF_CAP = 34.0
+NITRO_VMAX = 92.0
+NITRO_MULT = 1.8
+NITRO_DRAIN = 28.0
+NITRO_REGEN = 6.0
+GRIP_ROAD = 7.5
+GRIP_OFF = 3.0
+GRIP_DRIFT = 2.6
+RESTITUTION = 0.35
+WALL_OUT = 1.22
+WALL_IN = 0.8
+CAR_R = 1.25
 GRAV = 24.0
 RAMP_STARTS = [0.95, 2.60, 4.25, 5.75]
 RAMP_LEN = 12.0
@@ -62,7 +73,6 @@ def angle_of(x: float, z: float) -> float:
 
 
 def ground_at(u: float):
-    """Returns (ramp index or -1, ground height) for track position u."""
     for i, s in enumerate(RAMP_STARTS):
         rel = (u - s) % TAU
         if rel < RAMP_A:
@@ -94,6 +104,7 @@ class Car:
         self.seq = 0
         self.want_thr = False
         self.want_brk = False
+        self.want_nit = False
         self.want_steer = 0.0
         self.reset()
 
@@ -103,7 +114,9 @@ class Car:
         self.yaw = 0.0
         self.u = self.a = 0.0
         self.speed = 0.0
+        self.vl = 0.0
         self.steer = 0.0
+        self.nitro = 100.0
         self.air = False
         self.ramp = -1
         self.cap = BASE_CAP
@@ -117,14 +130,7 @@ class Car:
         self.x, self.z = ep(self.a, self.lane)
         self.yaw = tyaw(self.a)
 
-    def _advance(self, nx: float, nz: float):
-        nd = math.hypot(nx / RX, nz / RZ)
-        if nd > 1.22 or nd < 0.8:                       # barrier hit
-            f = (1.22 if nd > 1.22 else 0.8) / nd
-            nx *= f
-            nz *= f
-            self.speed *= 0.6
-        self.x, self.z = nx, nz
+    def place_xz(self, nx: float, nz: float):
         a2 = angle_of(nx, nz)
         dd = a2 - self.a
         if dd > math.pi:
@@ -133,22 +139,47 @@ class Car:
             dd += TAU
         self.u += dd
         self.a = a2
+        self.x, self.z = nx, nz
 
-    def post(self, dt: float):
-        """Ramp launch, air time and landing. Same logic runs on the client."""
+    def move(self):
+        fx, fz = math.sin(self.yaw), math.cos(self.yaw)
+        rx, rz = math.cos(self.yaw), -math.sin(self.yaw)
+        nx = self.x + (fx * self.speed + rx * self.vl) * DT
+        nz = self.z + (fz * self.speed + rz * self.vl) * DT
+        nd = math.hypot(nx / RX, nz / RZ)
+        if nd > WALL_OUT or nd < WALL_IN:
+            gx, gz = nx / (RX * RX), nz / (RZ * RZ)
+            gl = math.hypot(gx, gz) or 1.0
+            gx, gz = gx / gl, gz / gl
+            if nd <= WALL_OUT:              # inner wall: hitting it means moving toward center
+                gx, gz = -gx, -gz
+            f = (WALL_OUT if nd > WALL_OUT else WALL_IN) / nd
+            nx *= f
+            nz *= f
+            vx = fx * self.speed + rx * self.vl
+            vz = fz * self.speed + rz * self.vl
+            dot = vx * gx + vz * gz
+            if dot > 0:
+                vx -= (1 + RESTITUTION) * dot * gx
+                vz -= (1 + RESTITUTION) * dot * gz
+                self.speed = (vx * fx + vz * fz) * 0.97
+                self.vl = vx * rx + vz * rz
+        self.place_xz(nx, nz)
+
+    def post(self):
         gi, gh = ground_at(self.u)
         if self.air:
-            self.vy -= GRAV * dt
-            self.y += self.vy * dt
+            self.vy -= GRAV * DT
+            self.y += self.vy * DT
             if self.vy <= 0 and self.y <= gh:
                 self.air = False
                 self.y = gh
                 self.vy = 0.0
                 if gi >= 0:
                     self.ramp = gi
-        elif self.ramp >= 0 and gi != self.ramp:            # just left a ramp
+        elif self.ramp >= 0 and gi != self.ramp:
             self.air = True
-            self.vy = LAUNCH_BASE + self.speed * LAUNCH_K
+            self.vy = LAUNCH_BASE + max(self.speed, 0) * LAUNCH_K
             self.y = RAMP_H
             self.ramp = -1
             self.speed = min(self.speed * BOOST, BOOST_CAP)
@@ -157,31 +188,42 @@ class Car:
             self.y = gh
             self.ramp = gi
 
-    def step_human(self, dt: float):
+    def step_human(self):
         if self.finished:
-            thr, brk, tgt = False, True, 0.0
+            thr, brk, tgt, nit = False, True, 0.0, False
         else:
-            thr, brk, tgt = self.want_thr, self.want_brk, self.want_steer
-        self.steer += (tgt - self.steer) * min(1.0, 6 * dt)
+            thr, brk, tgt, nit = self.want_thr, self.want_brk, self.want_steer, self.want_nit
+        self.steer += (tgt - self.steer) * min(1.0, 6 * DT)
         d = math.hypot(self.x / RX, self.z / RZ)
         on_road = abs(d - 1) < 0.1
         if self.cap > BASE_CAP:
-            self.cap += (BASE_CAP - self.cap) * min(1.0, 0.5 * dt)
+            self.cap += (BASE_CAP - self.cap) * min(1.0, 0.5 * DT)
         vmax = self.cap if (on_road or self.air) else OFF_CAP
+        boost = nit and thr and self.nitro > 0
+        if boost:
+            self.nitro = max(0.0, self.nitro - NITRO_DRAIN * DT)
+            vmax = max(vmax, NITRO_VMAX)
+        else:
+            self.nitro = min(100.0, self.nitro + NITRO_REGEN * DT)
         if thr:
-            self.speed += 24 * (1 - self.speed / vmax) * dt * 2.2 * (0.35 if self.air else 1.0)
-        self.speed -= self.speed * (0.05 if on_road else 0.4) * dt * (0.3 if self.air else 1.0)
+            self.speed += 24 * (1 - self.speed / vmax) * DT * 2.2 * (NITRO_MULT if boost else 1.0) * (0.35 if self.air else 1.0)
+        self.speed -= self.speed * (0.05 if on_road else 0.4) * DT * (0.3 if self.air else 1.0)
         if brk:
-            self.speed = max(0.0, self.speed - 50 * dt)
+            self.speed = max(0.0, self.speed - 50 * DT)
         self.speed = min(self.speed, vmax)
-        self.yaw += self.steer * min(1.0, self.speed / 18) * 1.8 * dt * (0.5 if self.air else 1.0)
-        self._advance(
-            self.x + math.sin(self.yaw) * self.speed * dt,
-            self.z + math.cos(self.yaw) * self.speed * dt,
-        )
-        self.post(dt)
+        sp = max(self.speed, 0.0)
+        yaw_rate = self.steer * min(1.0, sp / 18) * 1.8 * (0.5 if self.air else 1.0)
+        self.yaw += yaw_rate * DT
+        self.vl += sp * yaw_rate * DT * 0.9
+        drifting = brk and abs(self.steer) > 0.4 and self.speed > 25
+        grip = GRIP_DRIFT if drifting else (GRIP_ROAD if on_road else GRIP_OFF)
+        if self.air:
+            grip = 0.5
+        self.vl *= math.exp(-grip * DT)
+        self.move()
+        self.post()
 
-    def step_bot(self, dt: float, t: float):
+    def step_bot(self, t: float):
         if self.finished:
             self.speed *= 0.995
         else:
@@ -189,20 +231,43 @@ class Car:
             v = self.vmax * corner * (0.97 + 0.03 * math.sin(t * 1.3 + self.phase))
             if random.random() < 0.0004:
                 v *= 0.55
-            self.speed += (v - self.speed) * min(1.0, 2 * dt)
-        self.u += self.speed * dt / 115.0
+            self.speed += (v - self.speed) * min(1.0, 2 * DT)
+        self.vl = 0.0
+        self.u += self.speed * DT / 115.0
         self.a = na(self.u)
         self.x, self.z = ep(self.a, self.lane)
         self.yaw = tyaw(self.a)
-        self.post(dt)
+        self.post()
+
+
+def resolve_collisions(cars):
+    items = list(cars)
+    n = len(items)
+    for i in range(n):
+        a = items[i]
+        for j in range(i + 1, n):
+            b = items[j]
+            if a.air or b.air:
+                continue
+            dx, dz = a.x - b.x, a.z - b.z
+            dist = math.hypot(dx, dz)
+            if dist < 0.001 or dist >= 2 * CAR_R:
+                continue
+            push = (2 * CAR_R - dist) / 2
+            nx, nz = dx / dist, dz / dist
+            a.place_xz(a.x + nx * push, a.z + nz * push)
+            b.place_xz(b.x - nx * push, b.z - nz * push)
+            a.speed *= 0.9
+            b.speed *= 0.9
 
 
 def me_state(c: Car) -> dict:
     return {
         "type": "me", "seq": c.seq, "fin": int(c.finished),
-        "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw, "speed": c.speed,
-        "steer": c.steer, "u": c.u, "a": c.a, "vy": c.vy,
-        "air": c.air, "ramp": c.ramp, "cap": c.cap,
+        "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw,
+        "speed": c.speed, "vl": c.vl, "steer": c.steer,
+        "u": c.u, "a": c.a, "vy": c.vy, "air": c.air,
+        "ramp": c.ramp, "cap": c.cap, "nitro": c.nitro,
     }
 
 
@@ -292,10 +357,10 @@ class Room:
         self.t = 0.0
         self.state = "countdown"
 
-    def tick(self, dt: float):
-        self.t += dt
+    def tick(self):
+        self.t += DT
         if self.state == "countdown":
-            self.countdown -= dt
+            self.countdown -= DT
             if self.countdown <= 0:
                 self.countdown = 0.0
                 self.state = "racing"
@@ -305,9 +370,11 @@ class Room:
         finish_line = FINISH0 + self.laps * TAU
         for c in self.cars.values():
             if c.is_bot:
-                c.step_bot(dt, self.t)
+                c.step_bot(self.t)
             else:
-                c.step_human(dt)
+                c.step_human()
+        resolve_collisions(self.cars.values())
+        for c in self.cars.values():
             if not c.finished and c.u >= finish_line:
                 c.finished = True
                 self.order.append(c.name)
@@ -317,7 +384,7 @@ class Room:
     async def run(self):
         n = 0
         while self.state in ("countdown", "racing") and self.humans:
-            self.tick(DT)
+            self.tick()
             n += 1
             if n % SEND_EVERY == 0 or self.state != "racing":
                 await self.send_all(self.snapshot())
@@ -349,10 +416,9 @@ class Room:
             await self.broadcast_lobby()
         else:
             car = self.cars.get(cid)
-            if car:                      # AI takes over the leaver's car
+            if car:
                 car.is_bot = True
-                car.want_thr = False
-                car.want_brk = False
+                car.want_thr = car.want_brk = car.want_nit = False
             if not self.humans:
                 rooms.pop(self.code, None)
 
@@ -365,6 +431,7 @@ class Room:
             if car and not car.is_bot and self.state in ("countdown", "racing"):
                 car.want_thr = bool(msg.get("thr"))
                 car.want_brk = bool(msg.get("brk"))
+                car.want_nit = bool(msg.get("nit"))
                 try:
                     car.want_steer = max(-1.0, min(1.0, float(msg.get("steer", 0))))
                 except (TypeError, ValueError):
