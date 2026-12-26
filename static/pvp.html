@@ -698,7 +698,6 @@ function connectWS(room, name, label) {
       document.getElementById('botHpTxt').textContent = Math.ceil(entry.hp);
       document.getElementById('botFill').style.width = Math.max(0, Math.min(100, entry.hp)) + '%';
     }
-    // Multiplayer hit received!
     if (msg.type === 'hit' && msg.to === player.id && player.hp > 0) {
       let finalDmg = Number(msg.dmg) || 0;
       if (player.blocking) {
@@ -767,7 +766,7 @@ function lookDir() {
   return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).normalize();
 }
 function attack() {
-  if (!running || player.cd > 0 || player.hp <= 0) return;
+  if (!running || player.cd > 0 || player.hp <= 0 || player.blocking) return;
   const dir = lookDir(), eyePos = new THREE.Vector3(player.x, player.y + player.eye, player.z);
   if (player.slot === 0) {
     swingT = 0; player.cd = 0.45; SFX.swing();
@@ -837,7 +836,7 @@ addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('mousedown', e => {
   if (!running) return;
   if (document.pointerLockElement !== renderer.domElement && !isTouch) renderer.domElement.requestPointerLock?.();
-  if (e.button === 0) attack();
+  if (e.button === 0 && !player.blocking) attack();
   if (e.button === 2) rmb = true;
 });
 addEventListener('mouseup', e => { if (e.button === 2) rmb = false; });
@@ -850,7 +849,7 @@ addEventListener('mousemove', e => {
 });
 addEventListener('wheel', e => { if (running) selectSlot(player.slot + (e.deltaY > 0 ? 1 : -1)); });
 
-document.getElementById('btnFire').addEventListener('click', attack);
+document.getElementById('btnFire').addEventListener('click', () => { if (!player.blocking) attack(); });
 document.getElementById('btnShield').addEventListener('touchstart', () => { rmb = true; });
 document.getElementById('btnShield').addEventListener('touchend', () => { rmb = false; });
 document.getElementById('btnJump').addEventListener('click', () => { if (player.onGround && player.hp > 0) { player.vy = 8.4; player.onGround = false; } });
