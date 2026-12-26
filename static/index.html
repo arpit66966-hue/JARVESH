@@ -783,5 +783,30 @@ document.getElementById('mic').addEventListener('click',()=>{
   try{rec.start();micBusy=true;}catch(e){}
 });
 </script>
+
+<script>
+// SAFETY LAYER: is file mein in features ki JavaScript load nahi hai.
+// Buttons par click karne se error nahi aayega, bas chat mein message dikhega.
+(function(){
+  const missing = [
+    'stopObjectDetection','readUploadedImage','saveJarveshMemory','showJarveshMemory',
+    'clearJarveshMemory','askStudyMode','createRoom','joinRoomFromInput','closeRoomPanel',
+    'shareRoomLink','copyRoomLink','leaveRoom','sendRoomMessage','startRoomCall',
+    'toggleRoomMute','toggleRoomCamera','endRoomCall','acceptRoomCall','declineRoomCall',
+    'dmAuth','dmSearch','sendDM','dmLogout','startPlantCamera','capturePlantCamera',
+    'stopPlantCamera','previewPlantImage','scanPlant','speakPlantReport','closePlantDoctor',
+    'applyColorPreset','chooseCustomColor','startColorDetection','closeColorPicker',
+    'stopColorDetection'
+  ];
+  missing.forEach(name=>{
+    if(typeof window[name]!=='function'){
+      window[name]=function(){
+        add('jarvesh','Ye feature is file mein load nahi hai. Original JS file bhejein.');
+        return false;
+      };
+    }
+  });
+})();
+</script>
 </body>
 </html>
