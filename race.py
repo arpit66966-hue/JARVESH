@@ -1,8 +1,8 @@
-"""JARVESH multiplayer 3D race.
+"""JARVESH multiplayer 3D race (server-authoritative, 20 ticks/s).
 
-Server-authoritative: the server runs physics for every car (human + bots)
-and broadcasts compact snapshots. Clients only send inputs (throttle, brake, steer).
-Rooms are kept in memory and reset when the server restarts.
+Ramps launch cars into the air with a speed boost; gravity brings them back down.
+Clients send inputs with a sequence number. The server returns the last processed
+sequence in a "me" message so the client can reconcile its predicted car smoothly.
 """
 import asyncio
 import math
@@ -23,10 +23,23 @@ FINISH0 = 0.2
 GRID_STEP = 0.07
 MAX_CARS = 100
 TICK_HZ = 20
+DT = 1.0 / TICK_HZ
 SEND_EVERY = 2            # snapshots go out at 10 per second
 COUNTDOWN = 3.0
 ALLOWED_LAPS = (1, 3, 5)
 LOBBY_EXPIRE_S = 600
+
+BASE_CAP = 62.0
+OFF_CAP = 34.0
+GRAV = 24.0
+RAMP_STARTS = [0.95, 2.60, 4.25, 5.75]
+RAMP_LEN = 12.0
+RAMP_A = RAMP_LEN / 115.0
+RAMP_H = 2.4
+LAUNCH_BASE = 7.0
+LAUNCH_K = 0.09
+BOOST = 1.12
+BOOST_CAP = 96.0
 
 rooms: Dict[str, "Room"] = {}
 
@@ -48,6 +61,15 @@ def angle_of(x: float, z: float) -> float:
     return na(math.atan2(z / RZ, x / RX))
 
 
+def ground_at(u: float):
+    """Returns (ramp index or -1, ground height) for track position u."""
+    for i, s in enumerate(RAMP_STARTS):
+        rel = (u - s) % TAU
+        if rel < RAMP_A:
+            return i, RAMP_H * rel / RAMP_A
+    return -1, 0.0
+
+
 def clean_name(raw) -> str:
     name = re.sub(r"[\x00-\x1f<>]", "", str(raw or ""))[:20].strip()
     return name or "Player"
@@ -62,34 +84,38 @@ def new_code() -> str:
 
 
 class Car:
-    def __init__(self, cid: str, name: str, is_bot: bool, lane: float = 0.0, vmax: float = 62.0):
+    def __init__(self, cid: str, name: str, is_bot: bool, lane: float = 0.0, vmax: float = BASE_CAP):
         self.cid = cid
         self.name = name
         self.is_bot = is_bot
         self.lane = lane
         self.vmax = vmax
         self.phase = random.random() * 6
-        self.x = 0.0
-        self.z = 0.0
-        self.yaw = 0.0
-        self.u = 0.0
-        self.a = 0.0
-        self.speed = 0.0
-        self.steer = 0.0
+        self.seq = 0
         self.want_thr = False
         self.want_brk = False
         self.want_steer = 0.0
+        self.reset()
+
+    def reset(self):
+        self.x = self.y = self.z = 0.0
+        self.vy = 0.0
+        self.yaw = 0.0
+        self.u = self.a = 0.0
+        self.speed = 0.0
+        self.steer = 0.0
+        self.air = False
+        self.ramp = -1
+        self.cap = BASE_CAP
         self.finished = False
 
     def place_grid(self, idx: int):
+        self.reset()
         a0 = FINISH0 - idx * GRID_STEP
         self.u = a0
         self.a = na(a0)
         self.x, self.z = ep(self.a, self.lane)
         self.yaw = tyaw(self.a)
-        self.speed = 0.0
-        self.steer = 0.0
-        self.finished = False
 
     def _advance(self, nx: float, nz: float):
         nd = math.hypot(nx / RX, nz / RZ)
@@ -108,40 +134,76 @@ class Car:
         self.u += dd
         self.a = a2
 
+    def post(self, dt: float):
+        """Ramp launch, air time and landing. Same logic runs on the client."""
+        gi, gh = ground_at(self.u)
+        if self.air:
+            self.vy -= GRAV * dt
+            self.y += self.vy * dt
+            if self.vy <= 0 and self.y <= gh:
+                self.air = False
+                self.y = gh
+                self.vy = 0.0
+                if gi >= 0:
+                    self.ramp = gi
+        elif self.ramp >= 0 and gi != self.ramp:            # just left a ramp
+            self.air = True
+            self.vy = LAUNCH_BASE + self.speed * LAUNCH_K
+            self.y = RAMP_H
+            self.ramp = -1
+            self.speed = min(self.speed * BOOST, BOOST_CAP)
+            self.cap = BOOST_CAP
+        else:
+            self.y = gh
+            self.ramp = gi
+
     def step_human(self, dt: float):
         if self.finished:
-            thr, brk, target = False, True, 0.0
+            thr, brk, tgt = False, True, 0.0
         else:
-            thr, brk, target = self.want_thr, self.want_brk, self.want_steer
-        self.steer += (target - self.steer) * min(1.0, 6 * dt)
+            thr, brk, tgt = self.want_thr, self.want_brk, self.want_steer
+        self.steer += (tgt - self.steer) * min(1.0, 6 * dt)
         d = math.hypot(self.x / RX, self.z / RZ)
         on_road = abs(d - 1) < 0.1
-        vmax = 62.0 if on_road else 34.0
+        if self.cap > BASE_CAP:
+            self.cap += (BASE_CAP - self.cap) * min(1.0, 0.5 * dt)
+        vmax = self.cap if (on_road or self.air) else OFF_CAP
         if thr:
-            self.speed += 24 * (1 - self.speed / vmax) * dt * 2.2
-        self.speed -= self.speed * (0.05 if on_road else 0.4) * dt
+            self.speed += 24 * (1 - self.speed / vmax) * dt * 2.2 * (0.35 if self.air else 1.0)
+        self.speed -= self.speed * (0.05 if on_road else 0.4) * dt * (0.3 if self.air else 1.0)
         if brk:
             self.speed = max(0.0, self.speed - 50 * dt)
         self.speed = min(self.speed, vmax)
-        self.yaw += self.steer * min(1.0, self.speed / 18) * 1.8 * dt
+        self.yaw += self.steer * min(1.0, self.speed / 18) * 1.8 * dt * (0.5 if self.air else 1.0)
         self._advance(
             self.x + math.sin(self.yaw) * self.speed * dt,
             self.z + math.cos(self.yaw) * self.speed * dt,
         )
+        self.post(dt)
 
     def step_bot(self, dt: float, t: float):
         if self.finished:
             self.speed *= 0.995
         else:
-            corner = 0.8 + 0.2 * abs(math.sin(self.a))  # slower in corners
+            corner = 0.8 + 0.2 * abs(math.sin(self.a))
             v = self.vmax * corner * (0.97 + 0.03 * math.sin(t * 1.3 + self.phase))
-            if random.random() < 0.0004:                 # occasional mistake
+            if random.random() < 0.0004:
                 v *= 0.55
             self.speed += (v - self.speed) * min(1.0, 2 * dt)
         self.u += self.speed * dt / 115.0
         self.a = na(self.u)
         self.x, self.z = ep(self.a, self.lane)
         self.yaw = tyaw(self.a)
+        self.post(dt)
+
+
+def me_state(c: Car) -> dict:
+    return {
+        "type": "me", "seq": c.seq, "fin": int(c.finished),
+        "x": c.x, "y": c.y, "z": c.z, "yaw": c.yaw, "speed": c.speed,
+        "steer": c.steer, "u": c.u, "a": c.a, "vy": c.vy,
+        "air": c.air, "ramp": c.ramp, "cap": c.cap,
+    }
 
 
 class Room:
@@ -177,8 +239,10 @@ class Room:
         for c in self.cars.values():
             lap = min(self.laps, max(1, int((c.u - FINISH0) // TAU) + 1))
             cars.append([
-                c.cid, int(c.is_bot), round(c.x, 2), round(c.z, 2), round(c.yaw, 3),
-                round(c.speed, 1), round(c.steer, 2), round(c.u, 3), lap, int(c.finished),
+                c.cid, int(c.is_bot),
+                round(c.x, 2), round(c.y, 2), round(c.z, 2),
+                round(c.yaw, 3), round(c.speed, 1), round(c.steer, 2),
+                round(c.u, 3), lap, int(c.finished),
             ])
         return {
             "type": "state",
@@ -195,6 +259,16 @@ class Room:
             except Exception:
                 pass
 
+    async def send_me(self):
+        for cid, ws in list(self.humans.items()):
+            car = self.cars.get(cid)
+            if car is None:
+                continue
+            try:
+                await ws.send_json(me_state(car))
+            except Exception:
+                pass
+
     async def broadcast_lobby(self):
         await self.send_all(self.lobby_payload())
 
@@ -206,6 +280,7 @@ class Room:
         for i, cid in enumerate(human_ids):
             c = self.cars[cid]
             c.is_bot = False
+            c.seq = 0
             c.place_grid(i)
         for j in range(self.bots):
             c = Car(f"b{j}", f"Bot {j + 1}", True,
@@ -240,24 +315,24 @@ class Room:
             self.state = "done"
 
     async def run(self):
-        dt = 1.0 / TICK_HZ
         n = 0
         while self.state in ("countdown", "racing") and self.humans:
-            self.tick(dt)
+            self.tick(DT)
             n += 1
             if n % SEND_EVERY == 0 or self.state != "racing":
                 await self.send_all(self.snapshot())
+                await self.send_me()
             if self.state == "done":
                 await self.send_all({"type": "result", "order": self.order})
                 break
-            await asyncio.sleep(dt)
+            await asyncio.sleep(DT)
         if not self.humans:
             rooms.pop(self.code, None)
 
     def add_human(self, ws: WebSocket, name: str) -> str:
         cid = secrets.token_hex(3)
         self.humans[cid] = ws
-        self.cars[cid] = Car(cid, name, False, lane=0.0, vmax=62.0)
+        self.cars[cid] = Car(cid, name, False, lane=0.0, vmax=BASE_CAP)
         if self.host is None:
             self.host = cid
         return cid
@@ -294,6 +369,9 @@ class Room:
                     car.want_steer = max(-1.0, min(1.0, float(msg.get("steer", 0))))
                 except (TypeError, ValueError):
                     car.want_steer = 0.0
+                seq = msg.get("seq")
+                if isinstance(seq, int) and not isinstance(seq, bool) and seq > car.seq:
+                    car.seq = seq
         elif kind == "config" and cid == self.host and self.state == "lobby":
             try:
                 laps = int(msg.get("laps", self.laps))
