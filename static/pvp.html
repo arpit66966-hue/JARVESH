@@ -146,7 +146,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
 
 <div class="overlay" id="overlay">
   <h1 id="ovTitle">JARVESH PvP</h1>
-  <p id="ovMsg">Realistic 3D Arena — Big Map, Shield Dome, Held Weapons & Real PvP Damage.</p>
+  <p id="ovMsg">Realistic 3D Arena — Big Map, Shield Dome, Held Weapons & Auto-Respawn Bot.</p>
   <div class="row">
     <input id="nick" placeholder="Apna naam daalein" maxlength="14" value="">
     <input id="room" placeholder="Room Code (1v1)" maxlength="12" value="">
@@ -249,7 +249,6 @@ document.getElementById('copyInviteBtn').addEventListener('click', () => {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(done); else done();
 });
 
-// 1) BIGGER 3D ARENA (64x64)
 const WORLD = 64, EDGE = WORLD / 2 - 1.0;
 const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
 const heights = Array.from({ length: WORLD }, (_, i) =>
@@ -324,7 +323,6 @@ for (const [px, pz, ph] of pillars) {
   scene.add(p);
 }
 
-// First-person arsenal
 const fpGroup = new THREE.Group(); camera.add(fpGroup);
 const sword = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.86, 0.04), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0c4a6e, metalness: 0.9, roughness: 0.15 }));
 sword.position.set(0.42, -0.25, -0.58); fpGroup.add(sword);
@@ -340,7 +338,6 @@ const shield = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.08), new THREE
 fpGroup.add(shield);
 const SHIELD_REST = new THREE.Vector3(-0.46, -0.38, -0.55), SHIELD_BLOCK = new THREE.Vector3(-0.14, -0.16, -0.44);
 
-// Floating Nameplate + HP Bar Sprite
 function drawNameplate(canvas, name, hp = 100, borderColor = '#38bdf8', shieldOn = false) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
@@ -372,7 +369,7 @@ function makeNameplateSprite(name, hp = 100, borderColor = '#38bdf8') {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sprite.position.set(0, 2.55, 0);
   sprite.scale.set(2.15, 0.5, 1);
-  sprite.userData = { canvas, tex, borderColor, shieldOn: false };
+  sprite.userData = { canvas, tex, borderColor, shieldOn: false, hp };
   return sprite;
 }
 
@@ -380,12 +377,12 @@ function updateNameplate(fig, name, hp, shieldOn = null) {
   const sp = fig.userData.nameplate;
   if (!sp) return;
   const { canvas, tex, borderColor } = sp.userData;
+  if (typeof hp === 'number') sp.userData.hp = hp;
   if (shieldOn !== null) sp.userData.shieldOn = shieldOn;
-  drawNameplate(canvas, name, hp, borderColor, sp.userData.shieldOn);
+  drawNameplate(canvas, name, sp.userData.hp, borderColor, sp.userData.shieldOn);
   tex.needsUpdate = true;
 }
 
-// 2) HELD ITEMS ON 3D CHARACTERS + CLEAR SHIELD DOME
 function buildHeldItems() {
   const group = new THREE.Group();
   group.position.set(0, -0.56, 0.24);
@@ -537,10 +534,28 @@ const player = {
   reloading: false, reloadT: 0, apples: 3, bombs: 3, cd: 0, dashCd: 0, eye: 1.62,
   blocking: false, scoped: false, stepT: 0
 };
-const bot = { x: 14, y: 2, z: 14, vy: 0, hp: 100, alive: true, blocking: false, slot: 0 };
+const bot = { x: 14, y: 2, z: 14, vy: 0, hp: 100, alive: true, blocking: false, slot: 0, respawnT: 0 };
+let botSpawnFlip = false;
+function respawnBot() {
+  botSpawnFlip = !botSpawnFlip;
+  bot.x = botSpawnFlip ? -14 : 14;
+  bot.z = botSpawnFlip ? 14 : -14;
+  bot.y = groundAt(bot.x, bot.z);
+  bot.vy = 0;
+  bot.hp = 100;
+  bot.alive = true;
+  bot.blocking = false;
+  bot.respawnT = 0;
+  botGroup.visible = true;
+  botGroup.position.set(bot.x, bot.y, bot.z);
+  setFigureShield(botGroup, false);
+  updateNameplate(botGroup, 'JARVESH Bot', bot.hp, false);
+  addKillfeed('JARVESH Bot respawned!');
+}
+
 let yaw = 0, pitch = 0, thirdPerson = isTouch;
-let swingT = 1, gunRecoil = 0, blockAmt = 0, shakeAmt = 0;
-let kills = 0, deaths = 0, combo = 0, comboT = 0;
+let swingT = 1, gunRecoil = 0, blockAmt = 0;
+let kills = 0, deaths = 0;
 let running = false, mode = 'bot', nick = '', activeRoom = '', activeLabel = '', ws = null, wsRetryTimer = null, wsRetries = 0, rmb = false;
 const keys = {}, joyVec = { x: 0, y: 0 };
 
@@ -638,7 +653,7 @@ document.getElementById('playBtn').addEventListener('click', () => {
   if (mode === 'bot') {
     if (ws) { ws.onclose = null; ws.close(); ws = null; }
     clearRemotes();
-    botGroup.visible = true; bot.hp = 100; bot.alive = true;
+    respawnBot();
     document.getElementById('enemyName').textContent = 'JARVESH Bot';
     document.getElementById('netStatus').textContent = 'Mode: Bot (Big Map)';
   } else {
@@ -665,7 +680,7 @@ function attack() {
         bot.hp -= dmg; flashFigure(botGroup, bot.blocking ? 0x0284c7 : 0x990000);
         triggerHitMarker(crit); (crit ? SFX.crit : SFX.hit)();
         showPopup((bot.blocking ? 'BLOCKED ' : '') + '-' + dmg, crit ? '#facc15' : '#ff6b6b');
-        if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} eliminated JARVESH Bot`); }
+        if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} eliminated JARVESH Bot (Respawn 3.5s)`); }
       }
     }
   } else if (player.slot === 1 || player.slot === 5) {
@@ -810,6 +825,13 @@ function loop(now) {
     document.getElementById('enemyShieldTxt').textContent = bot.blocking ? '🛡️ Bot Shield UP' : '';
     document.getElementById('botHpTxt').textContent = Math.ceil(bot.hp);
     document.getElementById('botFill').style.width = Math.max(0, bot.hp) + '%';
+  } else if (mode === 'bot' && !bot.alive) {
+    bot.respawnT = (bot.respawnT || 0) - dt;
+    const rem = Math.max(0, bot.respawnT).toFixed(1);
+    document.getElementById('enemyShieldTxt').textContent = `⏳ Respawning in ${rem}s`;
+    document.getElementById('botHpTxt').textContent = '0';
+    document.getElementById('botFill').style.width = '0%';
+    if (bot.respawnT <= 0) respawnBot();
   }
 
   for (const [, entry] of remoteMeshes) {
@@ -826,7 +848,7 @@ function loop(now) {
       const dmg = bot.blocking ? Math.round(b.dmg * 0.25) : b.dmg;
       bot.hp -= dmg; flashFigure(botGroup, 0x990000); triggerHitMarker(b.dmg > 35); SFX.hit();
       showPopup('-' + dmg, '#ff6b6b');
-      if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} shot JARVESH Bot`); }
+      if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} shot JARVESH Bot (Respawn 3.5s)`); }
       b.life = 0;
     }
     if (b.life <= 0) { scene.remove(b.m); bullets.splice(i, 1); }
@@ -840,7 +862,7 @@ function loop(now) {
       const p = bm.m.position; SFX.boom(); spawnParticles(p.x, p.y, p.z, 0xf97316, 26, 9); spawnShockwave(p.x, p.y, p.z);
       if (mode === 'bot' && bot.alive && p.distanceTo(new THREE.Vector3(bot.x, bot.y + 1, bot.z)) < 5.5) {
         bot.hp -= 45; flashFigure(botGroup, 0xf97316); showPopup('-45', '#fb923c');
-        if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} blew up JARVESH Bot`); }
+        if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} blew up JARVESH Bot (Respawn 3.5s)`); }
       }
       scene.remove(bm.m); bombs.splice(i, 1);
     }
