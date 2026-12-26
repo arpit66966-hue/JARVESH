@@ -12,7 +12,7 @@ canvas{display:block}
 .cross{position:fixed;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;pointer-events:none;z-index:6;transition:transform .08s}
 .cross::before,.cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 6px #000}
 .cross::before{left:9px;top:0;width:2px;height:20px;opacity:.88}
-.cross::after{top:9px;left:0;height:2px;width:20px;opacity:.88}
+.cross::after{top:9px;left:0;width:20px;height:2px;opacity:.88}
 .cross.hit{transform:scale(1.45)}
 .cross.hit::before,.cross.hit::after{background:#ff3b3b}
 .cross.crit{transform:scale(1.8)}
@@ -571,12 +571,6 @@ document.querySelectorAll('.slot').forEach(el => el.addEventListener('click', ()
 function clearRemotes() {
   for (const [, entry] of remoteMeshes) scene.remove(entry.mesh);
   remoteMeshes.clear();
-}
-
-function sendHit(targetId, dmg, crit = false) {
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'hit', target: targetId, from: player.id, fromNick: nick, dmg, crit }));
-  }
 }
 
 function connectWS(room, name, label) {
