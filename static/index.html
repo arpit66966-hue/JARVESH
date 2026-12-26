@@ -475,7 +475,8 @@ const cmds=[
   ['CHAT ROOM','chat room'],
   ['DM CHAT','dm chat'],
   ['GAMES','games'],
-  ['PARKOUR RUSH','parkour rush']
+  ['PARKOUR RUSH','parkour rush'],
+  ['3D RACE','race']
 ];
 
 function hideFeaturePanels(){
@@ -737,6 +738,11 @@ document.getElementById('form').addEventListener('submit',async e=>{
   if(cleaned==='chat room'){showFeaturePanel('roomPanel');return;}
   if(cleaned==='plant doctor'||cleaned==='plant scan'){showFeaturePanel('plantPanel');return;}
   if(cleaned==='colour detect'||cleaned==='color detect'){showFeaturePanel('colorSelectPanel');return;}
+  if(cleaned==='race'){
+    add('jarvesh','Opening 3D Race...');
+    window.location.href='/static/race.html';
+    return;
+  }
 
   try{
     const res=await fetch('/api/command',{
