@@ -151,7 +151,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
 
 <div class="overlay" id="overlay">
   <h1 id="ovTitle">JARVESH PvP</h1>
-  <p id="ovMsg">Realistic 3D Arena — Big Map, Shield Dome, Sniper Right-Click Zoom & Auto-Respawn.</p>
+  <p id="ovMsg">Realistic 3D Arena — Big Map, Shield Dome, Sniper Right-Click Zoom, PvP Damage & Auto-Respawn.</p>
   <div class="row">
     <input id="nick" placeholder="Apna naam daalein" maxlength="14" value="">
     <input id="room" placeholder="Room Code (1v1)" maxlength="12" value="">
@@ -495,6 +495,13 @@ const partGeo = new THREE.BoxGeometry(0.13, 0.13, 0.13);
 const bulletGeo = new THREE.BoxGeometry(0.07, 0.07, 0.95);
 const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
 
+function clearProjectiles() {
+  for (const b of bullets) scene.remove(b.m);
+  bullets.length = 0;
+  for (const bm of bombs) scene.remove(bm.m);
+  bombs.length = 0;
+}
+
 function spawnParticles(x, y, z, colorHex, count = 14, spd = 6) {
   const mat = new THREE.MeshBasicMaterial({ color: colorHex });
   for (let i = 0; i < count; i++) {
@@ -541,19 +548,39 @@ const player = {
 };
 let playerRespawnT = 0;
 
+function syncInventoryUI() {
+  document.getElementById('cntGun').textContent = player.ammo;
+  document.getElementById('cntSniper').textContent = player.sniperAmmo;
+  document.getElementById('cntApple').textContent = player.apples;
+  document.getElementById('cntBomb').textContent = player.bombs;
+  document.getElementById('ammoText').textContent = player.reloading
+    ? 'Reloading...'
+    : (player.slot === 1 ? `Gun: ${player.ammo}/${player.maxAmmo}` : (player.slot === 5 ? `Sniper: ${player.sniperAmmo}/${player.maxSniper}` : ''));
+}
+
 function resetInventory() {
-  player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper;
-  player.apples = 3; player.bombs = 3; player.reloading = false; player.reloadT = 0;
-  player.scoped = false; document.getElementById('scopeOverlay').classList.remove('on');
+  player.ammo = player.maxAmmo;
+  player.sniperAmmo = player.maxSniper;
+  player.apples = 3;
+  player.bombs = 3;
+  player.cd = 0;
+  player.dashCd = 0;
+  player.reloading = false;
+  player.reloadT = 0;
+  player.scoped = false;
+  rmb = false;
+  document.getElementById('scopeOverlay').classList.remove('on');
+  clearProjectiles();
   selectSlot(0);
+  syncInventoryUI();
 }
 
 function respawnPlayer() {
   player.hp = 100;
   player.stamina = 100;
   player.vx = player.vz = player.vy = 0;
-  player.x = -14;
-  player.z = -14;
+  player.x = -14 + (Math.random() - 0.5) * 6;
+  player.z = -14 + (Math.random() - 0.5) * 6;
   player.y = groundAt(player.x, player.z);
   player.blocking = false;
   syncShieldHUD();
@@ -597,6 +624,20 @@ function syncShieldHUD() {
 }
 
 function isMP() { return mode === 'public' || mode === '1v1'; }
+
+function sendHit(targetId, dmg, weapon = 'sword', isCrit = false) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({
+    type: 'hit',
+    from: player.id,
+    fromNick: nick || 'Fighter',
+    to: targetId,
+    dmg,
+    weapon,
+    isCrit
+  }));
+}
+
 function selectSlot(s) {
   player.slot = ((s % 6) + 6) % 6;
   sword.visible = player.slot === 0; gun.visible = player.slot === 1;
@@ -604,6 +645,7 @@ function selectSlot(s) {
   if (player.slot !== 5) { player.scoped = false; document.getElementById('scopeOverlay').classList.remove('on'); }
   document.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('active', i === player.slot));
   setFigureHeldSlot(playerMesh, player.slot);
+  syncInventoryUI();
 }
 document.querySelectorAll('.slot').forEach(el => el.addEventListener('click', () => selectSlot(+el.dataset.s)));
 
@@ -656,6 +698,35 @@ function connectWS(room, name, label) {
       document.getElementById('botHpTxt').textContent = Math.ceil(entry.hp);
       document.getElementById('botFill').style.width = Math.max(0, Math.min(100, entry.hp)) + '%';
     }
+    // Multiplayer hit received!
+    if (msg.type === 'hit' && msg.to === player.id && player.hp > 0) {
+      let finalDmg = Number(msg.dmg) || 0;
+      if (player.blocking) {
+        finalDmg = msg.weapon === 'bomb' ? Math.round(finalDmg * 0.5) : Math.max(4, Math.round(finalDmg * 0.25));
+        SFX.block();
+        showPopup(`BLOCKED -${finalDmg}`, '#7dd3fc');
+      } else {
+        SFX.hit();
+        document.getElementById('flash').style.opacity = 0.7;
+        setTimeout(() => (document.getElementById('flash').style.opacity = 0), 140);
+        showPopup(`-${finalDmg}`, msg.isCrit ? '#facc15' : '#ef4444');
+      }
+      player.hp = Math.max(0, player.hp - finalDmg);
+      if (player.hp <= 0 && ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({
+          type: 'kill',
+          killer: msg.from,
+          killerNick: msg.fromNick || 'Opponent',
+          victim: player.id,
+          victimNick: nick || 'Fighter',
+          weapon: msg.weapon || 'attack'
+        }));
+      }
+    }
+    if (msg.type === 'kill') {
+      if (msg.killer === player.id) kills++;
+      addKillfeed(`${msg.killerNick || 'Fighter'} eliminated ${msg.victimNick || 'Opponent'} (${msg.weapon || 'hit'})`);
+    }
   };
   ws.onclose = () => {
     if (!isMP() || wsRetries >= 99) return;
@@ -670,7 +741,10 @@ document.getElementById('playBtn').addEventListener('click', () => {
   mode = modeEl.value;
   wsRetries = 0;
   playerRespawnT = 0;
+  kills = 0; deaths = 0;
   player.hp = 100; player.stamina = 100; player.blocking = false;
+  player.x = -14; player.z = -14; player.y = groundAt(player.x, player.z);
+  player.vx = player.vz = player.vy = 0;
   syncShieldHUD();
   resetInventory();
   document.getElementById('overlay').classList.add('hidden');
@@ -697,35 +771,52 @@ function attack() {
   const dir = lookDir(), eyePos = new THREE.Vector3(player.x, player.y + player.eye, player.z);
   if (player.slot === 0) {
     swingT = 0; player.cd = 0.45; SFX.swing();
+    const crit = !player.onGround && player.vy < 0;
+    const baseDmg = crit ? 34 : 22;
+    const fwd2d = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+
     if (mode === 'bot' && bot.alive) {
       const toBot = new THREE.Vector3(bot.x - player.x, 0, bot.z - player.z);
-      if (toBot.length() < 3.4 && toBot.normalize().dot(new THREE.Vector3(dir.x, 0, dir.z).normalize()) > 0.45) {
-        const crit = !player.onGround && player.vy < 0;
-        const dmg = bot.blocking ? 5 : (crit ? 34 : 22);
+      if (toBot.length() < 3.4 && toBot.normalize().dot(fwd2d) > 0.45) {
+        const dmg = bot.blocking ? 5 : baseDmg;
         bot.hp -= dmg; flashFigure(botGroup, bot.blocking ? 0x0284c7 : 0x990000);
         triggerHitMarker(crit); (crit ? SFX.crit : SFX.hit)();
         showPopup((bot.blocking ? 'BLOCKED ' : '') + '-' + dmg, crit ? '#facc15' : '#ff6b6b');
         if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} eliminated JARVESH Bot (Respawn 3.5s)`); }
       }
+    } else if (isMP()) {
+      for (const [, entry] of remoteMeshes) {
+        if (entry.hp <= 0) continue;
+        const toE = new THREE.Vector3(entry.mesh.position.x - player.x, 0, entry.mesh.position.z - player.z);
+        if (toE.length() < 3.8 && toE.normalize().dot(fwd2d) > 0.4) {
+          sendHit(entry.id, baseDmg, 'sword', crit);
+          flashFigure(entry.mesh, entry.blocking ? 0x0284c7 : 0x990000);
+          triggerHitMarker(crit); (crit ? SFX.crit : SFX.hit)();
+          showPopup((entry.blocking ? 'BLOCKED ' : '') + '-' + (entry.blocking ? Math.max(4, Math.round(baseDmg * 0.25)) : baseDmg), crit ? '#facc15' : '#ff6b6b');
+        }
+      }
     }
   } else if (player.slot === 1 || player.slot === 5) {
     const isSniper = player.slot === 5;
     if (player.reloading) return;
-    if (isSniper ? player.sniperAmmo <= 0 : player.ammo <= 0) { SFX.reload(); player.reloading = true; player.reloadT = 1.2; return; }
+    if (isSniper ? player.sniperAmmo <= 0 : player.ammo <= 0) { SFX.reload(); player.reloading = true; player.reloadT = 1.2; syncInventoryUI(); return; }
     if (isSniper) { player.sniperAmmo--; player.cd = 0.9; SFX.sniper(); } else { player.ammo--; player.cd = 0.22; SFX.gun(); }
+    syncInventoryUI();
     gunRecoil = isSniper ? 0.25 : 0.12;
     const b = new THREE.Mesh(bulletGeo, bulletMat);
     b.position.copy(eyePos).addScaledVector(dir, 0.8);
     b.lookAt(eyePos.clone().add(dir));
     scene.add(b);
-    bullets.push({ m: b, v: dir.clone().multiplyScalar(isSniper ? 95 : 58), dmg: isSniper ? 56 : 18, life: 1.5, fromMe: true });
+    bullets.push({ m: b, v: dir.clone().multiplyScalar(isSniper ? 95 : 58), dmg: isSniper ? 56 : 18, weapon: isSniper ? 'sniper' : 'gun', life: 1.5, fromMe: true });
     spawnTracer(eyePos, eyePos.clone().addScaledVector(dir, 24), isSniper ? 0xfacc15 : 0x38bdf8);
   } else if (player.slot === 2 && player.apples > 0 && player.hp < 100) {
     player.apples--; player.hp = Math.min(100, player.hp + 35); player.cd = 0.6; SFX.heal();
+    syncInventoryUI();
     document.getElementById('healFlash').style.opacity = 0.7; setTimeout(() => (document.getElementById('healFlash').style.opacity = 0), 200);
     showPopup('+35 HP', '#4ade80');
   } else if (player.slot === 3 && player.bombs > 0) {
     player.bombs--; player.cd = 0.7;
+    syncInventoryUI();
     const bm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
     bm.position.copy(eyePos).addScaledVector(dir, 0.7); scene.add(bm);
     bombs.push({ m: bm, v: dir.clone().multiplyScalar(20).add(new THREE.Vector3(0, 6, 0)), fuse: 1.1 });
@@ -735,7 +826,7 @@ function attack() {
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code.startsWith('Digit')) { const n = +e.code.slice(5) - 1; if (n >= 0 && n < 6) selectSlot(n); }
-  if (e.code === 'KeyR' && !player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); }
+  if (e.code === 'KeyR' && !player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); syncInventoryUI(); }
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'ShiftLeft' && player.dashCd <= 0 && player.stamina >= 25 && player.hp > 0) {
     player.stamina -= 25; player.dashCd = 1.1; SFX.dash();
@@ -764,7 +855,7 @@ document.getElementById('btnShield').addEventListener('touchstart', () => { rmb 
 document.getElementById('btnShield').addEventListener('touchend', () => { rmb = false; });
 document.getElementById('btnJump').addEventListener('click', () => { if (player.onGround && player.hp > 0) { player.vy = 8.4; player.onGround = false; } });
 document.getElementById('btnDash').addEventListener('click', () => { if (player.dashCd <= 0 && player.stamina >= 25 && player.hp > 0) { player.stamina -= 25; player.dashCd = 1.1; SFX.dash(); const d = lookDir(); player.vx = d.x * 22; player.vz = d.z * 22; } });
-document.getElementById('btnReload').addEventListener('click', () => { if (!player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); } });
+document.getElementById('btnReload').addEventListener('click', () => { if (!player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); syncInventoryUI(); } });
 document.getElementById('btnScope').addEventListener('touchstart', () => { selectSlot(5); rmb = true; });
 document.getElementById('btnScope').addEventListener('touchend', () => { rmb = false; });
 
@@ -787,11 +878,16 @@ function loop(now) {
   player.cd = Math.max(0, player.cd - dt);
   player.dashCd = Math.max(0, player.dashCd - dt);
   document.getElementById('cdFill').style.width = Math.max(0, 100 - player.cd * 140) + '%';
-  if (player.reloading) { player.reloadT -= dt; if (player.reloadT <= 0) { player.reloading = false; player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper; } }
+  if (player.reloading) {
+    player.reloadT -= dt;
+    if (player.reloadT <= 0) { player.reloading = false; player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper; }
+    syncInventoryUI();
+  }
 
   if (player.hp <= 0 && playerRespawnT <= 0) {
     playerRespawnT = 3.0;
     player.blocking = false;
+    rmb = false;
     syncShieldHUD();
     showPopup('YOU DIED', '#ef4444');
   }
@@ -800,7 +896,6 @@ function loop(now) {
     if (playerRespawnT <= 0) respawnPlayer();
   }
 
-  // Right-click (RMB): Sniper pe zoom, Shield/baki pe block
   player.scoped = player.hp > 0 && player.slot === 5 && rmb;
   document.getElementById('scopeOverlay').classList.toggle('on', player.scoped);
   sniper.visible = player.slot === 5 && !player.scoped;
@@ -900,6 +995,20 @@ function loop(now) {
       showPopup('-' + dmg, '#ff6b6b');
       if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} shot JARVESH Bot (Respawn 3.5s)`); }
       b.life = 0;
+    } else if (isMP() && b.fromMe) {
+      for (const [, entry] of remoteMeshes) {
+        if (entry.hp <= 0) continue;
+        const center = entry.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+        if (b.m.position.distanceTo(center) < 1.35) {
+          sendHit(entry.id, b.dmg, b.weapon || 'gun', b.dmg > 35);
+          flashFigure(entry.mesh, entry.blocking ? 0x0284c7 : 0x990000);
+          triggerHitMarker(b.dmg > 35); SFX.hit();
+          const shown = entry.blocking ? Math.max(4, Math.round(b.dmg * 0.25)) : b.dmg;
+          showPopup((entry.blocking ? 'BLOCKED ' : '') + '-' + shown, '#ff6b6b');
+          b.life = 0;
+          break;
+        }
+      }
     }
     if (b.life <= 0) { scene.remove(b.m); bullets.splice(i, 1); }
   }
@@ -913,6 +1022,15 @@ function loop(now) {
       if (mode === 'bot' && bot.alive && p.distanceTo(new THREE.Vector3(bot.x, bot.y + 1, bot.z)) < 5.5) {
         bot.hp -= 45; flashFigure(botGroup, 0xf97316); showPopup('-45', '#fb923c');
         if (bot.hp <= 0) { bot.alive = false; bot.respawnT = 3.5; botGroup.visible = false; kills++; addKillfeed(`${nick} blew up JARVESH Bot (Respawn 3.5s)`); }
+      } else if (isMP()) {
+        for (const [, entry] of remoteMeshes) {
+          if (entry.hp <= 0) continue;
+          if (p.distanceTo(entry.mesh.position.clone().add(new THREE.Vector3(0, 1, 0))) < 5.5) {
+            sendHit(entry.id, 45, 'bomb', false);
+            flashFigure(entry.mesh, 0xf97316);
+            showPopup('-45', '#fb923c');
+          }
+        }
       }
       scene.remove(bm.m); bombs.splice(i, 1);
     }
@@ -934,11 +1052,7 @@ function loop(now) {
   document.getElementById('youFill').style.width = Math.max(0, player.hp) + '%';
   document.getElementById('stamFill').style.width = Math.max(0, player.stamina) + '%';
   document.getElementById('scoreText').textContent = `Kills: ${kills} · Deaths: ${deaths}`;
-  document.getElementById('cntGun').textContent = player.ammo;
-  document.getElementById('cntSniper').textContent = player.sniperAmmo;
-  document.getElementById('cntApple').textContent = player.apples;
-  document.getElementById('cntBomb').textContent = player.bombs;
-  document.getElementById('ammoText').textContent = player.reloading ? 'Reloading...' : (player.slot === 1 ? `Gun: ${player.ammo}/${player.maxAmmo}` : (player.slot === 5 ? `Sniper: ${player.sniperAmmo}/${player.maxSniper}` : ''));
+  syncInventoryUI();
 
   renderer.render(scene, camera);
 }
