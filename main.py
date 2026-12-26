@@ -324,7 +324,7 @@ async def ws_pvp(websocket: WebSocket, room_id: str):
                 room[client_id] = websocket
                 continue
 
-            if msg_type in ("state", "hit"):
+            if msg_type in ("state", "hit", "kill"):
                 for pid, peer_ws in list(room.items()):
                     if pid != sender_id:
                         try:
