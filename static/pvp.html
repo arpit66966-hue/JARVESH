@@ -24,6 +24,9 @@ canvas{display:block}
 .scope::before{left:50%;top:0;width:1px;height:100%}
 .scope::after{top:50%;left:0;height:1px;width:100%}
 
+.shield-hud{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .12s;box-shadow:inset 0 0 90px rgba(56,189,248,.45);border:3px solid rgba(125,211,252,.65)}
+.shield-hud.on{opacity:1}
+
 .top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none;z-index:6}
 .brand{font-size:20px;font-weight:900;color:#38bdf8;letter-spacing:1.5px;text-shadow:0 2px 10px #000d}
 .net{font-size:12px;background:#0c1726cc;border:1px solid #2b486b;padding:5px 11px;border-radius:8px;color:#bae6fd;backdrop-filter:blur(6px)}
@@ -88,6 +91,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
 
 <div id="game"></div>
 <div class="vignette"></div>
+<div class="shield-hud" id="shieldHud"></div>
 <div class="scope" id="scopeOverlay"></div>
 <div class="cross" id="cross"></div>
 <div class="cooldown-wrap"><div class="cooldown-fill" id="cdFill"></div></div>
@@ -110,6 +114,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
 
 <div class="score">
   <div id="scoreText">Kills: 0 · Deaths: 0</div>
+  <div class="shield-tag" id="youShieldTxt"></div>
   <div class="shield-tag" id="enemyShieldTxt"></div>
   <div class="combo" id="comboText"></div>
   <div class="ammo-box" id="ammoText"></div>
@@ -141,7 +146,7 @@ input,select{background:#0d1929;color:#eaf2ff;border:1px solid #2b486b;border-ra
 
 <div class="overlay" id="overlay">
   <h1 id="ovTitle">JARVESH PvP</h1>
-  <p id="ovMsg">Realistic 3D Arena — Floating Nameplates, Articulated Fighters, Real PvP Damage & Killfeed.</p>
+  <p id="ovMsg">Realistic 3D Arena — Big Map, Shield Dome, Held Weapons & Real PvP Damage.</p>
   <div class="row">
     <input id="nick" placeholder="Apna naam daalein" maxlength="14" value="">
     <input id="room" placeholder="Room Code (1v1)" maxlength="12" value="">
@@ -244,13 +249,13 @@ document.getElementById('copyInviteBtn').addEventListener('click', () => {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done).catch(done); else done();
 });
 
-// Realistic 3D World + Cover Pillars
-const WORLD = 32, EDGE = WORLD / 2 - 0.8;
+// 1) BIGGER 3D ARENA (64x64)
+const WORLD = 64, EDGE = WORLD / 2 - 1.0;
 const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
 const heights = Array.from({ length: WORLD }, (_, i) =>
   Array.from({ length: WORLD }, (_, j) => {
     const dist = Math.hypot(i - WORLD / 2, j - WORLD / 2);
-    const base = dist < 4.5 ? 1.5 : 2.1 + Math.sin(i * 0.36) * 0.65 + Math.cos(j * 0.36) * 0.65;
+    const base = dist < 7 ? 1.5 : 2.1 + Math.sin(i * 0.24) * 0.75 + Math.cos(j * 0.24) * 0.75;
     return Math.max(1, Math.min(3, Math.round(base + (Math.random() - 0.5) * 0.25)));
   })
 );
@@ -261,8 +266,8 @@ const groundAt = (x, z) => {
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x091322);
-scene.fog = new THREE.FogExp2(0x112236, 0.018);
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 260);
+scene.fog = new THREE.FogExp2(0x112236, 0.01);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 340);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -275,9 +280,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 document.getElementById('game').appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0x9bd6f5, 0x3b2f26, 0.78));
-const sun = new THREE.DirectionalLight(0xffe2ba, 1.75);
-sun.position.set(18, 28, 14); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0x9bd6f5, 0x3b2f26, 0.8));
+const sun = new THREE.DirectionalLight(0xffe2ba, 1.8);
+sun.position.set(32, 46, 26); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 scene.add(sun);
 
@@ -307,10 +312,13 @@ for (let ix = 0; ix < WORLD; ix++) for (let iz = 0; iz < WORLD; iz++) {
   }
 }
 
-const pillars = [[-5, 0, 2.6], [5, 0, 2.6], [0, -6, 2.2], [0, 6, 2.2]];
+const pillars = [
+  [-10, 0, 3.0], [10, 0, 3.0], [0, -11, 2.8], [0, 11, 2.8],
+  [-18, -16, 3.4], [18, 16, 3.4], [-18, 16, 3.2], [18, -16, 3.2]
+];
 for (const [px, pz, ph] of pillars) {
   const baseY = groundAt(px, pz);
-  const p = new THREE.Mesh(new THREE.BoxGeometry(1.8, ph, 1.8), stoneMat);
+  const p = new THREE.Mesh(new THREE.BoxGeometry(2.2, ph, 2.2), stoneMat);
   p.position.set(px, baseY + ph / 2, pz);
   p.castShadow = p.receiveShadow = true;
   scene.add(p);
@@ -328,25 +336,26 @@ const gapple = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE
 gapple.position.set(0.36, -0.32, -0.52); gapple.visible = false; fpGroup.add(gapple);
 const bombModel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }));
 bombModel.position.set(0.36, -0.32, -0.52); bombModel.visible = false; fpGroup.add(bombModel);
-const shield = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.065), new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.82 }));
+const shield = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.08), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45, transparent: true, opacity: 0.88 }));
 fpGroup.add(shield);
-const SHIELD_REST = new THREE.Vector3(-0.46, -0.38, -0.55), SHIELD_BLOCK = new THREE.Vector3(-0.14, -0.18, -0.44);
+const SHIELD_REST = new THREE.Vector3(-0.46, -0.38, -0.55), SHIELD_BLOCK = new THREE.Vector3(-0.14, -0.16, -0.44);
 
 // Floating Nameplate + HP Bar Sprite
-function drawNameplate(canvas, name, hp = 100, borderColor = '#38bdf8') {
+function drawNameplate(canvas, name, hp = 100, borderColor = '#38bdf8', shieldOn = false) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
-  g.fillStyle = 'rgba(6, 12, 22, 0.82)';
+  g.fillStyle = 'rgba(6, 12, 22, 0.84)';
   g.fillRect(10, 8, canvas.width - 20, 62);
-  g.strokeStyle = borderColor;
-  g.lineWidth = 4;
+  g.strokeStyle = shieldOn ? '#7dd3fc' : borderColor;
+  g.lineWidth = shieldOn ? 6 : 4;
   g.strokeRect(10, 8, canvas.width - 20, 62);
 
   g.fillStyle = '#ffffff';
-  g.font = 'bold 24px sans-serif';
+  g.font = 'bold 23px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText((name || 'Fighter').slice(0, 14), canvas.width / 2, 31);
+  const title = (shieldOn ? '🛡️ ' : '') + (name || 'Fighter').slice(0, 14);
+  g.fillText(title, canvas.width / 2, 31);
 
   const pct = Math.max(0, Math.min(1, hp / 100));
   g.fillStyle = '#1e293b';
@@ -358,24 +367,46 @@ function drawNameplate(canvas, name, hp = 100, borderColor = '#38bdf8') {
 function makeNameplateSprite(name, hp = 100, borderColor = '#38bdf8') {
   const canvas = document.createElement('canvas');
   canvas.width = 340; canvas.height = 80;
-  drawNameplate(canvas, name, hp, borderColor);
+  drawNameplate(canvas, name, hp, borderColor, false);
   const tex = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sprite.position.set(0, 2.55, 0);
   sprite.scale.set(2.15, 0.5, 1);
-  sprite.userData = { canvas, tex, borderColor };
+  sprite.userData = { canvas, tex, borderColor, shieldOn: false };
   return sprite;
 }
 
-function updateNameplate(fig, name, hp) {
+function updateNameplate(fig, name, hp, shieldOn = null) {
   const sp = fig.userData.nameplate;
   if (!sp) return;
   const { canvas, tex, borderColor } = sp.userData;
-  drawNameplate(canvas, name, hp, borderColor);
+  if (shieldOn !== null) sp.userData.shieldOn = shieldOn;
+  drawNameplate(canvas, name, hp, borderColor, sp.userData.shieldOn);
   tex.needsUpdate = true;
 }
 
-// Realistic Articulated Fighter
+// 2) HELD ITEMS ON 3D CHARACTERS + CLEAR SHIELD DOME
+function buildHeldItems() {
+  const group = new THREE.Group();
+  group.position.set(0, -0.56, 0.24);
+
+  const swordM = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.82, 0.04), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0c4a6e, metalness: 0.9 }));
+  swordM.rotation.x = Math.PI / 2.2;
+
+  const gunM = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.62), armorMetal);
+  gunM.rotation.x = Math.PI / 2;
+
+  const sniperM = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 1.05), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.88 }));
+  sniperM.rotation.x = Math.PI / 2;
+
+  const appleM = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75 }));
+  const bombM = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+  const shieldM = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.07), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7 }));
+
+  group.add(swordM, gunM, sniperM, appleM, bombM, shieldM);
+  return { group, items: [swordM, gunM, sniperM, appleM, bombM, shieldM] };
+}
+
 function makeFigure(shirtColor, label) {
   const g = new THREE.Group();
   const armor = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.42, metalness: 0.42 });
@@ -400,9 +431,8 @@ function makeFigure(shirtColor, label) {
   const armR = new THREE.Group(); armR.position.set(0.44, 1.38, 0);
   const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.68, 0.22), skin); armRMesh.position.y = -0.3; armRMesh.castShadow = true;
   const pauldronR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), armorMetal); pauldronR.position.y = -0.04;
-  const sideSword = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.03), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0c4a6e }));
-  sideSword.position.set(0, -0.52, 0.22); sideSword.rotation.x = Math.PI / 2.2;
-  armR.add(armRMesh, pauldronR, sideSword);
+  const held = buildHeldItems();
+  armR.add(armRMesh, pauldronR, held.group);
 
   const legL = new THREE.Group(); legL.position.set(-0.17, 0.68, 0);
   const legLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.68, 0.25), pants); legLMesh.position.y = -0.34; legLMesh.castShadow = true;
@@ -413,17 +443,25 @@ function makeFigure(shirtColor, label) {
   legR.add(legRMesh);
 
   const shieldMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.05, 1.35, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5, emissive: 0x0284c7, emissiveIntensity: 0.45 })
+    new THREE.CylinderGeometry(1.15, 1.15, 1.9, 20, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, emissive: 0x0284c7, emissiveIntensity: 0.75, side: THREE.DoubleSide })
   );
-  shieldMesh.position.set(0, 1.15, 0.56); shieldMesh.visible = false;
+  shieldMesh.position.set(0, 1.15, 0); shieldMesh.visible = false;
 
   const borderColor = shirtColor === 0xdc2626 ? '#ef4444' : (shirtColor === 0x2563eb ? '#38bdf8' : '#f97316');
   const nameplate = makeNameplateSprite(label || 'Fighter', 100, borderColor);
 
   g.add(body, chestPlate, headPivot, armL, armR, legL, legR, shieldMesh, nameplate);
-  g.userData = { armL, armR, legL, legR, headPivot, shieldMesh, nameplate, materials: [armor, skin, pants], walkPhase: 0, label: label || 'Fighter' };
+  g.userData = { armL, armR, legL, legR, headPivot, heldItems: held.items, shieldMesh, nameplate, materials: [armor, skin, pants], walkPhase: 0, label: label || 'Fighter', slot: 0 };
+  setFigureHeldSlot(g, 0);
   return g;
+}
+
+function setFigureHeldSlot(fig, slot) {
+  const items = fig.userData.heldItems;
+  if (!items) return;
+  fig.userData.slot = slot;
+  items.forEach((m, i) => { m.visible = (i === slot); });
 }
 
 function animateFigureLimbs(fig, speed, dt) {
@@ -437,7 +475,10 @@ function animateFigureLimbs(fig, speed, dt) {
   fig.userData.nameplate.quaternion.copy(camera.quaternion);
 }
 
-function setFigureShield(fig, active) { fig.userData.shieldMesh.visible = !!active; }
+function setFigureShield(fig, active) {
+  fig.userData.shieldMesh.visible = !!active;
+  updateNameplate(fig, fig.userData.label, undefined, !!active);
+}
 function flashFigure(fig, hex = 0x990000) {
   fig.userData.materials.forEach(m => m.emissive.setHex(hex));
   setTimeout(() => fig.userData.materials.forEach(m => m.emissive.setHex(0)), 140);
@@ -490,18 +531,25 @@ function triggerHitMarker(isCrit) {
 
 const player = {
   id: 'p_' + Math.random().toString(36).slice(2, 7),
-  x: -9, y: 2, z: -9, vx: 0, vz: 0, vy: 0, onGround: true,
+  x: -14, y: 2, z: -14, vx: 0, vz: 0, vy: 0, onGround: true,
   hp: 100, stamina: 100, slot: 0,
   ammo: 15, maxAmmo: 15, sniperAmmo: 5, maxSniper: 5,
   reloading: false, reloadT: 0, apples: 3, bombs: 3, cd: 0, dashCd: 0, eye: 1.62,
   blocking: false, scoped: false, stepT: 0
 };
-const bot = { x: 9, y: 2, z: 9, vy: 0, hp: 100, alive: true, blocking: false };
+const bot = { x: 14, y: 2, z: 14, vy: 0, hp: 100, alive: true, blocking: false, slot: 0 };
 let yaw = 0, pitch = 0, thirdPerson = isTouch;
 let swingT = 1, gunRecoil = 0, blockAmt = 0, shakeAmt = 0;
 let kills = 0, deaths = 0, combo = 0, comboT = 0;
 let running = false, mode = 'bot', nick = '', activeRoom = '', activeLabel = '', ws = null, wsRetryTimer = null, wsRetries = 0, rmb = false;
 const keys = {}, joyVec = { x: 0, y: 0 };
+
+function syncShieldHUD() {
+  const active = !!player.blocking;
+  document.getElementById('shieldHud').classList.toggle('on', active);
+  document.getElementById('youShieldTxt').textContent = active ? '🛡️ Your Shield UP' : '';
+  setFigureShield(playerMesh, active);
+}
 
 function resetInventory() {
   player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper;
@@ -516,6 +564,7 @@ function selectSlot(s) {
   gapple.visible = player.slot === 2; bombModel.visible = player.slot === 3; sniper.visible = player.slot === 5;
   if (player.slot !== 5) { player.scoped = false; document.getElementById('scopeOverlay').classList.remove('on'); }
   document.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('active', i === player.slot));
+  setFigureHeldSlot(playerMesh, player.slot);
 }
 document.querySelectorAll('.slot').forEach(el => el.addEventListener('click', () => selectSlot(+el.dataset.s)));
 
@@ -560,308 +609,275 @@ function connectWS(room, name, label) {
       let entry = remoteMeshes.get(msg.id);
       if (!entry) {
         const mesh = makeFigure(0xf97316, msg.nick || 'Opponent'); scene.add(mesh);
-        entry = { mesh, id: msg.id, nick: msg.nick || 'Opponent', target: new THREE.Vector3(msg.x, msg.y, msg.z), lastPos: new THREE.Vector3(msg.x, msg.y, msg.z), yaw: msg.yaw || 0, blocking: !!msg.blocking, hp: msg.hp ?? 100 };
+        entry = { mesh, id: msg.id, nick: msg.nick || 'Opponent', target: new THREE.Vector3(msg.x, msg.y, msg.z), lastPos: new THREE.Vector3(msg.x, msg.y, msg.z), yaw: msg.yaw || 0, blocking: !!msg.blocking, slot: msg.slot ?? 0, hp: msg.hp ?? 100 };
         remoteMeshes.set(msg.id, entry);
       }
       entry.nick = msg.nick || entry.nick;
       entry.hp = msg.hp ?? 100;
       entry.target.set(msg.x, msg.y, msg.z); entry.yaw = msg.yaw || 0; entry.blocking = !!msg.blocking;
+      if (typeof msg.slot === 'number') setFigureHeldSlot(entry.mesh, msg.slot);
       setFigureShield(entry.mesh, entry.blocking);
-      updateNameplate(entry.mesh, entry.nick, entry.hp);
+      updateNameplate(entry.mesh, entry.nick, entry.hp, entry.blocking);
       document.getElementById('enemyName').textContent = entry.nick;
       document.getElementById('enemyShieldTxt').textContent = entry.blocking ? '🛡️ Opponent Shield UP' : '';
       document.getElementById('botHpTxt').textContent = Math.ceil(entry.hp);
       document.getElementById('botFill').style.width = Math.max(0, Math.min(100, entry.hp)) + '%';
     }
-    if (msg.type === 'peer_left' && msg.id) {
-      const entry = remoteMeshes.get(msg.id);
-      if (entry) { scene.remove(entry.mesh); remoteMeshes.delete(msg.id); }
-      document.getElementById('enemyShieldTxt').textContent = '';
-    }
-    if (msg.type === 'hit' && msg.target === player.id) {
-      const rawDmg = Number(msg.dmg) || 0;
-      const dmg = (player.blocking && !msg.crit) ? Math.round(rawDmg * 0.25) : rawDmg;
-      player.hp = Math.max(0, player.hp - dmg);
-      shakeAmt = player.blocking ? 0.08 : (msg.crit ? 0.24 : 0.16);
-      if (player.blocking && !msg.crit) { SFX.block(); showPopup(`BLOCKED -${dmg}`, '#38bdf8'); }
-      else { SFX.hit(); const f = document.getElementById('flash'); f.style.opacity = '0.58'; setTimeout(() => f.style.opacity = '0', 140); showPopup(`-${dmg}`, '#ef4444'); }
-      if (player.hp <= 0) {
-        deaths++; combo = 0;
-        addKillfeed(`${msg.fromNick || 'Opponent'} eliminated ${nick}`);
-        if (ws && ws.readyState === 1) {
-          ws.send(JSON.stringify({ type: 'kill', killerId: msg.from, killerNick: msg.fromNick || 'Opponent', victimId: player.id, victimNick: nick }));
-        }
-        player.hp = 100; player.x = (Math.random() - 0.5) * 18; player.z = (Math.random() - 0.5) * 18;
-        resetInventory(); sendState();
-      }
-    }
-    if (msg.type === 'kill' && msg.killerId === player.id) {
-      kills++; combo++; comboT = 3.2;
-      addKillfeed(`${nick} eliminated ${msg.victimNick || 'Opponent'}`);
-      showPopup('KILL! +INV RESET', '#4ade80');
-      resetInventory();
-    }
   };
-  ws.onclose = ev => {
-    const netEl = document.getElementById('netStatus');
-    if (netEl.textContent === '1v1 Full') return;
-    if (running && isMP() && wsRetries < 4) {
-      wsRetries++; netEl.textContent = `Reconnecting (${wsRetries}/4)...`;
-      wsRetryTimer = setTimeout(() => connectWS(activeRoom, nick, activeLabel), 1200 * wsRetries);
-    } else netEl.textContent = `Disconnected (${ev.code})`;
+  ws.onclose = () => {
+    if (!isMP() || wsRetries >= 99) return;
+    wsRetries++;
+    document.getElementById('netStatus').textContent = 'Reconnecting...';
+    wsRetryTimer = setTimeout(() => connectWS(activeRoom, nick, activeLabel), Math.min(4000, 700 * wsRetries));
   };
-}
-function sendState() {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'state', id: player.id, nick, x: player.x, y: player.y, z: player.z, yaw, hp: player.hp, blocking: player.blocking }));
-}
-
-function hitBot(dmg, isCrit, kx, kz) {
-  if (!bot.alive) return;
-  const finalDmg = bot.blocking && !isCrit ? Math.round(dmg * 0.25) : dmg;
-  bot.hp = Math.max(0, bot.hp - finalDmg); combo++; comboT = 2.8; shakeAmt = isCrit ? 0.16 : 0.07;
-  updateNameplate(botGroup, 'JARVESH Bot', bot.hp);
-  triggerHitMarker(isCrit);
-  showPopup(isCrit ? `-${finalDmg} CRIT!` : `-${finalDmg}`, isCrit ? '#facc15' : '#f87171');
-  bot.x = Math.max(-EDGE, Math.min(EDGE, bot.x + kx * 0.6)); bot.z = Math.max(-EDGE, Math.min(EDGE, bot.z + kz * 0.6));
-  flashFigure(botGroup);
-  if (bot.hp <= 0) { bot.alive = false; kills++; resetInventory(); addKillfeed(`${nick} eliminated JARVESH Bot`); showPopup('KILL!', '#4ade80'); setTimeout(() => { bot.hp = 100; bot.alive = true; updateNameplate(botGroup, 'JARVESH Bot', 100); }, 2400); }
-}
-
-function applyPvpHit(entry, dmg, crit, kx, kz) {
-  const effectiveDmg = (entry.blocking && !crit) ? Math.round(dmg * 0.25) : dmg;
-  entry.hp = Math.max(0, (entry.hp ?? 100) - effectiveDmg);
-  updateNameplate(entry.mesh, entry.nick, entry.hp);
-  triggerHitMarker(crit);
-  if (entry.blocking && !crit) { SFX.block(); showPopup(`SHIELD -${effectiveDmg}`, '#38bdf8'); }
-  else if (crit) { SFX.crit(); spawnParticles(entry.target.x, entry.target.y + 1.2, entry.target.z, 0xfacc15, 16); showPopup(`-${effectiveDmg} CRIT!`, '#facc15'); }
-  else { SFX.hit(); spawnParticles(entry.target.x, entry.target.y + 1.1, entry.target.z, 0xef4444, 10); showPopup(`-${effectiveDmg}`, '#f87171'); }
-  entry.target.x = Math.max(-EDGE, Math.min(EDGE, entry.target.x + kx * 0.55));
-  entry.target.z = Math.max(-EDGE, Math.min(EDGE, entry.target.z + kz * 0.55));
-  flashFigure(entry.mesh, crit ? 0xaa6600 : 0x990000);
-  sendHit(entry.id, dmg, crit);
-}
-
-function reloadGun() {
-  if (player.reloading) return;
-  player.reloading = true; player.reloadT = player.slot === 5 ? 1.4 : 1.0; SFX.reload();
-}
-
-function usePrimary() {
-  if (!running || player.cd > 0) return;
-  const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-  const origin = new THREE.Vector3(player.x, player.y + player.eye - 0.06, player.z);
-
-  if (player.slot === 0) {
-    swingT = 0; player.cd = 0.34; SFX.swing();
-    const isCrit = !!keys['ShiftLeft'] || player.vy < -1.5;
-    const dmg = isCrit ? 34 : 24;
-    if (!isMP()) {
-      if (bot.alive && Math.hypot(bot.x - player.x, bot.z - player.z) < 4.3) hitBot(dmg, isCrit, dir.x, dir.z);
-    } else {
-      for (const [, entry] of remoteMeshes) {
-        const dist = Math.hypot(entry.target.x - player.x, entry.target.z - player.z);
-        if (dist < 4.3) { applyPvpHit(entry, dmg, isCrit, dir.x, dir.z); break; }
-      }
-    }
-  } else if (player.slot === 1 && !player.reloading && player.ammo > 0) {
-    player.ammo--; player.cd = 0.22; gunRecoil = 0.14; SFX.gun();
-    const m = new THREE.Mesh(bulletGeo, bulletMat); m.position.copy(origin); m.lookAt(origin.clone().add(dir)); scene.add(m);
-    bullets.push({ m, v: dir.clone().multiplyScalar(62), dmg: 22, life: 1.3, hitIds: new Set() });
-  } else if (player.slot === 2 && player.apples > 0 && player.hp < 100) {
-    player.apples--; player.hp = Math.min(100, player.hp + 35); player.cd = 0.5; SFX.heal();
-    const hf = document.getElementById('healFlash'); hf.style.opacity = '0.6'; setTimeout(() => hf.style.opacity = '0', 220);
-    showPopup('+35 HP', '#facc15');
-  } else if (player.slot === 3 && player.bombs > 0) {
-    player.bombs--; player.cd = 0.6;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
-    b.position.copy(origin); scene.add(b);
-    bombs.push({ m: b, v: dir.clone().multiplyScalar(19).add(new THREE.Vector3(0, 4.6, 0)), life: 1.55 });
-  } else if (player.slot === 5 && !player.reloading && player.sniperAmmo > 0) {
-    player.sniperAmmo--; player.cd = 0.95; gunRecoil = 0.28; SFX.sniper();
-    const end = origin.clone().addScaledVector(dir, 95);
-    spawnTracer(origin, end, 0x38bdf8);
-    if (!isMP()) {
-      if (bot.alive) {
-        const toBot = new THREE.Vector3(bot.x - origin.x, bot.y + 1.2 - origin.y, bot.z - origin.z);
-        const proj = toBot.dot(dir);
-        if (proj > 0 && toBot.clone().addScaledVector(dir, -proj).length() < 1.35) hitBot(68, true, dir.x, dir.z);
-      }
-    } else {
-      for (const [, entry] of remoteMeshes) {
-        const toP = new THREE.Vector3(entry.target.x - origin.x, entry.target.y + 1.2 - origin.y, entry.target.z - origin.z);
-        const proj = toP.dot(dir);
-        if (proj > 0 && toP.clone().addScaledVector(dir, -proj).length() < 1.45) {
-          applyPvpHit(entry, 68, true, dir.x, dir.z);
-        }
-      }
-    }
-  }
 }
 
 document.getElementById('playBtn').addEventListener('click', () => {
-  nick = document.getElementById('nick').value.trim() || 'Player';
-  updateNameplate(playerMesh, nick, 100);
-  mode = modeEl.value; running = true;
-  player.hp = 100; player.stamina = 100; player.x = -9; player.z = -9; resetInventory();
+  nick = (document.getElementById('nick').value.trim() || 'Fighter').slice(0, 14);
+  mode = modeEl.value;
+  wsRetries = 0;
+  player.hp = 100; player.stamina = 100; player.blocking = false;
+  syncShieldHUD();
+  resetInventory();
   document.getElementById('overlay').classList.add('hidden');
+  running = true;
+  if (mode === 'bot') {
+    if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    clearRemotes();
+    botGroup.visible = true; bot.hp = 100; bot.alive = true;
+    document.getElementById('enemyName').textContent = 'JARVESH Bot';
+    document.getElementById('netStatus').textContent = 'Mode: Bot (Big Map)';
+  } else {
+    botGroup.visible = false;
+    const room = mode === '1v1' ? normalizeRoomCode(roomEl.value) : 'public-arena';
+    connectWS(room, nick, mode === '1v1' ? `1v1: ${room}` : 'Public Arena');
+  }
   if (!isTouch) renderer.domElement.requestPointerLock?.();
-  if (mode === '1v1') { const code = normalizeRoomCode(roomEl.value); roomEl.value = code; connectWS(code, nick, `1v1: ${code}`); }
-  else if (mode === 'public') connectWS('PUBLIC-ARENA', nick, 'Public Arena');
-  else { if (ws) { ws.onclose = null; ws.close(); ws = null; } clearRemotes(); document.getElementById('netStatus').textContent = 'Mode: Bot'; }
 });
+
+function lookDir() {
+  return new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).normalize();
+}
+function attack() {
+  if (!running || player.cd > 0) return;
+  const dir = lookDir(), eyePos = new THREE.Vector3(player.x, player.y + player.eye, player.z);
+  if (player.slot === 0) {
+    swingT = 0; player.cd = 0.45; SFX.swing();
+    if (mode === 'bot' && bot.alive) {
+      const toBot = new THREE.Vector3(bot.x - player.x, 0, bot.z - player.z);
+      if (toBot.length() < 3.4 && toBot.normalize().dot(new THREE.Vector3(dir.x, 0, dir.z).normalize()) > 0.45) {
+        const crit = !player.onGround && player.vy < 0;
+        const dmg = bot.blocking ? 5 : (crit ? 34 : 22);
+        bot.hp -= dmg; flashFigure(botGroup, bot.blocking ? 0x0284c7 : 0x990000);
+        triggerHitMarker(crit); (crit ? SFX.crit : SFX.hit)();
+        showPopup((bot.blocking ? 'BLOCKED ' : '') + '-' + dmg, crit ? '#facc15' : '#ff6b6b');
+        if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} eliminated JARVESH Bot`); }
+      }
+    }
+  } else if (player.slot === 1 || player.slot === 5) {
+    const isSniper = player.slot === 5;
+    if (player.reloading) return;
+    if (isSniper ? player.sniperAmmo <= 0 : player.ammo <= 0) { SFX.reload(); player.reloading = true; player.reloadT = 1.2; return; }
+    if (isSniper) { player.sniperAmmo--; player.cd = 0.9; SFX.sniper(); } else { player.ammo--; player.cd = 0.22; SFX.gun(); }
+    gunRecoil = isSniper ? 0.25 : 0.12;
+    const b = new THREE.Mesh(bulletGeo, bulletMat);
+    b.position.copy(eyePos).addScaledVector(dir, 0.8);
+    b.lookAt(eyePos.clone().add(dir));
+    scene.add(b);
+    bullets.push({ m: b, v: dir.clone().multiplyScalar(isSniper ? 95 : 58), dmg: isSniper ? 56 : 18, life: 1.5, fromMe: true });
+    spawnTracer(eyePos, eyePos.clone().addScaledVector(dir, 24), isSniper ? 0xfacc15 : 0x38bdf8);
+  } else if (player.slot === 2 && player.apples > 0 && player.hp < 100) {
+    player.apples--; player.hp = Math.min(100, player.hp + 35); player.cd = 0.6; SFX.heal();
+    document.getElementById('healFlash').style.opacity = 0.7; setTimeout(() => (document.getElementById('healFlash').style.opacity = 0), 200);
+    showPopup('+35 HP', '#4ade80');
+  } else if (player.slot === 3 && player.bombs > 0) {
+    player.bombs--; player.cd = 0.7;
+    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    bm.position.copy(eyePos).addScaledVector(dir, 0.7); scene.add(bm);
+    bombs.push({ m: bm, v: dir.clone().multiplyScalar(20).add(new THREE.Vector3(0, 6, 0)), fuse: 1.1 });
+  }
+}
 
 addEventListener('keydown', e => {
   keys[e.code] = true;
-  if (e.code.startsWith('Digit')) { const n = +e.code.replace('Digit', '') - 1; if (n >= 0 && n < 6) selectSlot(n); }
-  if (e.code === 'KeyR') reloadGun();
-  if (e.code === 'KeyF') thirdPerson = !thirdPerson;
-  if (e.code === 'Space' && player.onGround) { player.vy = 7.4; player.onGround = false; }
-  if (e.code === 'ShiftLeft' && player.stamina >= 30 && player.dashCd <= 0) { player.stamina -= 30; player.dashCd = 1.1; SFX.dash(); player.vx = -Math.sin(yaw) * 18; player.vz = -Math.cos(yaw) * 18; }
+  if (e.code.startsWith('Digit')) { const n = +e.code.slice(5) - 1; if (n >= 0 && n < 6) selectSlot(n); }
+  if (e.code === 'KeyR' && !player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); }
+  if (e.code === 'KeyF' && player.slot === 5) { player.scoped = !player.scoped; document.getElementById('scopeOverlay').classList.toggle('on', player.scoped); }
+  if (e.code === 'KeyV') thirdPerson = !thirdPerson;
+  if (e.code === 'ShiftLeft' && player.dashCd <= 0 && player.stamina >= 25) {
+    player.stamina -= 25; player.dashCd = 1.1; SFX.dash();
+    const d = lookDir(); player.vx = d.x * 22; player.vz = d.z * 22;
+  }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('mousedown', e => {
+  if (!running) return;
+  if (document.pointerLockElement !== renderer.domElement && !isTouch) renderer.domElement.requestPointerLock?.();
+  if (e.button === 0) attack();
+  if (e.button === 2) rmb = true;
+});
+addEventListener('mouseup', e => { if (e.button === 2) rmb = false; });
+addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => {
-  if (!running || document.pointerLockElement !== renderer.domElement) return;
+  if (document.pointerLockElement !== renderer.domElement) return;
   yaw -= e.movementX * 0.0022 * sens;
   pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.0022 * sens));
 });
-renderer.domElement.addEventListener('mousedown', e => {
-  if (!running) return;
-  if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.();
-  if (e.button === 0) usePrimary();
-  if (e.button === 2) { rmb = true; if (player.slot === 5) { player.scoped = true; document.getElementById('scopeOverlay').classList.add('on'); } }
+addEventListener('wheel', e => { if (running) selectSlot(player.slot + (e.deltaY > 0 ? 1 : -1)); });
+
+document.getElementById('btnFire').addEventListener('click', attack);
+document.getElementById('btnShield').addEventListener('touchstart', () => { rmb = true; });
+document.getElementById('btnShield').addEventListener('touchend', () => { rmb = false; });
+document.getElementById('btnJump').addEventListener('click', () => { if (player.onGround) { player.vy = 8.4; player.onGround = false; } });
+document.getElementById('btnDash').addEventListener('click', () => { if (player.dashCd <= 0 && player.stamina >= 25) { player.stamina -= 25; player.dashCd = 1.1; SFX.dash(); const d = lookDir(); player.vx = d.x * 22; player.vz = d.z * 22; } });
+document.getElementById('btnReload').addEventListener('click', () => { if (!player.reloading) { player.reloading = true; player.reloadT = 1.2; SFX.reload(); } });
+document.getElementById('btnScope').addEventListener('click', () => { selectSlot(5); player.scoped = !player.scoped; document.getElementById('scopeOverlay').classList.toggle('on', player.scoped); });
+
+const joy = document.getElementById('joy'), stick = document.getElementById('stick');
+joy.addEventListener('touchmove', e => {
+  const r = joy.getBoundingClientRect(), t = e.touches[0];
+  const dx = Math.max(-42, Math.min(42, t.clientX - (r.left + r.width / 2)));
+  const dy = Math.max(-42, Math.min(42, t.clientY - (r.top + r.height / 2)));
+  stick.style.transform = `translate(${dx}px,${dy}px)`;
+  joyVec.x = dx / 42; joyVec.y = dy / 42;
 });
-addEventListener('mouseup', e => { if (e.button === 2) { rmb = false; player.scoped = false; document.getElementById('scopeOverlay').classList.remove('on'); } });
-addEventListener('contextmenu', e => e.preventDefault());
-document.getElementById('btnFire').addEventListener('click', usePrimary);
-document.getElementById('btnReload').addEventListener('click', reloadGun);
-document.getElementById('btnJump').addEventListener('click', () => { if (player.onGround) { player.vy = 7.4; player.onGround = false; } });
-document.getElementById('btnScope').addEventListener('click', () => { player.scoped = !player.scoped; document.getElementById('scopeOverlay').classList.toggle('on', player.scoped); });
+joy.addEventListener('touchend', () => { stick.style.transform = ''; joyVec.x = joyVec.y = 0; });
 
-setInterval(() => { if (running && isMP()) sendState(); }, 55);
-
-let lastT = performance.now();
-function animate(now) {
-  requestAnimationFrame(animate);
+let lastT = performance.now(), netSyncT = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (running) {
-    player.cd = Math.max(0, player.cd - dt); player.dashCd = Math.max(0, player.dashCd - dt);
-    player.blocking = rmb && player.slot !== 5;
-    if (player.reloading) { player.reloadT -= dt; if (player.reloadT <= 0) { player.reloading = false; player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper; } }
-    const f = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
-    const s = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
-    const spd = player.blocking ? 4.2 : 8.2;
-    const mx = -Math.sin(yaw) * f + Math.cos(yaw) * s, mz = -Math.cos(yaw) * f - Math.sin(yaw) * s;
-    const len = Math.hypot(mx, mz) || 1;
-    const nextX = Math.max(-EDGE, Math.min(EDGE, player.x + (mx / len) * spd * dt));
-    const nextZ = Math.max(-EDGE, Math.min(EDGE, player.z + (mz / len) * spd * dt));
-    const hitsPillar = pillars.some(([px, pz, ph]) => Math.abs(nextX - px) < 1.25 && Math.abs(nextZ - pz) < 1.25 && player.y < groundAt(px, pz) + ph);
-    const moveDist = Math.hypot(nextX - player.x, nextZ - player.z);
-    if (!hitsPillar) { player.x = nextX; player.z = nextZ; }
+  if (!running) { renderer.render(scene, camera); return; }
 
-    player.vy -= 19 * dt; player.y += player.vy * dt;
-    const gy = groundAt(player.x, player.z);
-    if (player.y <= gy) {
-      if (!player.onGround && (f || s)) { player.stepT = 0.35; SFX.step(); }
-      player.y = gy; player.vy = 0; player.onGround = true;
-    }
-    if (player.onGround && (f || s)) { player.stepT -= dt; if (player.stepT <= 0) { player.stepT = 0.38; SFX.step(); } }
-    player.stamina = Math.min(100, player.stamina + 16 * dt);
-    if (comboT > 0) { comboT -= dt; if (comboT <= 0) combo = 0; }
+  player.cd = Math.max(0, player.cd - dt);
+  player.dashCd = Math.max(0, player.dashCd - dt);
+  document.getElementById('cdFill').style.width = Math.max(0, 100 - player.cd * 140) + '%';
+  if (player.reloading) { player.reloadT -= dt; if (player.reloadT <= 0) { player.reloading = false; player.ammo = player.maxAmmo; player.sniperAmmo = player.maxSniper; } }
 
-    if (!isMP() && bot.alive) {
-      const dx = player.x - bot.x, dz = player.z - bot.z, dist = Math.hypot(dx, dz) || 1;
-      botGroup.rotation.y = Math.atan2(dx, dz);
-      let botSpd = 0;
-      if (dist > 3.2) { bot.x += (dx / dist) * 3.8 * dt; bot.z += (dz / dist) * 3.8 * dt; botSpd = 3.8; }
-      botGroup.position.set(bot.x, groundAt(bot.x, bot.z), bot.z); botGroup.visible = true;
-      animateFigureLimbs(botGroup, botSpd, dt);
-    } else botGroup.visible = false;
+  player.blocking = !!(rmb || player.slot === 4);
+  syncShieldHUD();
+  blockAmt += ((player.blocking ? 1 : 0) - blockAmt) * Math.min(1, dt * 16);
+  shield.position.lerp(player.blocking ? SHIELD_BLOCK : SHIELD_REST, Math.min(1, dt * 16));
 
-    for (const [, entry] of remoteMeshes) {
-      const prev = entry.mesh.position.clone();
-      entry.mesh.position.lerp(entry.target, Math.min(1, dt * 15));
-      entry.mesh.rotation.y = entry.yaw;
-      const rSpd = entry.mesh.position.distanceTo(prev) / Math.max(dt, 0.001);
-      animateFigureLimbs(entry.mesh, rSpd, dt);
-    }
+  let moveF = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - joyVec.y;
+  let moveR = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + joyVec.x;
+  const len = Math.hypot(moveF, moveR); if (len > 1) { moveF /= len; moveR /= len; }
+  const spd = player.blocking ? 4.4 : 7.8;
+  const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw), rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+  player.vx += ((fwdX * moveF + rightX * moveR) * spd - player.vx) * Math.min(1, dt * 12);
+  player.vz += ((fwdZ * moveF + rightZ * moveR) * spd - player.vz) * Math.min(1, dt * 12);
+  if (keys['Space'] && player.onGround) { player.vy = 8.4; player.onGround = false; }
+  player.vy -= 22 * dt;
+  player.x = Math.max(-EDGE, Math.min(EDGE, player.x + player.vx * dt));
+  player.z = Math.max(-EDGE, Math.min(EDGE, player.z + player.vz * dt));
+  const gy = groundAt(player.x, player.z);
+  player.y += player.vy * dt;
+  if (player.y <= gy) { player.y = gy; player.vy = 0; player.onGround = true; }
+  player.stamina = Math.min(100, player.stamina + dt * 14);
 
-    for (let i = bullets.length - 1; i >= 0; i--) {
-      const b = bullets[i]; b.m.position.addScaledVector(b.v, dt); b.life -= dt;
-      if (!isMP() && bot.alive && b.m.position.distanceTo(new THREE.Vector3(bot.x, bot.y + 1.15, bot.z)) < 1.15) {
-        hitBot(b.dmg, false, b.v.x * 0.02, b.v.z * 0.02); b.life = 0;
-      } else if (isMP()) {
-        for (const [pid, entry] of remoteMeshes) {
-          if (b.hitIds.has(pid)) continue;
-          if (b.m.position.distanceTo(new THREE.Vector3(entry.target.x, entry.target.y + 1.15, entry.target.z)) < 1.25) {
-            b.hitIds.add(pid); applyPvpHit(entry, b.dmg, false, b.v.x * 0.02, b.v.z * 0.02); b.life = 0; break;
-          }
-        }
-      }
-      if (b.life <= 0) { scene.remove(b.m); bullets.splice(i, 1); }
-    }
+  const pSpeed = Math.hypot(player.vx, player.vz);
+  if (player.onGround && pSpeed > 1.2) { player.stepT -= dt; if (player.stepT <= 0) { SFX.step(); player.stepT = 0.34; } }
 
-    for (let i = bombs.length - 1; i >= 0; i--) {
-      const bm = bombs[i]; bm.v.y -= 18 * dt; bm.m.position.addScaledVector(bm.v, dt); bm.life -= dt;
-      if (bm.life <= 0) {
-        SFX.boom();
-        spawnParticles(bm.m.position.x, bm.m.position.y, bm.m.position.z, 0xf97316, 22, 8.5);
-        spawnShockwave(bm.m.position.x, bm.m.position.y, bm.m.position.z);
-        if (!isMP() && bot.alive && bm.m.position.distanceTo(new THREE.Vector3(bot.x, bot.y + 1, bot.z)) < 5.5) hitBot(48, true, 0, 0);
-        if (isMP()) {
-          for (const [, entry] of remoteMeshes) {
-            if (bm.m.position.distanceTo(new THREE.Vector3(entry.target.x, entry.target.y + 1, entry.target.z)) < 5.5) {
-              applyPvpHit(entry, 48, true, 0, 0);
-            }
-          }
-        }
-        scene.remove(bm.m); bombs.splice(i, 1);
-      }
-    }
+  camera.fov += ((player.scoped ? 26 : 75) - camera.fov) * Math.min(1, dt * 14);
+  camera.updateProjectionMatrix();
+  camera.rotation.y = yaw; camera.rotation.x = pitch;
 
-    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.v.y -= 14 * dt; p.m.position.addScaledVector(p.v, dt); p.life -= dt; if (p.life <= 0) { scene.remove(p.m); particles.splice(i, 1); } }
-    for (let i = shockwaves.length - 1; i >= 0; i--) { const s = shockwaves[i]; s.scale += 14 * dt; s.m.scale.setScalar(s.scale); s.life -= dt; if (s.life <= 0) { scene.remove(s.m); shockwaves.splice(i, 1); } }
-    for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]; t.life -= dt; if (t.life <= 0) { scene.remove(t.line); tracers.splice(i, 1); } }
+  playerMesh.visible = thirdPerson;
+  playerMesh.position.set(player.x, player.y, player.z);
+  playerMesh.rotation.y = yaw + Math.PI;
+  animateFigureLimbs(playerMesh, pSpeed, dt);
+  updateNameplate(playerMesh, nick || 'You', player.hp, player.blocking);
 
-    swingT = Math.min(1, swingT + dt * 4.5); sword.rotation.x = -Math.sin(swingT * Math.PI) * 1.4;
-    gunRecoil = Math.max(0, gunRecoil - dt * 0.9); gun.position.z = -0.48 + gunRecoil;
-    blockAmt += ((player.blocking ? 1 : 0) - blockAmt) * Math.min(1, dt * 16);
-    shield.position.lerpVectors(SHIELD_REST, SHIELD_BLOCK, blockAmt);
-    setFigureShield(playerMesh, player.blocking);
-
-    shakeAmt = Math.max(0, shakeAmt - dt * 0.65);
-    camera.rotation.set(pitch + (Math.random()-0.5)*shakeAmt, yaw + (Math.random()-0.5)*shakeAmt, 0);
-    camera.fov += ((player.scoped ? 28 : 75) - camera.fov) * Math.min(1, dt * 14);
-    camera.updateProjectionMatrix();
-
-    if (thirdPerson) {
-      playerMesh.visible = true; playerMesh.position.set(player.x, player.y, player.z); playerMesh.rotation.y = yaw;
-      updateNameplate(playerMesh, nick || 'You', player.hp);
-      animateFigureLimbs(playerMesh, moveDist / Math.max(dt, 0.001), dt);
-      camera.position.set(player.x + Math.sin(yaw) * 4.2, player.y + 2.3, player.z + Math.cos(yaw) * 4.2); fpGroup.visible = false;
-    } else {
-      playerMesh.visible = false; camera.position.set(player.x, player.y + player.eye, player.z); fpGroup.visible = true;
-    }
-
-    document.getElementById('youHpTxt').textContent = Math.ceil(player.hp);
-    document.getElementById('youFill').style.width = player.hp + '%';
-    document.getElementById('stamFill').style.width = player.stamina + '%';
-    document.getElementById('scoreText').textContent = `Kills: ${kills} · Deaths: ${deaths}`;
-    document.getElementById('comboText').textContent = combo > 1 ? `COMBO x${combo}` : '';
-    document.getElementById('ammoText').textContent = player.slot === 5 ? `Sniper: ${player.sniperAmmo}/${player.maxSniper}` : `Gun: ${player.ammo}/${player.maxAmmo}`;
-    document.getElementById('cntGun').textContent = player.ammo;
-    document.getElementById('cntSniper').textContent = player.sniperAmmo;
-    document.getElementById('cntApple').textContent = player.apples;
-    document.getElementById('cntBomb').textContent = player.bombs;
-    document.getElementById('cdFill').style.width = Math.max(0, (1 - player.cd / 0.95) * 100) + '%';
+  if (thirdPerson) {
+    fpGroup.visible = false;
+    camera.position.set(player.x - Math.sin(yaw) * 4.2, player.y + 2.5, player.z - Math.cos(yaw) * 4.2);
+    camera.lookAt(player.x, player.y + 1.5, player.z);
+  } else {
+    fpGroup.visible = true;
+    camera.position.set(player.x, player.y + player.eye, player.z);
   }
+
+  swingT = Math.min(1, swingT + dt * 3.8);
+  sword.rotation.x = -Math.sin(swingT * Math.PI) * 1.3;
+  gunRecoil = Math.max(0, gunRecoil - dt * 1.2);
+  gun.position.z = -0.48 + gunRecoil; sniper.position.z = -0.45 + gunRecoil;
+
+  if (mode === 'bot' && bot.alive) {
+    const dx = player.x - bot.x, dz = player.z - bot.z, dist = Math.hypot(dx, dz) || 1;
+    if (dist > 3.2) { bot.x += (dx / dist) * 3.2 * dt; bot.z += (dz / dist) * 3.2 * dt; }
+    bot.y = groundAt(bot.x, bot.z);
+    bot.blocking = dist < 4.5 && Math.sin(now * 0.004) > 0.65;
+    botGroup.position.set(bot.x, bot.y, bot.z);
+    botGroup.rotation.y = Math.atan2(dx, dz);
+    setFigureHeldSlot(botGroup, dist > 12 ? 1 : 0);
+    setFigureShield(botGroup, bot.blocking);
+    animateFigureLimbs(botGroup, dist > 3.2 ? 3.2 : 0, dt);
+    updateNameplate(botGroup, 'JARVESH Bot', bot.hp, bot.blocking);
+    document.getElementById('enemyShieldTxt').textContent = bot.blocking ? '🛡️ Bot Shield UP' : '';
+    document.getElementById('botHpTxt').textContent = Math.ceil(bot.hp);
+    document.getElementById('botFill').style.width = Math.max(0, bot.hp) + '%';
+  }
+
+  for (const [, entry] of remoteMeshes) {
+    entry.mesh.position.lerp(entry.target, Math.min(1, dt * 14));
+    entry.mesh.rotation.y = entry.yaw;
+    const spdR = entry.mesh.position.distanceTo(entry.lastPos) / Math.max(dt, 0.001);
+    entry.lastPos.copy(entry.mesh.position);
+    animateFigureLimbs(entry.mesh, spdR, dt);
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i]; b.life -= dt; b.m.position.addScaledVector(b.v, dt);
+    if (mode === 'bot' && bot.alive && b.m.position.distanceTo(new THREE.Vector3(bot.x, bot.y + 1.2, bot.z)) < 1.15) {
+      const dmg = bot.blocking ? Math.round(b.dmg * 0.25) : b.dmg;
+      bot.hp -= dmg; flashFigure(botGroup, 0x990000); triggerHitMarker(b.dmg > 35); SFX.hit();
+      showPopup('-' + dmg, '#ff6b6b');
+      if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} shot JARVESH Bot`); }
+      b.life = 0;
+    }
+    if (b.life <= 0) { scene.remove(b.m); bullets.splice(i, 1); }
+  }
+
+  for (let i = bombs.length - 1; i >= 0; i--) {
+    const bm = bombs[i]; bm.fuse -= dt; bm.v.y -= 18 * dt; bm.m.position.addScaledVector(bm.v, dt);
+    const gyB = groundAt(bm.m.position.x, bm.m.position.z);
+    if (bm.m.position.y <= gyB + 0.2) { bm.m.position.y = gyB + 0.2; bm.v.multiplyScalar(0.35); }
+    if (bm.fuse <= 0) {
+      const p = bm.m.position; SFX.boom(); spawnParticles(p.x, p.y, p.z, 0xf97316, 26, 9); spawnShockwave(p.x, p.y, p.z);
+      if (mode === 'bot' && bot.alive && p.distanceTo(new THREE.Vector3(bot.x, bot.y + 1, bot.z)) < 5.5) {
+        bot.hp -= 45; flashFigure(botGroup, 0xf97316); showPopup('-45', '#fb923c');
+        if (bot.hp <= 0) { bot.alive = false; botGroup.visible = false; kills++; addKillfeed(`${nick} blew up JARVESH Bot`); }
+      }
+      scene.remove(bm.m); bombs.splice(i, 1);
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) { const pt = particles[i]; pt.life -= dt; pt.v.y -= 14 * dt; pt.m.position.addScaledVector(pt.v, dt); if (pt.life <= 0) { scene.remove(pt.m); particles.splice(i, 1); } }
+  for (let i = shockwaves.length - 1; i >= 0; i--) { const sw = shockwaves[i]; sw.life -= dt; sw.scale += dt * 15; sw.m.scale.set(sw.scale, sw.scale, 1); sw.m.material.opacity = Math.max(0, sw.life * 2); if (sw.life <= 0) { scene.remove(sw.m); shockwaves.splice(i, 1); } }
+  for (let i = tracers.length - 1; i >= 0; i--) { const tr = tracers[i]; tr.life -= dt; tr.line.material.opacity = Math.max(0, tr.life * 4); if (tr.life <= 0) { scene.remove(tr.line); tracers.splice(i, 1); } }
+
+  if (ws && ws.readyState === 1) {
+    netSyncT += dt;
+    if (netSyncT >= 0.05) {
+      netSyncT = 0;
+      ws.send(JSON.stringify({ type: 'state', id: player.id, nick, x: player.x, y: player.y, z: player.z, yaw: yaw + Math.PI, blocking: player.blocking, slot: player.slot, hp: player.hp }));
+    }
+  }
+
+  document.getElementById('youHpTxt').textContent = Math.ceil(player.hp);
+  document.getElementById('youFill').style.width = Math.max(0, player.hp) + '%';
+  document.getElementById('stamFill').style.width = Math.max(0, player.stamina) + '%';
+  document.getElementById('scoreText').textContent = `Kills: ${kills} · Deaths: ${deaths}`;
+  document.getElementById('cntGun').textContent = player.ammo;
+  document.getElementById('cntSniper').textContent = player.sniperAmmo;
+  document.getElementById('cntApple').textContent = player.apples;
+  document.getElementById('cntBomb').textContent = player.bombs;
+  document.getElementById('ammoText').textContent = player.reloading ? 'Reloading...' : (player.slot === 1 ? `Gun: ${player.ammo}/${player.maxAmmo}` : (player.slot === 5 ? `Sniper: ${player.sniperAmmo}/${player.maxSniper}` : ''));
+
   renderer.render(scene, camera);
 }
-requestAnimationFrame(animate);
-
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+requestAnimationFrame(loop);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 </script>
 </body>
 </html>
