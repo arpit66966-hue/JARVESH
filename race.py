@@ -1,8 +1,7 @@
 """JARVESH multiplayer 3D race (server-authoritative, 20 ticks/s).
 
-Physics: forward speed + lateral slip (drift), grip per surface, nitro boost,
-ramps with air time, barrier bounce, and car-to-car collision.
-Clients predict their own car with the same rules and reconcile via "me" messages.
+Each human input is queued and applied exactly once per tick; the server
+echoes the last processed sequence number so the client can reconcile.
 """
 import asyncio
 import math
@@ -10,6 +9,7 @@ import random
 import re
 import secrets
 import string
+from collections import deque
 from typing import Dict, Optional
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
@@ -28,6 +28,7 @@ SEND_EVERY = 2
 COUNTDOWN = 3.0
 ALLOWED_LAPS = (1, 3, 5)
 LOBBY_EXPIRE_S = 600
+MAX_INBOX = 10
 
 BASE_CAP = 62.0
 OFF_CAP = 34.0
@@ -72,6 +73,17 @@ def angle_of(x: float, z: float) -> float:
     return na(math.atan2(z / RZ, x / RX))
 
 
+def clamp_radial(nx: float, nz: float):
+    nd = math.hypot(nx / RX, nz / RZ)
+    if nd > WALL_OUT:
+        f = WALL_OUT / nd
+        return nx * f, nz * f
+    if 1e-6 < nd < WALL_IN:
+        f = WALL_IN / nd
+        return nx * f, nz * f
+    return nx, nz
+
+
 def ground_at(u: float):
     for i, s in enumerate(RAMP_STARTS):
         rel = (u - s) % TAU
@@ -101,6 +113,9 @@ class Car:
         self.lane = lane
         self.vmax = vmax
         self.phase = random.random() * 6
+        self.grid_idx = 0
+        self.inbox = deque()
+        self.recv = 0
         self.seq = 0
         self.want_thr = False
         self.want_brk = False
@@ -124,13 +139,21 @@ class Car:
 
     def place_grid(self, idx: int):
         self.reset()
+        self.grid_idx = idx
         a0 = FINISH0 - idx * GRID_STEP
         self.u = a0
         self.a = na(a0)
         self.x, self.z = ep(self.a, self.lane)
         self.yaw = tyaw(self.a)
 
+    def restart(self):
+        """Car ko apne grid slot par wapas bhejna (race ke dauran)."""
+        self.inbox.clear()
+        self.seq = self.recv
+        self.place_grid(self.grid_idx)
+
     def place_xz(self, nx: float, nz: float):
+        nx, nz = clamp_radial(nx, nz)
         a2 = angle_of(nx, nz)
         dd = a2 - self.a
         if dd > math.pi:
@@ -151,11 +174,8 @@ class Car:
             gx, gz = nx / (RX * RX), nz / (RZ * RZ)
             gl = math.hypot(gx, gz) or 1.0
             gx, gz = gx / gl, gz / gl
-            if nd <= WALL_OUT:              # inner wall: hitting it means moving toward center
+            if nd < WALL_IN:
                 gx, gz = -gx, -gz
-            f = (WALL_OUT if nd > WALL_OUT else WALL_IN) / nd
-            nx *= f
-            nz *= f
             vx = fx * self.speed + rx * self.vl
             vz = fz * self.speed + rz * self.vl
             dot = vx * gx + vz * gz
@@ -187,6 +207,13 @@ class Car:
         else:
             self.y = gh
             self.ramp = gi
+
+    def apply(self, inp: dict):
+        self.want_thr = inp["thr"]
+        self.want_brk = inp["brk"]
+        self.want_nit = inp["nit"]
+        self.want_steer = inp["steer"]
+        self.seq = inp["seq"]
 
     def step_human(self):
         if self.finished:
@@ -242,10 +269,9 @@ class Car:
 
 def resolve_collisions(cars):
     items = list(cars)
-    n = len(items)
-    for i in range(n):
+    for i in range(len(items)):
         a = items[i]
-        for j in range(i + 1, n):
+        for j in range(i + 1, len(items)):
             b = items[j]
             if a.air or b.air:
                 continue
@@ -345,7 +371,9 @@ class Room:
         for i, cid in enumerate(human_ids):
             c = self.cars[cid]
             c.is_bot = False
+            c.recv = 0
             c.seq = 0
+            c.inbox.clear()
             c.place_grid(i)
         for j in range(self.bots):
             c = Car(f"b{j}", f"Bot {j + 1}", True,
@@ -372,6 +400,8 @@ class Room:
             if c.is_bot:
                 c.step_bot(self.t)
             else:
+                if c.inbox:
+                    c.apply(c.inbox.popleft())
                 c.step_human()
         resolve_collisions(self.cars.values())
         for c in self.cars.values():
@@ -419,6 +449,7 @@ class Room:
             if car:
                 car.is_bot = True
                 car.want_thr = car.want_brk = car.want_nit = False
+                car.inbox.clear()
             if not self.humans:
                 rooms.pop(self.code, None)
 
@@ -426,19 +457,36 @@ class Room:
         if not isinstance(msg, dict):
             return
         kind = msg.get("type")
+        car = self.cars.get(cid)
+
         if kind == "input":
-            car = self.cars.get(cid)
-            if car and not car.is_bot and self.state in ("countdown", "racing"):
-                car.want_thr = bool(msg.get("thr"))
-                car.want_brk = bool(msg.get("brk"))
-                car.want_nit = bool(msg.get("nit"))
+            if car and not car.is_bot and self.state == "racing":
                 try:
-                    car.want_steer = max(-1.0, min(1.0, float(msg.get("steer", 0))))
+                    seq = int(msg.get("seq", 0))
+                    steer = max(-1.0, min(1.0, float(msg.get("steer", 0))))
                 except (TypeError, ValueError):
-                    car.want_steer = 0.0
-                seq = msg.get("seq")
-                if isinstance(seq, int) and not isinstance(seq, bool) and seq > car.seq:
-                    car.seq = seq
+                    return
+                car.recv = max(car.recv, seq)
+                car.inbox.append({
+                    "seq": seq,
+                    "thr": bool(msg.get("thr")),
+                    "brk": bool(msg.get("brk")),
+                    "nit": bool(msg.get("nit")),
+                    "steer": steer,
+                })
+                while len(car.inbox) > MAX_INBOX:
+                    car.inbox.popleft()
+
+        elif kind == "restart":
+            if car and not car.is_bot and self.state == "racing" and not car.finished:
+                car.restart()
+                ws = self.humans.get(cid)
+                if ws is not None:
+                    try:
+                        await ws.send_json(me_state(car))
+                    except Exception:
+                        pass
+
         elif kind == "config" and cid == self.host and self.state == "lobby":
             try:
                 laps = int(msg.get("laps", self.laps))
@@ -449,6 +497,7 @@ class Room:
                 self.laps = laps
             self.bots = max(0, min(bots, MAX_CARS - len(self.humans)))
             await self.broadcast_lobby()
+
         elif kind == "start" and cid == self.host and self.state == "lobby" and self.humans:
             self.start()
             self.task = asyncio.create_task(self.run())
