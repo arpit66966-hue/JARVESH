@@ -1,9 +1,11 @@
 import base64
 import datetime
+import json
 import os
 import secrets
 import string
 from pathlib import Path
+from typing import Dict
 from zoneinfo import ZoneInfo
 
 import cv2
@@ -11,7 +13,7 @@ import numpy as np
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -275,6 +277,76 @@ async def room_websocket(websocket: WebSocket, room_id: str):
             room["connections"].remove(websocket)
         await send_to_room(room, {"type": "signal", "data": {"type": "end"}})
         await send_to_room(room, {"type": "presence", "count": len(room["connections"])})
+
+
+# --- PvP Multiplayer Arena ---
+pvp_rooms: Dict[str, Dict[str, WebSocket]] = {}
+
+
+@app.get("/pvp", response_class=HTMLResponse)
+async def pvp_page():
+    pvp_file = STATIC_DIR / "pvp.html"
+    if not pvp_file.exists():
+        raise HTTPException(status_code=404, detail="pvp.html not found")
+    return FileResponse(str(pvp_file))
+
+
+@app.websocket("/ws/pvp/{room_id}")
+async def ws_pvp(websocket: WebSocket, room_id: str):
+    await websocket.accept()
+    room_key = room_id.strip().upper()
+    room = pvp_rooms.setdefault(room_key, {})
+
+    if room_key.startswith("1V1-") and len(room) >= 2:
+        await websocket.send_json({
+            "type": "room_full",
+            "message": "1v1 room full hai (max 2 players).",
+        })
+        await websocket.close(code=1008, reason="1v1 room full")
+        return
+
+    client_id = None
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
+            if not isinstance(data, dict):
+                continue
+
+            msg_type = data.get("type")
+            sender_id = data.get("id")
+
+            if msg_type == "join" and sender_id:
+                client_id = str(sender_id)
+                room[client_id] = websocket
+                continue
+
+            if msg_type in ("state", "hit"):
+                for pid, peer_ws in list(room.items()):
+                    if pid != sender_id:
+                        try:
+                            await peer_ws.send_text(raw)
+                        except Exception:
+                            room.pop(pid, None)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        current_room = pvp_rooms.get(room_key)
+        if current_room is not None:
+            if client_id and current_room.get(client_id) is websocket:
+                current_room.pop(client_id, None)
+                for peer_ws in list(current_room.values()):
+                    try:
+                        await peer_ws.send_json({"type": "peer_left", "id": client_id})
+                    except Exception:
+                        pass
+            if not current_room:
+                pvp_rooms.pop(room_key, None)
 
 
 @app.post("/api/plant-scan")
