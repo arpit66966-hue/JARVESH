@@ -753,6 +753,21 @@ async def _broadcast_presence(user_id: int, username: str, online: bool):
                 sockets.discard(sock)
 
 
+@router.get("/presence/online")
+def presence_online(user: dict = Depends(get_current_user)):
+    online_ids = [uid for uid, socks in ws_clients.items() if socks]
+    if not online_ids:
+        return {"users": [], "online": []}
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, username, COALESCE(display_name, username) AS display_name "
+            "FROM users WHERE id = ANY(%s)",
+            (online_ids,),
+        ).fetchall()
+    usernames = [r["username"] for r in rows]
+    return {"users": [dict(r) for r in rows], "online": usernames}
+
+
 def _save_dm(
     sender_id: int,
     sender_username: str,
@@ -907,6 +922,24 @@ async def send_dm(username: str, payload: TextPayload, user: dict = Depends(get_
     await _ws_send_user(res["recipient_id"], payload_out)
     await _ws_send_user(user["id"], payload_out)
     return res
+
+
+@router.get("/messages/{username}")
+def get_messages_alias(
+    username: str,
+    limit: int = Query(100, ge=1, le=300),
+    user: dict = Depends(get_current_user),
+):
+    return get_dm_history(username=username, limit=limit, user=user)
+
+
+@router.post("/messages/{username}", status_code=201)
+async def send_messages_alias(
+    username: str,
+    payload: TextPayload,
+    user: dict = Depends(get_current_user),
+):
+    return await send_dm(username=username, payload=payload, user=user)
 
 
 @router.patch("/dm/{dm_id}")
