@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVESH Race</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:Arial,Helvetica,sans-serif}
+  canvas{display:block}
+  #ui{position:fixed;top:12px;left:14px;color:#fff;text-shadow:0 0 6px #000;font-size:18px;line-height:1.5;pointer-events:none;display:none}
+  #camBtn{position:fixed;top:12px;right:14px;display:none;padding:10px 14px;border:none;border-radius:10px;background:rgba(14,165,233,.9);color:#fff;font-weight:bold;font-size:15px;cursor:pointer;box-shadow:0 0 10px #000}
+  #camBtn:hover{background:#38bdf8}
+  #big{position:fixed;top:38%;left:0;right:0;text-align:center;color:#fff;font-size:72px;font-weight:bold;text-shadow:0 0 12px #000;pointer-events:none}
+  #overlay{position:fixed;inset:0;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;color:#fff}
+  .box{background:#111827;padding:24px 28px;border-radius:14px;width:min(380px,92vw);box-shadow:0 0 30px #0ea5e9;max-height:92vh;overflow:auto}
+  h2{margin:0 0 12px;color:#38bdf8}
+  label{display:block;margin:10px 0 4px;font-size:14px;color:#cbd5e1}
+  input,select{width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:none;font-size:15px}
+  button{margin-top:10px;width:100%;padding:11px;border:none;border-radius:10px;background:#0ea5e9;color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+  button:hover{background:#38bdf8}
+  button.alt{background:#334155}
+  .row{display:flex;gap:8px}
+  .row>*{flex:1}
+  #plist{margin:8px 0;padding-left:18px;font-size:15px}
+  #status{color:#fbbf24;font-size:14px;min-height:20px;margin-top:8px}
+  #help{position:fixed;bottom:10px;left:12px;color:#ddd;font-size:13px;text-shadow:0 0 4px #000;display:none}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="overlay">
+  <div class="box">
+    <h2>JARVESH Race</h2>
+    <label>Tera naam</label>
+    <input id="pname" maxlength="20" placeholder="Naam likho">
+    <div id="entry">
+      <button id="create">Naya Room Banao</button>
+      <label>Ya room code se join karo</label>
+      <div class="row">
+        <input id="code" maxlength="6" placeholder="ABC123">
+        <button id="join" class="alt" style="margin-top:0">Join</button>
+      </div>
+    </div>
+    <div id="room" class="hidden">
+      <div>Room code: <b id="rcode"></b></div>
+      <div style="font-size:12px;color:#94a3b8;word-break:break-all" id="rlink"></div>
+      <div style="margin-top:8px">Players (<span id="pcount">0</span>):</div>
+      <ol id="plist"></ol>
+      <div id="hostctl" class="hidden">
+        <div class="row">
+          <div>
+            <label>Laps</label>
+            <select id="hlaps">
+              <option value="1">1</option>
+              <option value="3" selected>3</option>
+              <option value="5">5</option>
+            </select>
+          </div>
+          <div>
+            <label>Bots</label>
+            <select id="hbots"></select>
+          </div>
+        </div>
+        <button id="start">Race Start Karo</button>
+      </div>
+      <div id="guest" class="hidden" style="margin-top:8px;color:#cbd5e1">Host race start karega...</div>
+      <label>Camera (race ke andar bhi badal sakte ho)</label>
+      <select id="cam">
+        <option value="1" selected>1st Person (driver hands)</option>
+        <option value="3">3rd Person (chase)</option>
+      </select>
+      <button id="leave" class="alt">Room chhodo</button>
+    </div>
+    <div id="results" class="hidden">
+      <h2>Result</h2>
+      <ol id="rlist" style="font-size:16px;line-height:1.7"></ol>
+      <button id="again">Phir se Race</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<div id="ui"><div id="pos"></div><div id="lap"></div><div id="speed"></div></div>
+<button id="camBtn">📷 1st Person</button>
+<div id="big"></div>
+<div id="help">W/↑ gas · S/↓/Space brake · A/D/← → steer · C camera badlo</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const RX = 140, RZ = 90, TAU = Math.PI * 2, ROAD_HALF = 14;
+const $ = id => document.getElementById(id);
+
+let renderer, scene, cam, hudScene, hudCam, hudGroup, wheelGroup;
+let ws = null, myId = null, lobby = null, snap = null, camMode = 1;
+const cars3d = {};
+const keys = {};
+
+// ---------- scene ----------
+function init() {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.autoClear = false;
+  document.body.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87ceeb);
+  scene.fog = new THREE.Fog(0x87ceeb, 300, 1100);
+  cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2000);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.position.set(80, 150, 60);
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000),
+    new THREE.MeshLambertMaterial({ color: 0x2d6b2d }));
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  const shape = new THREE.Shape();
+  shape.absellipse(0, 0, RX + ROAD_HALF, RZ + ROAD_HALF, 0, TAU, false, 0);
+  const hole = new THREE.Path();
+  hole.absellipse(0, 0, RX - ROAD_HALF, RZ - ROAD_HALF, 0, TAU, true, 0);
+  shape.holes.push(hole);
+  const roadGeo = new THREE.ShapeGeometry(shape, 96);
+  roadGeo.rotateX(-Math.PI / 2);
+  const road = new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: 0x3a3f47 }));
+  road.position.y = 0.02;
+  scene.add(road);
+
+  const line = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, 1.2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  line.position.set(RX, 0.06, 0);
+  scene.add(line);
+
+  makeBarrier(RX + ROAD_HALF, RZ + ROAD_HALF);
+  makeBarrier(RX - ROAD_HALF, RZ - ROAD_HALF);
+  buildStadium();
+
+  // driver hands + steering wheel HUD (drawn on top)
+  hudScene = new THREE.Scene();
+  hudCam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 10);
+  hudCam.position.set(0, 0, 2);
+  hudScene.add(new THREE.AmbientLight(0xffffff, 1.0));
+  const hl = new THREE.DirectionalLight(0xffffff, 0.6);
+  hl.position.set(0, 1, 2);
+  hudScene.add(hl);
+
+  hudGroup = new THREE.Group();
+  hudScene.add(hudGroup);
+  wheelGroup = new THREE.Group();
+  hudGroup.add(wheelGroup);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 14, 48),
+    new THREE.MeshPhongMaterial({ color: 0x151515 }));
+  wheelGroup.add(ring);
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.05),
+    new THREE.MeshPhongMaterial({ color: 0x222222 }));
+  wheelGroup.add(spoke);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 20),
+    new THREE.MeshPhongMaterial({ color: 0x333333 }));
+  hub.rotation.x = Math.PI / 2;
+  wheelGroup.add(hub);
+
+  const skin = new THREE.MeshPhongMaterial({ color: 0xf1c27d });
+  const lh = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), skin);
+  lh.position.set(-0.5, 0, 0.06);
+  const rh = lh.clone();
+  rh.position.set(0.5, 0, 0.06);
+  wheelGroup.add(lh, rh);
+
+  const sleeve = new THREE.MeshPhongMaterial({ color: 0x1e293b });
+  const la = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.0, 0.26), sleeve);
+  la.position.set(-0.62, -0.95, 0.15);
+  la.rotation.z = 0.45;
+  const ra = la.clone();
+  ra.position.set(0.62, -0.95, 0.15);
+  ra.rotation.z = -0.45;
+  hudGroup.add(la, ra);
+
+  addEventListener('resize', () => {
+    renderer.setSize(innerWidth, innerHeight);
+    cam.aspect = hudCam.aspect = innerWidth / innerHeight;
+    cam.updateProjectionMatrix();
+    hudCam.updateProjectionMatrix();
+  });
+}
+
+// ---------- stadium: stands, crowd, floodlights ----------
+const crowd = [];
+const crowdShirts = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xf97316, 0xa855f7, 0xffffff, 0x0ea5e9]
+  .map(c => new THREE.MeshPhongMaterial({ color: c }));
+const crowdSkins = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]
+  .map(c => new THREE.MeshPhongMaterial({ color: c }));
+const personBodyG = new THREE.BoxGeometry(0.5, 0.9, 0.35);
+const personHeadG = new THREE.SphereGeometry(0.18, 10, 8);
+const personArmG = new THREE.BoxGeometry(0.95, 0.13, 0.13);
+
+function addPerson(x, z, h) {
+  const g = new THREE.Group();
+  const shirt = crowdShirts[Math.floor(Math.random() * crowdShirts.length)];
+  const skin = crowdSkins[Math.floor(Math.random() * crowdSkins.length)];
+  const body = new THREE.Mesh(personBodyG, shirt);
+  body.position.y = 0.45;
+  const head = new THREE.Mesh(personHeadG, skin);
+  head.position.y = 1.02;
+  const arms = new THREE.Mesh(personArmG, skin);
+  arms.position.y = 0.95;
+  g.add(body, head, arms);
+  g.position.set(x, h, z);
+  g.rotation.y = Math.atan2(-x, -z);        // face the track
+  scene.add(g);
+  crowd.push({ g, arms, base: h, ph: Math.random() * 6, sp: 4 + Math.random() * 3 });
+}
+
+function buildStadium() {
+  const standMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  for (let i = 0; i < 4; i++) {
+    const d0 = 26 + i * 6, d1 = d0 + 6, h = 2 + i * 2.5;
+    const shape = new THREE.Shape();
+    shape.absellipse(0, 0, RX + d1, RZ + d1, 0, TAU, false, 0);
+    const hole = new THREE.Path();
+    hole.absellipse(0, 0, RX + d0, RZ + d0, 0, TAU, true, 0);
+    shape.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 64 });
+    g.rotateX(-Math.PI / 2);
+    scene.add(new THREE.Mesh(g, standMat));
+
+    const dm = d0 + 3;
+    for (let k = 0; k < 70; k++) {
+      const a = (k / 70) * TAU;
+      const r = dm + (Math.random() - 0.5) * 1.2;
+      addPerson((RX + r) * Math.cos(a), (RZ + r) * Math.sin(a), h);
+    }
+  }
+
+  // floodlight towers
+  const poleMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff7cc });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * TAU;
+    const x = (RX + 56) * Math.cos(a), z = (RZ + 56) * Math.sin(a);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 22, 8), poleMat);
+    pole.position.set(x, 11, z);
+    scene.add(pole);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 1.5), lampMat);
+    lamp.position.set(x, 22.5, z);
+    lamp.rotation.y = Math.atan2(-x, -z);
+    scene.add(lamp);
+  }
+}
+
+function animateCrowd() {
+  const t = performance.now() / 1000;
+  const amp = snap && snap.state === 'racing' ? 1 : 0.35;   // cheer harder during race
+  for (const p of crowd) {
+    const s = Math.sin(t * p.sp + p.ph);
+    p.g.position.y = p.base + Math.max(0, s) * 0.15 * amp;
+    p.arms.rotation.z = Math.sin(t * p.sp * 2 + p.ph) * 0.7 * amp;
+  }
+}
+
+function makeBarrier(rx, rz) {
+  const pts = [];
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * TAU;
+    pts.push(new THREE.Vector3(rx * Math.cos(a), 0.6, rz * Math.sin(a)));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 0.4, 6, true),
+    new THREE.MeshLambertMaterial({ color: 0xf1f5f9 })));
+}
+
+function makeCar(color) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2, 0.6, 4.2),
+    new THREE.MeshPhongMaterial({ color }));
+  body.position.y = 0.6;
+  g.add(body);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 2),
+    new THREE.MeshPhongMaterial({ color: 0x0f172a }));
+  cab.position.set(0, 1.15, -0.2);
+  g.add(cab);
+  const wg = new THREE.CylinderGeometry(0.45, 0.45, 0.4, 16);
+  wg.rotateZ(Math.PI / 2);
+  const wm = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  [[-1.1, 1.3], [1.1, 1.3], [-1.1, -1.3], [1.1, -1.3]].forEach(([x, z]) => {
+    const w = new THREE.Mesh(wg, wm);
+    w.position.set(x, 0.45, z);
+    g.add(w);
+  });
+  scene.add(g);
+  return g;
+}
+
+function colorOf(id) {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return new THREE.Color().setHSL(h / 360, 0.7, 0.5).getHex();
+}
+
+// ---------- camera (also switchable during the race) ----------
+function setCamMode(m) {
+  camMode = m;
+  $('cam').value = m;
+  $('camBtn').textContent = m === 1 ? '📷 3rd Person' : '📷 1st Person';
+}
+
+function updateCamera(me) {
+  const p = me.g.position;
+  const fx = Math.sin(me.g.rotation.y), fz = Math.cos(me.g.rotation.y);
+  if (camMode === 1) {
+    cam.position.set(p.x + fx * 0.4, 1.55, p.z + fz * 0.4);
+    cam.lookAt(p.x + fx * 30, 1.0, p.z + fz * 30);
+    hudGroup.position.set(0, -0.78, 0);
+    hudGroup.scale.setScalar(1.2);
+  } else {
+    cam.position.set(p.x - fx * 11, p.y + 5.5, p.z - fz * 11);
+    cam.lookAt(p.x + fx * 4, 1.0, p.z + fz * 4);
+    hudGroup.position.set(-0.85, -0.6, 0);
+    hudGroup.scale.setScalar(0.55);
+  }
+}
+
+// ---------- networking ----------
+function status(t) { $('status').textContent = t; }
+
+function connect(code, name) {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws/race/${encodeURIComponent(code)}?name=${encodeURIComponent(name)}`);
+  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onclose = e => {
+    if (!snap || snap.state !== 'done') status(e.reason || 'Connection band ho gaya');
+  };
+}
+
+function sendMsg(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+function onMsg(m) {
+  switch (m.type) {
+    case 'you': myId = m.cid; break;
+    case 'lobby': lobby = m; showRoom(m); break;
+    case 'state': applyState(m); break;
+    case 'result': showResults(m.order); break;
+    case 'error': status(m.message); break;
+  }
+}
+
+function nameVal() { return $('pname').value.trim() || 'Player'; }
+
+// ---------- lobby ----------
+function showRoom(m) {
+  $('entry').classList.add('hidden');
+  $('room').classList.remove('hidden');
+  $('rcode').textContent = m.code;
+  $('rlink').textContent = location.origin + '/static/race.html?room=' + m.code;
+  $('pcount').textContent = m.players.length;
+
+  const list = $('plist');
+  list.textContent = '';
+  m.players.forEach(p => {
+    const li = document.createElement('li');
+    li.textContent = p.name + (p.id === m.host ? ' (host)' : '') + (p.id === myId ? ' ← tu' : '');
+    list.appendChild(li);
+  });
+
+  const isHost = m.host === myId;
+  $('hostctl').classList.toggle('hidden', !isHost);
+  $('guest').classList.toggle('hidden', isHost);
+  if (isHost) {
+    $('hlaps').value = m.laps;
+    $('hbots').value = m.bots;
+  }
+}
+
+function buildBotOptions() {
+  const sel = $('hbots');
+  for (let i = 0; i <= 99; i++) {
+    const o = document.createElement('option');
+    o.value = i;
+    o.textContent = i === 0 ? 'Koi bot nahi' : i + ' bot';
+    sel.appendChild(o);
+  }
+  sel.value = 5;
+}
+
+// ---------- race state ----------
+function applyState(m) {
+  const prev = snap ? snap.state : null;
+  snap = m;
+
+  const order = [...m.cars].sort((a, b) => b[7] - a[7]).map(c => c[0]);
+  const seen = new Set();
+  m.cars.forEach(c => {
+    const [id, isbot, x, z, yaw, sp, st, u, lap, fin] = c;
+    seen.add(id);
+    let car = cars3d[id];
+    if (!car) {
+      const g = makeCar(colorOf(id));
+      g.position.set(x, 0, z);
+      g.rotation.y = yaw;
+      car = { g };
+      cars3d[id] = car;
+    }
+    Object.assign(car, {
+      tx: x, tz: z, tyaw: yaw, sp, st, u, lap,
+      fin: !!fin, bot: !!isbot, rank: order.indexOf(id) + 1
+    });
+  });
+  for (const id in cars3d) {
+    if (!seen.has(id)) {
+      scene.remove(cars3d[id].g);
+      delete cars3d[id];
+    }
+  }
+
+  $('ui').style.display = 'block';
+  $('camBtn').style.display = 'block';
+  $('help').style.display = 'block';
+
+  if (m.state === 'countdown') {
+    $('big').textContent = String(Math.ceil(m.countdown));
+  } else if (prev === 'countdown' && m.state === 'racing') {
+    $('big').textContent = 'GO!';
+    setTimeout(() => { if ($('big').textContent === 'GO!') $('big').textContent = ''; }, 800);
+  }
+
+  if (m.state !== 'done') $('overlay').classList.add('hidden');
+}
+
+function updHud() {
+  const me = cars3d[myId];
+  if (!me || !snap) return;
+  $('pos').textContent = `Position: ${me.rank} / ${snap.cars.length}`;
+  $('lap').textContent = `Lap: ${me.lap} / ${snap.laps}`;
+  $('speed').textContent = `${Math.round(me.sp * 3.6)} km/h`;
+}
+
+function showResults(order) {
+  $('overlay').classList.remove('hidden');
+  $('entry').classList.add('hidden');
+  $('room').classList.add('hidden');
+  $('results').classList.remove('hidden');
+  const list = $('rlist');
+  list.textContent = '';
+  order.forEach(name => {
+    const li = document.createElement('li');
+    li.textContent = name;
+    list.appendChild(li);
+  });
+  $('ui').style.display = 'none';
+  $('camBtn').style.display = 'none';
+  $('help').style.display = 'none';
+}
+
+// ---------- input ----------
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyC' && snap && snap.state !== 'done') setCamMode(camMode === 1 ? 3 : 1);
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+});
+addEventListener('keyup', e => keys[e.code] = false);
+
+setInterval(() => {
+  if (!snap || (snap.state !== 'racing' && snap.state !== 'countdown')) return;
+  sendMsg({
+    type: 'input',
+    thr: !!(keys.ArrowUp || keys.KeyW),
+    brk: !!(keys.Space || keys.ArrowDown || keys.KeyS),
+    steer: (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0),
+  });
+}, 50);
+
+// ---------- render loop ----------
+function frame() {
+  for (const id in cars3d) {
+    const c = cars3d[id];
+    const k = id === myId ? 0.5 : 0.25;
+    c.g.position.x += (c.tx - c.g.position.x) * k;
+    c.g.position.z += (c.tz - c.g.position.z) * k;
+    let d = c.tyaw - c.g.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    c.g.rotation.y += d * k;
+    c.g.visible = !(id === myId && camMode === 1);   // hide own body in 1st person
+  }
+
+  animateCrowd();
+
+  const me = cars3d[myId];
+  if (me) {
+    updateCamera(me);
+    wheelGroup.rotation.z = me.st * 1.2;
+    updHud();
+  }
+
+  renderer.clear();
+  renderer.render(scene, cam);
+  renderer.clearDepth();
+  renderer.render(hudScene, hudCam);
+  requestAnimationFrame(frame);
+}
+
+// ---------- buttons ----------
+$('create').onclick = async () => {
+  const r = await fetch('/api/race/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ laps: 3, bots: 5 }),
+  });
+  const d = await r.json();
+  if (!d.success) return status('Room nahi bana');
+  connect(d.room_id, nameVal());
+};
+
+$('join').onclick = () => {
+  const code = $('code').value.trim().toUpperCase();
+  if (!code) return status('Room code daalo');
+  connect(code, nameVal());
+};
+
+$('hlaps').onchange = $('hbots').onchange = () => sendMsg({
+  type: 'config', laps: +$('hlaps').value, bots: +$('hbots').value,
+});
+
+$('start').onclick = () => sendMsg({ type: 'start' });
+$('leave').onclick = () => location.reload();
+$('again').onclick = () => location.href = location.pathname;
+$('cam').onchange = () => setCamMode(+$('cam').value);
+$('camBtn').onclick = () => setCamMode(camMode === 1 ? 3 : 1);
+
+// ---------- boot ----------
+init();
+buildBotOptions();
+const qs = new URLSearchParams(location.search);
+if (qs.get('room')) $('code').value = qs.get('room').toUpperCase();
+setCamMode(1);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
