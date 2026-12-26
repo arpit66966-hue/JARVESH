@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from games import router as games_router
 from parkour import router as parkour_router
 from chat_module import router as chat_router, init_db
+from race import router as race_router
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -47,6 +48,7 @@ app.add_middleware(
 app.include_router(games_router)
 app.include_router(parkour_router)
 app.include_router(chat_router)
+app.include_router(race_router)
 
 
 def ensure_social_schema() -> None:
@@ -153,10 +155,15 @@ def answer(raw: str) -> str:
         return "Memory feature is handled by your browser."
     if "parkour" in text:
         return "Parkour Rush (Endless mode, Solo & Multiplayer, 1 min to 10 hr): open /parkour"
+    if "race" in text:
+        return (
+            "3D Race (Solo ya Multiplayer, 2-100 players, bots, laps, 1st/3rd person camera): "
+            "open /static/race.html"
+        )
     if "games" in text or "game" in text:
         return (
             "Available games: Tic Tac Toe, Connect Four, Rock Paper Scissors, "
-            "Chess, Hangman, Number Guess, Parkour Rush. Open them here: /games "
+            "Chess, Hangman, Number Guess, Parkour Rush, 3D Race. Open them here: /games "
             "(Solo ya Multiplayer dono available hain)."
         )
     if "help" in text:
