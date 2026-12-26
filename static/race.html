@@ -96,10 +96,11 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const RX = 140, RZ = 90, TAU = Math.PI * 2, ROAD_HALF = 14, FINISH0 = 0.2;
+const RX = 140, RZ = 90, TAU = Math.PI * 2, FINISH0 = 0.2;
+const WALL_OUT = 1.22, WALL_IN = 0.8, ROAD_OUT = 1.1, ROAD_IN = 0.9;
 const DT = 1 / 20, RENDER_DELAY = 100, SNAP_DIST = 3;
 const BASE_CAP = 62, OFF_CAP = 34, NITRO_VMAX = 92, NITRO_MULT = 1.8, NITRO_DRAIN = 28, NITRO_REGEN = 6;
-const GRIP_ROAD = 7.5, GRIP_OFF = 3, GRIP_DRIFT = 2.6, RESTITUTION = 0.35, WALL_OUT = 1.22, WALL_IN = 0.8;
+const GRIP_ROAD = 7.5, GRIP_OFF = 3, GRIP_DRIFT = 2.6, RESTITUTION = 0.35;
 const GRAV = 24, RAMP_STARTS = [0.95, 2.60, 4.25, 5.75], RAMP_LEN = 12, RAMP_A = RAMP_LEN / 115, RAMP_H = 2.4;
 const LAUNCH_BASE = 7, LAUNCH_K = 0.09, BOOST = 1.12, BOOST_CAP = 96;
 
@@ -301,6 +302,7 @@ function buildShared() {
   MAT.screen = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   MAT.ramp = new THREE.MeshPhongMaterial({ color: 0xf97316, shininess: 40, side: THREE.DoubleSide });
   MAT.skid = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.5, depthWrite: false });
+  MAT.wall = new THREE.MeshPhongMaterial({ color: 0xf1f5f9, shininess: 60, side: THREE.DoubleSide });
 }
 
 function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0) {
@@ -334,26 +336,27 @@ function init() {
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
 
+  // road: physics ke on-road zone ke barabar (0.9 se 1.1)
   const shape = new THREE.Shape();
-  shape.absellipse(0, 0, RX + ROAD_HALF, RZ + ROAD_HALF, 0, TAU, false, 0);
+  shape.absellipse(0, 0, RX * ROAD_OUT, RZ * ROAD_OUT, 0, TAU, false, 0);
   const hole = new THREE.Path();
-  hole.absellipse(0, 0, RX - ROAD_HALF, RZ - ROAD_HALF, 0, TAU, true, 0);
+  hole.absellipse(0, 0, RX * ROAD_IN, RZ * ROAD_IN, 0, TAU, true, 0);
   shape.holes.push(hole);
-  const roadGeo = new THREE.ShapeGeometry(shape, 96);
+  const roadGeo = new THREE.ShapeGeometry(shape, 128);
   roadGeo.rotateX(-Math.PI / 2);
   const road = new THREE.Mesh(roadGeo, new THREE.MeshLambertMaterial({ color: 0x3a3f47 }));
   road.position.y = 0.02;
   scene.add(road);
 
-  const line = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, 1.2),
+  const line = new THREE.Mesh(new THREE.BoxGeometry(RX * 0.2, 0.05, 1.2),
     new THREE.MeshBasicMaterial({ color: 0xffffff }));
   line.position.set(RX, 0.06, 0);
   scene.add(line);
 
   buildRamps();
   buildSkids();
-  makeBarrier(RX + ROAD_HALF, RZ + ROAD_HALF);
-  makeBarrier(RX - ROAD_HALF, RZ - ROAD_HALF);
+  buildWall(WALL_OUT, true);
+  buildWall(WALL_IN, false);
   buildStadium();
 
   hudScene = new THREE.Scene();
@@ -373,6 +376,44 @@ function init() {
     cam.updateProjectionMatrix();
     hudCam.updateProjectionMatrix();
   });
+}
+
+// Bent barrier: physics boundary par khada, upar andar ki taraf jhuka hua (outer)
+// ya track ki taraf jhuka hua (inner). Car iske paar nahi ja sakti.
+function buildWall(d, isOuter) {
+  const H = 1.8, LIP = 1.0, TOP = 2.6;
+  const PROF = isOuter
+    ? [[0, 0], [0, H], [-LIP, TOP]]
+    : [[0, 0], [0, H], [LIP, TOP]];
+  const N = 200, P = PROF.length;
+  const pos = new Float32Array((N + 1) * P * 3);
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * TAU;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const px = RX * d * ca, pz = RZ * d * sa;
+    let nx = ca / RX, nz = sa / RZ;
+    const nl = Math.hypot(nx, nz);
+    nx /= nl; nz /= nl;
+    for (let j = 0; j < P; j++) {
+      const k = (i * P + j) * 3;
+      pos[k] = px + nx * PROF[j][0];
+      pos[k + 1] = PROF[j][1];
+      pos[k + 2] = pz + nz * PROF[j][0];
+    }
+  }
+  const idx = [];
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < P - 1; j++) {
+      const a = i * P + j, b = (i + 1) * P + j;
+      const c = i * P + j + 1, e = (i + 1) * P + j + 1;
+      idx.push(a, b, c, b, e, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, MAT.wall));
 }
 
 function buildRamps() {
@@ -413,7 +454,7 @@ function placeSkid(x, z, yaw) {
   m.visible = true;
 }
 
-// ---------- stadium ----------
+// ---------- stadium (walls ke bahar) ----------
 const crowdShirts = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xf97316, 0xa855f7, 0xffffff, 0x0ea5e9]
   .map(c => new THREE.MeshPhongMaterial({ color: c }));
 const crowdSkins = [0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]
@@ -442,7 +483,7 @@ function addPerson(x, z, h) {
 function buildStadium() {
   const standMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
   for (let i = 0; i < 4; i++) {
-    const d0 = 26 + i * 6, d1 = d0 + 6, h = 2 + i * 2.5;
+    const d0 = 36 + i * 6, d1 = d0 + 6, h = 2 + i * 2.5;
     const shape = new THREE.Shape();
     shape.absellipse(0, 0, RX + d1, RZ + d1, 0, TAU, false, 0);
     const hole = new THREE.Path();
@@ -462,7 +503,7 @@ function buildStadium() {
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff7cc });
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * TAU;
-    const x = (RX + 56) * Math.cos(a), z = (RZ + 56) * Math.sin(a);
+    const x = (RX + 80) * Math.cos(a), z = (RZ + 80) * Math.sin(a);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 22, 8), poleMat);
     pole.position.set(x, 11, z);
     scene.add(pole);
@@ -481,17 +522,6 @@ function animateCrowd() {
     p.g.position.y = p.base + Math.max(0, s) * 0.15 * amp;
     p.arms.rotation.z = Math.sin(t * p.sp * 2 + p.ph) * 0.7 * amp;
   }
-}
-
-function makeBarrier(rx, rz) {
-  const pts = [];
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * TAU;
-    pts.push(new THREE.Vector3(rx * Math.cos(a), 0.6, rz * Math.sin(a)));
-  }
-  const curve = new THREE.CatmullRomCurve3(pts, true);
-  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 0.4, 6, true),
-    new THREE.MeshLambertMaterial({ color: 0xf1f5f9 })));
 }
 
 // ---------- steering wheel ----------
@@ -656,7 +686,6 @@ function onMsg(m) {
   }
 }
 
-// server ka apni car ka sach state + jo inputs server ne abhi process nahi kiye unka replay
 function onMe(m) {
   const car = cars3d[myId];
   if (!car) return;
@@ -695,7 +724,6 @@ function simStep(car) {
   sendMsg({ type: 'input', ...inp });
 }
 
-// restart: car turant start line par (server ka confirm aate hi sync)
 function restartRace() {
   if (!snap || snap.state !== 'racing') return;
   sendMsg({ type: 'restart' });
@@ -841,7 +869,7 @@ function frame(now) {
     let px, py, pz, yaw, sp, st, u;
 
     if (id === myId) {
-      if (!c.state) {                       // restart ke baad server ka jawab aane tak chhupa rahe
+      if (!c.state) {
         c.root.visible = false;
         ranks.push({ id, u: c.u });
         continue;
@@ -877,8 +905,9 @@ function frame(now) {
     const s = me.state;
     const nit = !!(keys.ShiftLeft || keys.ShiftRight) && s.nitro > 0;
 
+    // sirf bada jhatka (car-to-car ya tez takkar) par camera hilega
     const drop = prevSpeed - s.speed;
-    if (drop > 6) shake = Math.min(1, shake + drop / 25);
+    if (drop > 22) shake = Math.min(0.6, shake + drop / 80);
     prevSpeed = s.speed;
     shake *= Math.exp(-dt * 6);
 
@@ -896,8 +925,9 @@ function frame(now) {
 
     updateCamera(me.root);
     if (shake > 0.01) {
-      cam.position.x += (Math.random() - 0.5) * shake * 0.5;
-      cam.position.y += (Math.random() - 0.5) * shake * 0.3;
+      const t = now / 1000;
+      cam.position.x += Math.sin(t * 47) * shake * 0.25;
+      cam.position.y += Math.sin(t * 61) * shake * 0.15;
     }
     const fovT = 70 + 16 * Math.min(1, Math.max(0, s.speed) / 90) + (nit ? 6 : 0);
     cam.fov += (fovT - cam.fov) * Math.min(1, dt * 4);
