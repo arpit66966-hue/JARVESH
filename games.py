@@ -24,6 +24,7 @@ GAMES = [
     {"id": "hangman", "name": "Hangman", "emoji": "🔤"},
     {"id": "numguess", "name": "Number Guess", "emoji": "🔢"},
     {"id": "pvp", "name": "JARVESH PvP", "emoji": "⚔️", "url": "/pvp"},
+    {"id": "race", "name": "3D Race", "emoji": "🏎️", "url": "/static/race.html"},
 ]
 WORDS = ["python", "jarvesh", "robot", "kanpur", "computer", "keyboard", "internet", "rocket"]
 WIN3 = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]
@@ -389,7 +390,9 @@ def list_games():
 
 @router.post("/api/game/create")
 def create_room(body: CreateBody):
-    if body.game not in {g["id"] for g in available_games()}:
+    # url wali entries (pvp, race) alag page par khulti hain, unke room nahi bante
+    room_games = {g["id"] for g in available_games() if "url" not in g}
+    if body.game not in room_games:
         raise HTTPException(status_code=400, detail="Ye game available nahi hai.")
     if body.mode not in ("solo", "multi"):
         raise HTTPException(status_code=400, detail="Mode galat hai.")
