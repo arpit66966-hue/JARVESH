@@ -14,8 +14,8 @@ body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;bac
 .brand{font-size:21px;font-weight:800;color:var(--tick);letter-spacing:1px;cursor:pointer}
 .logout{background:#b91c1c;color:#fff;border:0;border-radius:9px;padding:6px 12px;font-weight:700;cursor:pointer}
 .bottombar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;align-items:center;height:calc(64px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--border)}
-.tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:56px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
-.tab .ic{font-size:22px;position:relative;line-height:1}
+.tab{background:none;border:0;color:var(--text);cursor:pointer;position:relative;padding:4px 6px;min-width:52px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;line-height:1.1}
+.tab .ic{font-size:21px;position:relative;line-height:1}
 .tab.active{color:var(--tick);font-weight:700}
 .tab.has-unread .ic{animation:unreadPulse 1.6s ease-in-out infinite}
 .badge{position:absolute;top:-4px;right:-10px;background:var(--danger);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;min-width:18px;text-align:center;line-height:1.4}
@@ -84,6 +84,13 @@ textarea{resize:vertical;min-height:70px}
 .unread-dot{width:9px;height:9px;border-radius:50%;background:var(--tick);box-shadow:0 0 8px var(--tick);flex:0 0 auto}
 @keyframes unreadPulse{0%,100%{box-shadow:0 0 5px rgba(56,189,248,.22)}50%{box-shadow:0 0 18px rgba(56,189,248,.72)}}
 
+.reels-wrap{height:calc(100dvh - 134px);max-height:760px;overflow-y:auto;scroll-snap-type:y mandatory;border-radius:14px;background:#000}
+.reel-card{position:relative;height:100%;scroll-snap-align:start;display:flex;align-items:center;justify-content:center;background:#000}
+.reel-card video{width:100%;height:100%;object-fit:cover}
+.reel-overlay{position:absolute;left:0;right:0;bottom:0;padding:18px 14px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.reel-actions{display:flex;flex-direction:column;gap:10px}
+.reel-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+
 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:#17253b;color:var(--tick);border:1px solid var(--border)}
 .overlay{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
 .modal,.callbox{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;width:min(540px,100%);max-height:85vh;overflow:auto}
@@ -126,6 +133,16 @@ textarea{resize:vertical;min-height:70px}
 
   <div id="app" class="hidden">
     <section id="v-feed"><div id="feedList"></div></section>
+    <section id="v-reels" class="hidden">
+      <div class="reel-top">
+        <div class="row">
+          <button class="btn ghost sm" id="autoReelBtn" onclick="toggleAutoReel()">Auto-Next: ON</button>
+          <button class="btn ghost sm" onclick="loadReels()">Reload</button>
+        </div>
+        <button class="btn ok sm" id="addReelBtn" onclick="openReelModal()">+ Reel</button>
+      </div>
+      <div id="reelsBox" class="reels-wrap"></div>
+    </section>
     <section id="v-create" class="hidden">
       <div class="card">
         <h3 style="margin-top:0">Naya post</h3>
@@ -167,12 +184,25 @@ textarea{resize:vertical;min-height:70px}
 
 <nav id="nav" class="bottombar hidden">
   <button class="tab" data-view="feed" onclick="show('feed')"><span class="ic">🏠</span><span>Home</span></button>
+  <button class="tab" data-view="reels" onclick="show('reels')"><span class="ic">🎬</span><span>Reels</span></button>
   <button class="tab" data-view="search" onclick="show('search')"><span class="ic">🔍</span><span>Search</span></button>
   <button class="tab" data-view="create" onclick="show('create')"><span class="ic">➕</span><span>Post</span></button>
   <button class="tab" data-view="alerts" onclick="show('alerts')"><span class="ic">❤️<span id="bNotif" class="badge hidden"></span></span><span>Alerts</span></button>
   <button class="tab" data-view="messages" onclick="show('messages')"><span class="ic">✉️<span id="bMsg" class="badge hidden"></span></span><span>Messages</span></button>
   <button class="tab" data-view="profile" onclick="openProfile(me.username)"><span class="ic">👤</span><span>Profile</span></button>
 </nav>
+
+<div id="reelModal" class="overlay hidden" onclick="if(event.target===this)closeReelModal()">
+  <div class="modal">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <b>Nayi Reel Share Karo</b>
+      <button class="btn ghost sm" onclick="closeReelModal()">✕</button>
+    </div>
+    <input id="reelUrl" placeholder="Video URL (https://...mp4)" style="margin-bottom:8px">
+    <textarea id="reelCaption" maxlength="500" placeholder="Caption likho..." style="margin-bottom:8px"></textarea>
+    <button class="btn ok" onclick="createReel()">Upload Reel</button>
+  </div>
+</div>
 
 <div id="listModal" class="overlay hidden" onclick="if(event.target===this)closeListModal()">
   <div class="modal">
@@ -214,6 +244,7 @@ let replyTarget = null, pendingDmImage = null;
 let searchTimer, dmSearchTimer, wsRetryTimer = null, pollTimer = null;
 let pendingPostImage = null, pendingAvatar = null;
 let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set(), unreadMap = new Map();
+let reelsList = [], autoNextReel = true, reelObserver = null;
 const seenMsgIds = new Set();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -324,13 +355,15 @@ function followBtnHtml(username, isFollowing, followsMe, small = false) {
   return `<button class="${cls}" data-act="follow" data-u="${esc(username)}">Follow</button>`;
 }
 
-const VIEWS = ["feed", "search", "create", "alerts", "messages", "profile"];
+const VIEWS = ["feed", "reels", "search", "create", "alerts", "messages", "profile"];
 function show(view) {
   currentView = view;
   document.body.classList.toggle("chat-mode", view === "messages");
   VIEWS.forEach(v => $("v-" + v).classList.toggle("hidden", v !== view));
   document.querySelectorAll(".tab[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  if (view !== "reels") document.querySelectorAll("#reelsBox video").forEach(v => v.pause());
   if (view === "feed") loadFeed();
+  if (view === "reels") loadReels();
   if (view === "alerts") loadAlerts();
   if (view === "messages") { syncOnlineList(); loadThreads(); startPolling(); } else stopPolling();
   if (view === "search") $("searchQ").focus();
@@ -374,6 +407,7 @@ function logout() {
   localStorage.removeItem(KEY); notifyParentAuth(null);
   clearTimeout(wsRetryTimer); stopPolling();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  if (reelObserver) { reelObserver.disconnect(); reelObserver = null; }
   endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
   me = null; dmPartner = null; replyTarget = null; pendingDmImage = null;
   document.body.classList.remove("chat-mode");
@@ -431,6 +465,73 @@ async function loadComments(id) {
 }
 async function addComment(id) { const content = $("ci-" + id).value.trim(); if (!content) return; await api(`/posts/${id}/comments`, { method: "POST", body: { content } }); await loadComments(id); }
 async function deleteComment(cid, pid) { await api("/comments/" + cid, { method: "DELETE" }); await loadComments(pid); }
+
+function openReelModal() { $("reelModal").classList.remove("hidden"); }
+function closeReelModal() { $("reelModal").classList.add("hidden"); }
+function toggleAutoReel() {
+  autoNextReel = !autoNextReel;
+  $("autoReelBtn").textContent = `Auto-Next: ${autoNextReel ? "ON" : "OFF"}`;
+  setupReelAutoplay();
+}
+async function createReel() {
+  const video_url = $("reelUrl").value.trim(), caption = $("reelCaption").value.trim();
+  if (!video_url) return alert("Video URL daalo");
+  try {
+    await api("/reels", { method: "POST", body: { video_url, caption } });
+    $("reelUrl").value = ""; $("reelCaption").value = ""; closeReelModal(); await loadReels();
+  } catch (e) { alert(e.message); }
+}
+async function loadReels() {
+  const box = $("reelsBox"); box.innerHTML = '<div class="muted" style="padding:20px">Loading reels...</div>';
+  try {
+    const d = await api("/reels");
+    $("addReelBtn").classList.toggle("hidden", d.can_post === false);
+    reelsList = d.reels || [];
+    if (!reelsList.length) { box.innerHTML = '<div class="ig-empty">Abhi koi reel nahi hai.</div>'; return; }
+    box.innerHTML = reelsList.map((r, i) => `
+      <div class="reel-card" data-idx="${i}">
+        <video src="${esc(r.video_url)}" playsinline muted preload="metadata" onclick="this.paused ? this.play() : this.pause()"></video>
+        <div class="reel-overlay">
+          <div style="max-width:78%">
+            <div class="row" style="margin-bottom:6px">${av(r)}<b>@${esc(r.username)}</b>${tickHtml(r)}</div>
+            <div style="font-size:14px">${esc(r.caption || "")}</div>
+          </div>
+          <div class="reel-actions">
+            <button class="btn ghost sm ${r.liked_by_me ? "liked" : ""}" onclick="likeReel(${r.id}, this)">♥ <span>${r.like_count}</span></button>
+            ${r.can_delete ? `<button class="btn danger sm" onclick="removeReel(${r.id})">Del</button>` : ""}
+          </div>
+        </div>
+      </div>`).join("");
+    setupReelAutoplay();
+  } catch (e) { box.innerHTML = `<div class="ig-empty">${esc(e.message)}</div>`; }
+}
+function setupReelAutoplay() {
+  const box = $("reelsBox"), cards = Array.from(box.querySelectorAll(".reel-card"));
+  if (reelObserver) reelObserver.disconnect();
+  cards.forEach((card, idx) => {
+    const vid = card.querySelector("video");
+    vid.loop = !autoNextReel;
+    vid.onended = () => { if (autoNextReel && cards.length) cards[(idx + 1) % cards.length].scrollIntoView({ behavior: "smooth" }); };
+  });
+  reelObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      const vid = entry.target.querySelector("video");
+      if (!vid) return;
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.7) vid.play().catch(() => {});
+      else vid.pause();
+    });
+  }, { root: box, threshold: [0.7] });
+  cards.forEach(c => reelObserver.observe(c));
+  cards[0]?.querySelector("video")?.play().catch(() => {});
+}
+async function likeReel(id, btn) {
+  const d = await api(`/reels/${id}/like`, { method: "POST" });
+  btn.classList.toggle("liked", d.liked); btn.querySelector("span").textContent = d.like_count;
+}
+async function removeReel(id) {
+  if (!confirm("Reel delete karein?")) return;
+  await api("/reels/" + id, { method: "DELETE" }); await loadReels();
+}
 
 function openProfile(username) { show("profile"); renderProfile(username); }
 async function renderProfile(username) {
@@ -606,7 +707,6 @@ function renderDmRow(m) {
 
   const meta = document.createElement("div");
   meta.className = "msg-meta-row";
-
   const timeSpan = document.createElement("span");
   timeSpan.textContent = m.created_at || "";
   meta.appendChild(timeSpan);
