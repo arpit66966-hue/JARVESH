@@ -67,7 +67,7 @@ textarea{resize:vertical;min-height:70px}
 .them .bubble{background:#1b2b40;border-bottom-left-radius:4px}
 .bubble.deleted{font-style:italic;opacity:.7;background:#111d32!important}
 .dm-img{max-width:260px;max-height:260px;border-radius:12px;display:block;margin-top:6px;object-fit:cover;cursor:pointer}
-.msg-meta-row{display:flex;gap:8px;align-items:center;font-size:10px;opacity:.8;margin-top:2px}
+.msg-meta-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:10px;opacity:.8;margin-top:2px}
 .msg-act-btn{background:none;border:none;color:var(--muted);font-size:11px;cursor:pointer;padding:0}
 .msg-act-btn:hover{color:#fff}
 .msg-act-btn.del:hover{color:#f87171}
@@ -596,20 +596,45 @@ function renderDmRow(m) {
   if (m.id) wrap.dataset.msgId = m.id;
 
   const isDeleted = Boolean(m.deleted_for_everyone);
+  const textVal = m.body ?? m.content ?? "";
   const quote = (!isDeleted && m.reply_preview) ? `<div class="msg-quote">↩ ${esc(m.reply_preview)}</div>` : "";
   const imgSrc = !isDeleted ? safeImgSrc(m.image) : "";
   const imgHtml = imgSrc ? `<img class="dm-img" src="${esc(imgSrc)}" alt="" onclick="window.open(this.src,'_blank')">` : "";
   const bodyHtml = isDeleted
     ? `<div class="bubble deleted">Message unsend kar diya gaya</div>`
-    : `<div class="bubble">${esc(m.body ?? m.content ?? "")}${imgHtml}</div>`;
+    : `<div class="bubble">${esc(textVal)}${imgHtml}</div>`;
 
-  const acts = (!isDeleted && m.id)
-    ? `<button class="msg-act-btn" onclick='setReply(${JSON.stringify({ id: m.id, sender: m.sender, body: m.body ?? m.content ?? "" })})'>Reply</button>
-       <button class="msg-act-btn del" onclick="deleteSingleDm(${m.id}, 'me')">Delete</button>
-       ${isMe ? `<button class="msg-act-btn del" onclick="deleteSingleDm(${m.id}, 'everyone')">Unsend</button>` : ""}`
-    : "";
+  const meta = document.createElement("div");
+  meta.className = "msg-meta-row";
 
-  wrap.innerHTML = `${quote}${bodyHtml}<div class="msg-meta-row"><span>${esc(m.created_at || "")}</span>${acts}</div>`;
+  const timeSpan = document.createElement("span");
+  timeSpan.textContent = m.created_at || "";
+  meta.appendChild(timeSpan);
+
+  if (!isDeleted && m.id) {
+    const replyBtn = document.createElement("button");
+    replyBtn.className = "msg-act-btn";
+    replyBtn.textContent = "Reply";
+    replyBtn.onclick = () => setReply({ id: m.id, sender: m.sender, body: textVal });
+    meta.appendChild(replyBtn);
+
+    const delMeBtn = document.createElement("button");
+    delMeBtn.className = "msg-act-btn del";
+    delMeBtn.textContent = "Delete for me";
+    delMeBtn.onclick = () => deleteSingleDm(m.id, "me");
+    meta.appendChild(delMeBtn);
+
+    if (isMe) {
+      const unsendBtn = document.createElement("button");
+      unsendBtn.className = "msg-act-btn del";
+      unsendBtn.textContent = "Delete for everyone";
+      unsendBtn.onclick = () => deleteSingleDm(m.id, "everyone");
+      meta.appendChild(unsendBtn);
+    }
+  }
+
+  wrap.innerHTML = `${quote}${bodyHtml}`;
+  wrap.appendChild(meta);
   return wrap;
 }
 
