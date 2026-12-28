@@ -1,19 +1,21 @@
 import base64
 import datetime
+import hashlib
 import json
 import os
 import secrets
 import string
+import uuid
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 from zoneinfo import ZoneInfo
 
 import cv2
 import numpy as np
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -25,6 +27,46 @@ from race import router as race_router
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+
+# --- Private Vault Storage ---
+VAULT_DIR = Path(os.getenv("VAULT_DIR") or (BASE_DIR / "vault_uploads"))
+VAULT_DB_FILE = Path(os.getenv("VAULT_DB_FILE") or (BASE_DIR / "vault_data.json"))
+VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+ALLOWED_IMAGE_EXTS = {"png", "jpg", "jpeg", "webp", "gif"}
+ALLOWED_VIDEO_EXTS = {"mp4", "webm", "mov", "mkv"}
+MAX_VAULT_FILE_BYTES = 100 * 1024 * 1024  # 100 MB
+
+
+def _hash_password(password: str, salt_hex: Optional[str] = None) -> str:
+    salt = bytes.fromhex(salt_hex) if salt_hex else os.urandom(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120_000)
+    return f"{salt.hex()}${dk.hex()}"
+
+
+def _verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt_hex, dk_hex = stored_hash.split("$", 1)
+        computed = _hash_password(password, salt_hex).split("$", 1)[1]
+        return secrets.compare_digest(computed, dk_hex)
+    except Exception:
+        return False
+
+
+def _load_vault_db() -> dict:
+    if not VAULT_DB_FILE.exists():
+        return {}
+    try:
+        return json.loads(VAULT_DB_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_vault_db(data: dict) -> None:
+    tmp = VAULT_DB_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    tmp.replace(VAULT_DB_FILE)
+
 
 app = FastAPI(title="JARVESH")
 
@@ -110,6 +152,11 @@ class Command(BaseModel):
     command: str
 
 
+class VaultAuth(BaseModel):
+    user_id: str
+    password: str
+
+
 def detect_language(text: str) -> str:
     if any("\u0900" <= char <= "\u097F" for char in text):
         return "hi"
@@ -129,6 +176,8 @@ def answer(raw: str) -> str:
 
     if not text:
         return "Please type something."
+    if text in ["save", "open save"]:
+        return "Opening JARVESH Private Save."
     if text in ["hi", "hello", "hey", "namaste"]:
         if lang == "hi":
             return "नमस्ते! मैं JARVESH हूँ।"
@@ -181,6 +230,118 @@ def answer(raw: str) -> str:
     if "good night" in text:
         return "Good night!"
     return "I am JARVESH. Please try another command."
+
+
+# --- Private Save (Vault) API ---
+@app.post("/api/vault/save")
+async def vault_save(
+    user_id: str = Form(...),
+    password: str = Form(...),
+    message: str = Form(""),
+    media: Optional[UploadFile] = File(None),
+):
+    uid = user_id.strip()
+    pwd = password.strip()
+    msg = message.strip()
+
+    if not uid or not pwd:
+        raise HTTPException(status_code=400, detail="ID aur Password zaroori hain.")
+
+    db = _load_vault_db()
+    user_record = db.get(uid)
+    if user_record is None:
+        user_record = {"password_hash": _hash_password(pwd), "items": []}
+        db[uid] = user_record
+    elif not _verify_password(pwd, user_record.get("password_hash", "")):
+        raise HTTPException(status_code=403, detail="Galat ID ya Password.")
+
+    media_token: Optional[str] = None
+    media_type: Optional[str] = None
+    mime_type: Optional[str] = None
+
+    if media and media.filename:
+        ext = media.filename.rsplit(".", 1)[-1].lower() if "." in media.filename else ""
+        if ext in ALLOWED_IMAGE_EXTS:
+            media_type = "image"
+            mime_type = media.content_type or f"image/{'jpeg' if ext == 'jpg' else ext}"
+        elif ext in ALLOWED_VIDEO_EXTS:
+            media_type = "video"
+            mime_type = media.content_type or f"video/{ext}"
+        else:
+            raise HTTPException(status_code=400, detail="Sirf photo ya video allowed hai.")
+
+        contents = await media.read()
+        if len(contents) > MAX_VAULT_FILE_BYTES:
+            raise HTTPException(status_code=413, detail="File 100 MB se chhoti honi chahiye.")
+
+        token = uuid.uuid4().hex
+        disk_name = f"{token}.{ext}"
+        (VAULT_DIR / disk_name).write_bytes(contents)
+        media_token = token
+
+    if not msg and not media_token:
+        raise HTTPException(status_code=400, detail="Message, photo, ya video mein se kuch bhejein.")
+
+    item = {
+        "id": uuid.uuid4().hex[:10],
+        "message": msg,
+        "media_token": media_token,
+        "media_type": media_type,
+        "mime_type": mime_type,
+        "time": datetime.datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%d-%m-%Y %I:%M %p"),
+    }
+    user_record["items"].append(item)
+    _save_vault_db(db)
+    return {"success": True, "msg": "Save ho gaya!", "item": item}
+
+
+@app.post("/api/vault/open")
+async def vault_open(auth: VaultAuth):
+    uid = auth.user_id.strip()
+    pwd = auth.password.strip()
+    db = _load_vault_db()
+    user_record = db.get(uid)
+    if not user_record or not _verify_password(pwd, user_record.get("password_hash", "")):
+        raise HTTPException(status_code=403, detail="Galat ID ya Password.")
+
+    items = []
+    for it in user_record.get("items", []):
+        items.append({
+            "id": it.get("id"),
+            "message": it.get("message", ""),
+            "media_token": it.get("media_token"),
+            "media_type": it.get("media_type"),
+            "mime_type": it.get("mime_type"),
+            "time": it.get("time"),
+        })
+    return {"success": True, "items": items}
+
+
+@app.post("/api/vault/media/{token}")
+async def vault_media(token: str, auth: VaultAuth):
+    uid = auth.user_id.strip()
+    pwd = auth.password.strip()
+    db = _load_vault_db()
+    user_record = db.get(uid)
+    if not user_record or not _verify_password(pwd, user_record.get("password_hash", "")):
+        raise HTTPException(status_code=403, detail="Galat ID ya Password.")
+
+    matched = next((it for it in user_record.get("items", []) if it.get("media_token") == token), None)
+    if not matched:
+        raise HTTPException(status_code=404, detail="Media nahi mila.")
+
+    matches = list(VAULT_DIR.glob(f"{token}.*"))
+    if not matches:
+        raise HTTPException(status_code=404, detail="File missing.")
+
+    data = matches[0].read_bytes()
+    headers = {
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        "Pragma": "no-cache",
+    }
+    return Response(content=data, media_type=matched.get("mime_type") or "application/octet-stream", headers=headers)
 
 
 rooms = {}
@@ -395,7 +556,11 @@ async def home():
 
 @app.post("/api/command")
 async def command_api(data: Command):
-    return {"reply": answer(data.command)}
+    cmd = data.command.strip().lower()
+    return {
+        "reply": answer(data.command),
+        "open_vault": cmd in {"save", "open save"},
+    }
 
 
 @app.get("/api/health")
@@ -412,4 +577,5 @@ async def health():
         "plant_doctor": True,
         "chat_rooms": True,
         "chat_room_limit": MAX_ROOM_USERS,
+        "vault": True,
     }
