@@ -61,13 +61,47 @@ aside small{display:block;color:#9ab0c9}
 .camera-controls button{font-size:11px;padding:12px 4px}
 }
 
-.feature-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:54vh;overflow:auto}
+.feature-panel{display:none;padding:14px;background:#091321;border-top:1px solid #29415e;max-height:60vh;overflow:auto}
 .feature-panel h3{margin:3px 0 10px;color:#36b7ff}
 .feature-panel input,.feature-panel textarea{width:100%;padding:11px;background:#101b2b;color:#fff;border:1px solid #35506f;border-radius:8px;margin:7px 0}
-.feature-panel video{width:100%;max-height:280px;object-fit:contain;background:#000;border-radius:10px}
+.feature-panel video{width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px}
 .feature-panel canvas{max-width:100%;border-radius:8px}
 .feature-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .feature-result{white-space:pre-wrap;overflow-wrap:anywhere;background:#14243a;border:1px solid #29415e;padding:11px;border-radius:8px;margin-top:8px;min-height:40px}
+
+/* WHATSAPP-STYLE PRIVATE SAVE VAULT */
+.vault-wrap{display:flex;flex-direction:column;gap:8px}
+.vault-auth-bar{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:center}
+.vault-auth-bar input{margin:0;padding:9px 10px}
+@media(max-width:700px){.vault-auth-bar{grid-template-columns:1fr 1fr}.vault-auth-bar .btn{width:100%}}
+.vault-chat-feed{
+  height:270px;overflow-y:auto;padding:12px;border-radius:12px;
+  background:#0b141a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='2' cy='2' r='1' fill='%23182a36'/%3E%3C/svg%3E");
+  border:1px solid #29415e;display:flex;flex-direction:column;gap:8px
+}
+.vault-chat-feed.drag-over{outline:2px dashed #36b7ff;background:#0d2233}
+.wa-bubble{
+  max-width:78%;padding:8px 11px;border-radius:12px;background:#1f2c34;color:#e9edef;
+  align-self:flex-start;box-shadow:0 1px 2px #0006;position:relative;overflow-wrap:anywhere
+}
+.wa-bubble.me{background:#005c4b;align-self:flex-end;border-top-right-radius:3px}
+.wa-text{white-space:pre-wrap;line-height:1.4;font-size:14px}
+.wa-meta{font-size:10px;color:#b8c7d1;text-align:right;margin-top:4px}
+.wa-media{margin-top:6px;border-radius:9px;overflow:hidden;background:#000}
+.wa-media img{display:block;max-width:100%;max-height:240px;object-fit:contain;user-select:none;-webkit-user-select:none}
+.wa-media video{display:block;width:100%;max-height:260px;object-fit:contain}
+.vault-attach-chip{
+  display:none;align-items:center;justify-content:space-between;gap:8px;
+  background:#14243a;border:1px solid #36b7ff;border-radius:8px;padding:6px 10px;font-size:12px
+}
+.vault-composer{
+  display:flex;gap:8px;align-items:flex-end;background:#14243a;
+  border:1px solid #29415e;border-radius:14px;padding:8px
+}
+.vault-composer textarea{
+  flex:1;margin:0;padding:9px 11px;min-height:42px;max-height:110px;
+  resize:vertical;border-radius:10px;background:#0b1523
+}
 
 .avatar-panel{display:none;padding:18px;text-align:center;background:radial-gradient(circle,#17385b,#091321 70%);border-top:1px solid #29415e}
 .avatar-face{width:150px;height:150px;margin:8px auto 14px;border:3px solid #36b7ff;border-radius:50%;background:linear-gradient(145deg,#163b60,#07111f);box-shadow:0 0 28px #168bd066;position:relative}
@@ -106,11 +140,6 @@ aside small{display:block;color:#9ab0c9}
 .room-bar{display:flex;gap:8px;margin:8px 0}
 .room-bar input{flex:1;min-width:0;margin:0}
 .room-link-box{font-size:12px}
-.room-incoming{display:none;background:#14243a;border:1px solid #36b7ff;border-radius:8px;padding:10px;margin:8px 0}
-.call-videos{display:none;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-.call-videos.active{display:grid}
-.call-videos video{width:100%;max-height:200px;background:#000;border-radius:10px;object-fit:contain}
-@media(max-width:700px){#roomPanel{max-height:60vh}.call-videos{grid-template-columns:1fr}}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
@@ -294,22 +323,41 @@ aside small{display:block;color:#9ab0c9}
       <div class="plant-report" id="plantReport">Choose a plant image and press SCAN PLANT.</div>
     </div>
 
+    <!-- WHATSAPP-STYLE PRIVATE SAVE -->
     <div class="feature-panel" id="saveVaultPanel">
-      <h3>JARVESH PRIVATE SAVE</h3>
-      <p class="muted">Password save nahi hoga. ID + Password daal kar message, photo ya video save aur open karein.</p>
-      <form id="vaultForm" autocomplete="off" onsubmit="return false;">
-        <input type="text" id="vId" name="jarvesh_uid_x" placeholder="User ID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-        <input type="password" id="vPass" name="jarvesh_sec_x" placeholder="Password (save nahi hoga)" autocomplete="new-password" data-form-type="other">
-        <textarea id="vMsg" rows="3" placeholder="Message likho (optional)..."></textarea>
-        <input type="file" id="vMedia" accept="image/*,video/*">
-        <div class="feature-actions">
-          <button type="button" class="btn green" onclick="saveVaultData()">SAVE</button>
-          <button type="button" class="btn" onclick="openVaultData()">OPEN / NIKAALO</button>
-          <button type="button" class="btn red" onclick="closeSaveVault()">LOCK &amp; CLOSE</button>
+      <div class="vault-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0">JARVESH SAVE · PRIVATE CHAT</h3>
+          <span class="panelStatus" id="vStatus" style="margin:0">ID + Password daal kar Open karein</span>
         </div>
-      </form>
-      <div class="panelStatus" id="vStatus">Ready</div>
-      <div class="feature-result" id="vOutput">Saved items yahan dikhenge.</div>
+
+        <form id="vaultAuthForm" class="vault-auth-bar" autocomplete="off" onsubmit="event.preventDefault(); openVaultData();">
+          <input type="text" id="vId" name="jarvesh_uid_x" placeholder="User ID" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+          <input type="password" id="vPass" name="jarvesh_sec_x" placeholder="Password (save nahi hoga)" autocomplete="new-password" data-form-type="other">
+          <button type="submit" class="btn">OPEN</button>
+          <button type="button" class="btn red" onclick="closeSaveVault()">LOCK</button>
+        </form>
+
+        <div class="vault-chat-feed" id="vOutput" title="Yahan photo/video paste ya drop bhi kar sakte hain">
+          <div class="wa-bubble">
+            <div class="wa-text">ID aur Password daal kar OPEN dabayein. Phir yahan WhatsApp ki tarah message, photo ya video paste/attach karke bhej sakte hain.</div>
+            <div class="wa-meta">JARVESH</div>
+          </div>
+        </div>
+
+        <div class="vault-attach-chip" id="vAttachChip">
+          <span id="vAttachName">No file</span>
+          <button type="button" class="btn red" style="padding:4px 9px;font-size:11px" onclick="clearVaultAttachment()">REMOVE</button>
+        </div>
+
+        <input type="file" id="vMedia" accept="image/*,video/*" style="display:none" onchange="onVaultFilePicked()">
+
+        <div class="vault-composer">
+          <button type="button" class="btn" onclick="document.getElementById('vMedia').click()" title="Photo / Video">📎</button>
+          <textarea id="vMsg" rows="1" placeholder="Message likho ya photo/video paste (Ctrl+V) karo..."></textarea>
+          <button type="button" class="btn green" onclick="saveVaultData()">SEND</button>
+        </div>
+      </div>
     </div>
 
     <div class="avatar-panel" id="avatarPanel">
@@ -673,68 +721,200 @@ function sendRoomMessage(ev){
 function copyRoomLink(){ navigator.clipboard?.writeText(document.getElementById('roomLinkBox').value); }
 function leaveRoom(){ if (roomWs) roomWs.close(); roomWs = null; document.getElementById('roomActive').style.display = 'none'; document.getElementById('roomSetup').style.display = 'block'; }
 
-// PRIVATE SAVE (VAULT)
+// WHATSAPP-STYLE PRIVATE SAVE (VAULT)
 let vaultBlobUrls = [];
-function clearVaultBlobUrls(){ vaultBlobUrls.forEach(u => URL.revokeObjectURL(u)); vaultBlobUrls = []; }
+let vaultPastedFile = null;
+
+function clearVaultBlobUrls(){
+  vaultBlobUrls.forEach(u => URL.revokeObjectURL(u));
+  vaultBlobUrls = [];
+}
+
+function getSelectedVaultFile(){
+  return vaultPastedFile || document.getElementById('vMedia').files?.[0] || null;
+}
+
+function setVaultAttachment(file){
+  vaultPastedFile = file || null;
+  const chip = document.getElementById('vAttachChip');
+  const nameEl = document.getElementById('vAttachName');
+  const active = getSelectedVaultFile();
+  if (!active){
+    chip.style.display = 'none';
+    nameEl.textContent = '';
+    return;
+  }
+  const kb = Math.max(1, Math.round(active.size / 1024));
+  nameEl.textContent = `Attached: ${active.name || 'clipboard-media'} (${kb} KB)`;
+  chip.style.display = 'flex';
+}
+
+function onVaultFilePicked(){
+  vaultPastedFile = null;
+  setVaultAttachment(document.getElementById('vMedia').files?.[0] || null);
+}
+
+function clearVaultAttachment(){
+  vaultPastedFile = null;
+  document.getElementById('vMedia').value = '';
+  setVaultAttachment(null);
+}
+
 function openSaveVault(){
   document.getElementById('vPass').value = '';
-  document.getElementById('vStatus').textContent = 'ID aur Password daalein.';
+  document.getElementById('vStatus').textContent = 'ID + Password daal kar Open karein';
   showFeaturePanel('saveVaultPanel');
   document.getElementById('vId').focus();
 }
+
 function closeSaveVault(){
   document.getElementById('vPass').value = '';
-  document.getElementById('vOutput').textContent = 'Locked.';
-  clearVaultBlobUrls(); hideFeaturePanels();
+  clearVaultAttachment();
+  clearVaultBlobUrls();
+  document.getElementById('vOutput').innerHTML =
+    '<div class="wa-bubble"><div class="wa-text">Vault locked. Dubara "save" likhein.</div><div class="wa-meta">LOCKED</div></div>';
+  hideFeaturePanels();
 }
+
+async function renderVaultBubble(item, userId, password){
+  const outEl = document.getElementById('vOutput');
+  const bubble = document.createElement('div');
+  bubble.className = 'wa-bubble me';
+
+  if (item.media_token){
+    const mRes = await fetch(`/api/vault/media/${item.media_token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId, password })
+    });
+    if (mRes.ok){
+      const url = URL.createObjectURL(await mRes.blob());
+      vaultBlobUrls.push(url);
+      const wrap = document.createElement('div');
+      wrap.className = 'wa-media';
+      if (item.media_type === 'video'){
+        const vid = document.createElement('video');
+        vid.src = url;
+        vid.controls = true;
+        vid.playsInline = true;
+        vid.controlsList = 'nodownload noplaybackrate';
+        vid.disablePictureInPicture = true;
+        vid.oncontextmenu = () => false;
+        wrap.appendChild(vid);
+      } else {
+        const img = document.createElement('img');
+        img.src = url;
+        img.draggable = false;
+        img.oncontextmenu = () => false;
+        wrap.appendChild(img);
+      }
+      bubble.appendChild(wrap);
+    }
+  }
+
+  if (item.message){
+    const txt = document.createElement('div');
+    txt.className = 'wa-text';
+    txt.textContent = item.message;
+    bubble.appendChild(txt);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'wa-meta';
+  meta.textContent = (item.time || '') + ' ✓✓';
+  bubble.appendChild(meta);
+
+  outEl.appendChild(bubble);
+  outEl.scrollTop = outEl.scrollHeight;
+}
+
 async function saveVaultData(){
   const userId = document.getElementById('vId').value.trim();
   const password = document.getElementById('vPass').value;
-  const message = document.getElementById('vMsg').value;
-  const media = document.getElementById('vMedia').files?.[0];
+  const msgEl = document.getElementById('vMsg');
+  const message = msgEl.value;
+  const media = getSelectedVaultFile();
+
   const fd = new FormData();
-  fd.append('user_id', userId); fd.append('password', password); fd.append('message', message);
+  fd.append('user_id', userId);
+  fd.append('password', password);
+  fd.append('message', message);
   if (media) fd.append('media', media);
-  document.getElementById('vStatus').textContent = 'Saving...';
+
+  document.getElementById('vStatus').textContent = 'Sending...';
   const res = await fetch('/api/vault/save', { method:'POST', body:fd });
   const data = await res.json();
-  document.getElementById('vStatus').textContent = res.ok ? (data.msg || 'Save ho gaya!') : (data.detail || 'Save failed');
-  if (res.ok){ document.getElementById('vMsg').value = ''; document.getElementById('vMedia').value = ''; document.getElementById('vPass').value = ''; }
+  if (!res.ok){
+    document.getElementById('vStatus').textContent = data.detail || 'Save failed';
+    return;
+  }
+  document.getElementById('vStatus').textContent = 'Saved ✓';
+  msgEl.value = '';
+  clearVaultAttachment();
+  if (data.item) await renderVaultBubble(data.item, userId, password);
 }
+
 async function openVaultData(){
   const userId = document.getElementById('vId').value.trim();
   const password = document.getElementById('vPass').value;
   const outEl = document.getElementById('vOutput');
-  clearVaultBlobUrls(); outEl.innerHTML = '';
+  clearVaultBlobUrls();
+  outEl.innerHTML = '';
   document.getElementById('vStatus').textContent = 'Unlocking...';
-  const res = await fetch('/api/vault/open', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ user_id:userId, password }) });
+
+  const res = await fetch('/api/vault/open', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body:JSON.stringify({ user_id:userId, password })
+  });
   const data = await res.json();
-  if (!res.ok){ document.getElementById('vStatus').textContent = data.detail || 'Galat ID ya Password'; return; }
-  document.getElementById('vStatus').textContent = `Unlocked (${data.items.length} items)`;
+  if (!res.ok){
+    document.getElementById('vStatus').textContent = data.detail || 'Galat ID ya Password';
+    return;
+  }
+  document.getElementById('vStatus').textContent = `Unlocked · ${data.items.length} chats`;
   for (const item of data.items){
-    const box = document.createElement('div'); box.style.borderTop = '1px solid #29415e'; box.style.padding = '8px 0'; box.style.marginTop = '8px';
-    if (item.time){ const tm = document.createElement('div'); tm.className = 'muted'; tm.textContent = item.time; box.appendChild(tm); }
-    if (item.message){ const p = document.createElement('div'); p.textContent = item.message; box.appendChild(p); }
-    if (item.media_token){
-      const mRes = await fetch(`/api/vault/media/${item.media_token}`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ user_id:userId, password }) });
-      if (mRes.ok){
-        const url = URL.createObjectURL(await mRes.blob()); vaultBlobUrls.push(url);
-        if (item.media_type === 'video'){
-          const vid = document.createElement('video');
-          vid.src = url; vid.controls = true; vid.playsInline = true;
-          vid.controlsList = 'nodownload noplaybackrate'; vid.disablePictureInPicture = true; vid.oncontextmenu = () => false;
-          box.appendChild(vid);
-        } else {
-          const img = document.createElement('img');
-          img.src = url; img.draggable = false; img.oncontextmenu = () => false;
-          img.style.maxWidth = '100%'; img.style.borderRadius = '8px'; img.style.marginTop = '6px';
-          box.appendChild(img);
+    await renderVaultBubble(item, userId, password);
+  }
+}
+
+// Paste (Ctrl+V / mobile paste) photo/video in Vault composer or feed
+['vMsg', 'vOutput'].forEach(id => {
+  document.getElementById(id).addEventListener('paste', e => {
+    const items = e.clipboardData?.items || [];
+    for (const it of items){
+      if (it.kind === 'file'){
+        const file = it.getAsFile();
+        if (file && (file.type.startsWith('image/') || file.type.startsWith('video/'))){
+          setVaultAttachment(file);
+          document.getElementById('vStatus').textContent = 'Pasted media ready to send';
+          break;
         }
       }
     }
-    outEl.appendChild(box);
+  });
+});
+
+// Drag & drop photo/video into Vault feed
+const vFeed = document.getElementById('vOutput');
+vFeed.addEventListener('dragover', e => { e.preventDefault(); vFeed.classList.add('drag-over'); });
+vFeed.addEventListener('dragleave', () => vFeed.classList.remove('drag-over'));
+vFeed.addEventListener('drop', e => {
+  e.preventDefault(); vFeed.classList.remove('drag-over');
+  const file = e.dataTransfer?.files?.[0];
+  if (file && (file.type.startsWith('image/') || file.type.startsWith('video/'))){
+    setVaultAttachment(file);
+    document.getElementById('vStatus').textContent = 'Dropped media ready to send';
   }
-}
+});
+
+// Enter to send, Shift+Enter for newline
+document.getElementById('vMsg').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey){
+    e.preventDefault();
+    saveVaultData();
+  }
+});
 
 // FORM + COMMAND ROUTER
 document.getElementById('form').addEventListener('submit', async e => {
