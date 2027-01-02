@@ -7,3 +7,4 @@ python-multipart
 tzdata
 python-chess
 psycopg[binary]
+psycopg-pool
