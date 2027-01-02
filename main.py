@@ -560,6 +560,14 @@ async def plant_scan(file: UploadFile = File(...)):
     }
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    icon_file = STATIC_DIR / "favicon.ico"
+    if icon_file.exists():
+        return FileResponse(str(icon_file))
+    return Response(status_code=204)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home():
     index_file = STATIC_DIR / "index.html"
