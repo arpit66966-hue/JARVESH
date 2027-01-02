@@ -56,8 +56,11 @@ def init_pool():
         conninfo=DATABASE_URL,
         min_size=1,
         max_size=10,
+        max_lifetime=300,
+        reconnect_timeout=10,
         open=True,
-        kwargs={"row_factory": dict_row, "autocommit": False},
+        check=ConnectionPool.check_connection,
+        kwargs={"row_factory": dict_row, "autocommit": False, "connect_timeout": 10},
     )
 
 
@@ -78,26 +81,42 @@ class _ConnCtx:
     def __enter__(self):
         init_pool()
         if _pool is not None:
-            self._conn = _pool.getconn()
-            return self._conn
-        self._conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+            try:
+                self._conn = _pool.getconn(timeout=10)
+                return self._conn
+            except Exception:
+                close_pool()
+                init_pool()
+                if _pool is not None:
+                    self._conn = _pool.getconn(timeout=10)
+                    return self._conn
+        self._conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
         return self._conn
 
     def __exit__(self, exc_type, exc, tb):
         if self._conn is None:
             return False
+        broken = isinstance(exc, (psycopg.OperationalError, psycopg.InterfaceError))
         if _pool is not None:
             try:
-                if exc_type is not None:
+                if broken:
+                    try:
+                        self._conn.close()
+                    except Exception:
+                        pass
+                elif exc_type is not None:
                     self._conn.rollback()
                 elif self._conn.info.transaction_status == psycopg.pq.TransactionStatus.INTRANS:
                     self._conn.commit()
             except Exception:
+                broken = True
+            try:
+                _pool.putconn(self._conn)
+            except Exception:
                 pass
-            _pool.putconn(self._conn)
         else:
             try:
-                if exc_type is not None:
+                if exc_type is not None and not broken:
                     self._conn.rollback()
                 self._conn.close()
             except Exception:
@@ -109,6 +128,16 @@ def get_conn():
     if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL is not set")
     return _ConnCtx()
+
+
+def _run_db(fn):
+    try:
+        with get_conn() as conn:
+            return fn(conn)
+    except (psycopg.OperationalError, psycopg.InterfaceError):
+        close_pool()
+        with get_conn() as conn:
+            return fn(conn)
 
 
 def _hash_password(password: str, salt: str) -> str:
@@ -353,8 +382,8 @@ def _set_auth_cookie(response: Response, token: str):
 def _user_from_token(token: str) -> Optional[dict]:
     if not token:
         return None
-    with get_conn() as conn:
-        row = conn.execute(
+    def _q(conn):
+        return conn.execute(
             """
             SELECT u.id, u.username, COALESCE(u.display_name, u.username) AS display_name,
                    COALESCE(u.verified, FALSE) AS verified
@@ -363,6 +392,7 @@ def _user_from_token(token: str) -> Optional[dict]:
             """,
             (token,),
         ).fetchone()
+    row = _run_db(_q)
     return _verified(row) if row else None
 
 
@@ -431,22 +461,33 @@ def signup(payload: AuthPayload, response: Response):
         raise HTTPException(status_code=400, detail="Password kam se kam 4 characters ka hona chahiye")
     pw_hash = _make_password_hash(payload.password)
     token = secrets.token_urlsafe(32)
-    with get_conn() as conn:
-        cols = _get_user_columns(conn)
-        if conn.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)).fetchone():
-            raise HTTPException(status_code=409, detail="Username already exists")
-        insert_cols = ["username", "display_name", "password_hash", "verified"]
-        insert_vals = [username, username, pw_hash, False]
-        if "password" in cols:
-            insert_cols.insert(3, "password")
-            insert_vals.insert(3, pw_hash)
-        user = conn.execute(
-            f"INSERT INTO users ({', '.join(insert_cols)}) "
-            f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username, COALESCE(verified, FALSE) AS verified",
-            tuple(insert_vals),
-        ).fetchone()
-        conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
-        conn.commit()
+    try:
+        def _tx(conn):
+            cols = _get_user_columns(conn)
+            if conn.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1", (username,)).fetchone():
+                raise HTTPException(status_code=409, detail="Username already exists")
+            insert_cols = ["username", "password_hash", "verified"]
+            insert_vals = [username, pw_hash, False]
+            if "display_name" in cols:
+                insert_cols.insert(1, "display_name")
+                insert_vals.insert(1, username)
+            if "password" in cols:
+                insert_cols.append("password")
+                insert_vals.append(pw_hash)
+            user = conn.execute(
+                f"INSERT INTO users ({', '.join(insert_cols)}) "
+                f"VALUES ({', '.join(['%s'] * len(insert_cols))}) RETURNING id, username, COALESCE(verified, FALSE) AS verified",
+                tuple(insert_vals),
+            ).fetchone()
+            conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
+            conn.commit()
+            return user
+
+        user = _run_db(_tx)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Signup DB error: {e}")
     _set_auth_cookie(response, token)
     return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": bool(user["verified"])}}
 
@@ -454,27 +495,35 @@ def signup(payload: AuthPayload, response: Response):
 @router.post("/login")
 def login(payload: AuthPayload, response: Response):
     username = payload.username.strip().lower()
-    with get_conn() as conn:
-        cols = _get_user_columns(conn)
-        select_cols = ["id", "username"]
-        if "verified" in cols:
-            select_cols.append("COALESCE(verified, FALSE) AS verified")
-        if "password_hash" in cols:
-            select_cols.append("password_hash")
-        if "password" in cols:
-            select_cols.append("password")
-        user = conn.execute(
-            f"SELECT {', '.join(select_cols)} FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
-            (username,),
-        ).fetchone()
-        if not user:
-            raise HTTPException(status_code=401, detail="User nahi mila, pehle signup karo")
-        stored = (user.get("password_hash") or user.get("password") or "").strip()
-        if not stored or not _verify_stored_password(payload.password, stored):
-            raise HTTPException(status_code=401, detail="Credentials galat hain")
-        token = secrets.token_urlsafe(32)
-        conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
-        conn.commit()
+    token = secrets.token_urlsafe(32)
+    try:
+        def _tx(conn):
+            cols = _get_user_columns(conn)
+            select_cols = ["id", "username"]
+            if "verified" in cols:
+                select_cols.append("COALESCE(verified, FALSE) AS verified")
+            if "password_hash" in cols:
+                select_cols.append("password_hash")
+            if "password" in cols:
+                select_cols.append("password")
+            user = conn.execute(
+                f"SELECT {', '.join(select_cols)} FROM users WHERE LOWER(TRIM(username)) = %s LIMIT 1",
+                (username,),
+            ).fetchone()
+            if not user:
+                raise HTTPException(status_code=401, detail="User nahi mila, pehle signup karo")
+            stored = (user.get("password_hash") or user.get("password") or "").strip()
+            if not stored or not _verify_stored_password(payload.password, stored):
+                raise HTTPException(status_code=401, detail="Credentials galat hain")
+            conn.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
+            conn.commit()
+            return user
+
+        user = _run_db(_tx)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Login DB error: {e}")
     _set_auth_cookie(response, token)
     return {"token": token, "user": {"id": user["id"], "username": user["username"], "verified": bool(user.get("verified"))}}
 
