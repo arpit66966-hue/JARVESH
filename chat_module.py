@@ -87,11 +87,13 @@ class _ConnCtx:
         if self._conn is None:
             return False
         if _pool is not None:
-            if exc_type is not None:
-                try:
+            try:
+                if exc_type is not None:
                     self._conn.rollback()
-                except Exception:
-                    pass
+                elif self._conn.info.transaction_status == psycopg.pq.TransactionStatus.INTRANS:
+                    self._conn.commit()
+            except Exception:
+                pass
             _pool.putconn(self._conn)
         else:
             try:
