@@ -1,4 +1,5 @@
 import base64
+from contextlib import asynccontextmanager
 import datetime
 import hashlib
 import json
@@ -21,7 +22,7 @@ from pydantic import BaseModel
 
 from games import router as games_router
 from parkour import router as parkour_router
-from chat_module import router as chat_router, init_db
+from chat_module import router as chat_router, init_db, init_pool, close_pool
 from race import router as race_router
 
 
@@ -68,7 +69,20 @@ def _save_vault_db(data: dict) -> None:
     tmp.replace(VAULT_DB_FILE)
 
 
-app = FastAPI(title="JARVESH")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        init_pool()
+    except Exception as e:
+        print("init_pool failed:", repr(e))
+    yield
+    try:
+        close_pool()
+    except Exception as e:
+        print("close_pool failed:", repr(e))
+
+
+app = FastAPI(title="JARVESH", lifespan=lifespan)
 
 # External / doosri website se access ke liye CORS (apni domain env ya list mein add karein)
 raw_origins = (os.getenv("ALLOWED_ORIGINS") or "").strip()
