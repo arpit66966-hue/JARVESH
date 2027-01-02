@@ -247,6 +247,8 @@ let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set(
 let reelsList = [], autoNextReel = true, reelObserver = null;
 const seenMsgIds = new Set();
 const pendingTempMessages = new Map();
+const chatCache = new Map();
+const chatLastId = new Map();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
@@ -412,7 +414,8 @@ function logout() {
   clearTimeout(wsRetryTimer); stopPolling();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   if (reelObserver) { reelObserver.disconnect(); reelObserver = null; }
-  endCall(false); seenMsgIds.clear(); pendingTempMessages.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
+  endCall(false); seenMsgIds.clear(); pendingTempMessages.clear(); chatCache.clear(); chatLastId.clear();
+  myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
   me = null; dmPartner = null; replyTarget = null; pendingDmImage = null; lastMsgId = 0;
   document.body.classList.remove("chat-mode");
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
@@ -600,7 +603,7 @@ async function loadThreads() {
       const uname = String(t.username || "").toLowerCase();
       const active = dmPartner && dmPartner.toLowerCase() === uname;
       const unread = active ? 0 : threadUnreadCount(t);
-      return `<div class="thread ${active ? "active" : ""} ${unread ? "unread" : ""}" data-u="${esc(uname)}" onclick="openChat('${esc(uname)}')">
+      return `<div class="thread ${active ? "active" : ""} ${unread ? "unread" : ""}" data-u="${esc(uname)}" onmouseenter="fetchMessages('${esc(uname)}',false)" onclick="openChat('${esc(uname)}')">
         ${av(t)}
         <div style="min-width:0;flex:1">
           <div class="row" style="justify-content:space-between;gap:6px">
@@ -616,10 +619,17 @@ async function loadThreads() {
 
 function openChat(username) {
   dmPartner = String(username || "").toLowerCase();
-  lastMsgId = 0;
+  lastMsgId = chatLastId.get(dmPartner) || 0;
   replyTarget = null; pendingDmImage = null;
   show("messages");
   $("igShell").classList.add("chat-open");
+
+  document.querySelectorAll(".thread").forEach(el => {
+    const isAct = el.dataset.u === dmPartner;
+    el.classList.toggle("active", isAct);
+    if (isAct) el.classList.remove("unread");
+  });
+
   $("chatPane").innerHTML = `
     <div class="ig-room">
       <div class="ig-room-head">
@@ -651,6 +661,16 @@ function openChat(username) {
         <button class="btn" onclick="sendDM()">Send</button>
       </div>
     </div>`;
+
+  const box = $("chatbox");
+  const cached = chatCache.get(dmPartner) || [];
+  if (cached.length) {
+    const frag = document.createDocumentFragment();
+    for (const m of cached) frag.appendChild(renderBubble(m));
+    box.appendChild(frag);
+    box.scrollTop = box.scrollHeight;
+  }
+
   $("dmImg").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     pendingDmImage = await resizeImage(f, 1024, 0.78);
@@ -662,7 +682,6 @@ function openChat(username) {
   });
   unreadMap.set(dmPartner, 0);
   setBadge("bMsg", Array.from(unreadMap.values()).reduce((a, b) => a + b, 0));
-  loadThreads();
   fetchMessages(dmPartner, true);
 }
 
@@ -706,8 +725,15 @@ function appendOrReconcileDM(m) {
   const partner = sender === myU ? recipient : sender;
 
   if (m.id != null) {
-    seenMsgIds.add(Number(m.id));
-    if (Number(m.id) > lastMsgId) lastMsgId = Number(m.id);
+    const idNum = Number(m.id);
+    seenMsgIds.add(idNum);
+    if (idNum > (chatLastId.get(partner) || 0)) chatLastId.set(partner, idNum);
+    if (dmPartner === partner && idNum > lastMsgId) lastMsgId = idNum;
+    const list = chatCache.get(partner) || [];
+    if (!list.some(x => Number(x.id) === idNum)) {
+      list.push(m);
+      chatCache.set(partner, list.slice(-200));
+    }
   }
 
   if (m.client_temp_id && pendingTempMessages.has(m.client_temp_id)) {
@@ -745,18 +771,19 @@ function appendOrReconcileDM(m) {
 }
 
 async function fetchMessages(username, scroll) {
-  if (!dmPartner || dmPartner !== username.toLowerCase()) return;
+  const key = String(username || "").toLowerCase();
+  const after = chatLastId.get(key) || 0;
   try {
-    const d = await api(`/dm/${enc(username)}?after_id=${lastMsgId}`), box = $("chatbox");
-    if (!box) return;
+    const d = await api(`/dm/${enc(key)}?after_id=${after}`);
     const msgs = d.messages || [];
     if (!msgs.length) return;
-    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    const box = (dmPartner === key) ? $("chatbox") : null;
+    const atBottom = box ? (box.scrollHeight - box.scrollTop - box.clientHeight < 120) : false;
     for (const m of msgs) {
       if (m.id != null && seenMsgIds.has(Number(m.id))) continue;
       appendOrReconcileDM(m);
     }
-    if (scroll || atBottom) box.scrollTop = box.scrollHeight;
+    if (box && (scroll || atBottom)) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }
 
@@ -833,6 +860,8 @@ async function deleteMsg(id, scope) {
 async function deleteThread() {
   if (!dmPartner || !confirm("Ye poori chat delete karein?")) return;
   await api("/dm/thread/" + enc(dmPartner), { method: "DELETE" });
+  chatCache.delete(dmPartner);
+  chatLastId.delete(dmPartner);
   closeMobileChat();
 }
 
