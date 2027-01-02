@@ -240,12 +240,13 @@ const safeImgSrc = src => {
 };
 
 let me = null, ws = null, currentView = "feed", dmPartner = null, profileUser = null;
-let replyTarget = null, pendingDmImage = null;
-let searchTimer, dmSearchTimer, wsRetryTimer = null, pollTimer = null;
+let replyTarget = null, pendingDmImage = null, lastMsgId = 0;
+let searchTimer, dmSearchTimer, wsRetryTimer = null, pollTimer = null, typingTimer = null, lastTypingSent = 0;
 let pendingPostImage = null, pendingAvatar = null;
 let myFollowingSet = new Set(), myFollowersSet = new Set(), onlineSet = new Set(), unreadMap = new Map();
 let reelsList = [], autoNextReel = true, reelObserver = null;
 const seenMsgIds = new Set();
+const pendingTempMessages = new Map();
 const RTC = { pc: null, stream: null, partner: null, kind: "voice", offer: null, cands: [] };
 const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
@@ -372,10 +373,13 @@ function show(view) {
 
 function startPolling() {
   stopPolling();
+  const wsAlive = ws && ws.readyState === WebSocket.OPEN;
+  const intervalMs = wsAlive ? 15000 : 3000;
   pollTimer = setInterval(() => {
-    if (currentView === "messages" && dmPartner) fetchMessages(dmPartner, false);
-    if (currentView === "messages") { syncOnlineList(); loadThreads(); }
-  }, 4000);
+    if (currentView !== "messages") return;
+    if (dmPartner && (!ws || ws.readyState !== WebSocket.OPEN)) fetchMessages(dmPartner, false);
+    if (!ws || ws.readyState !== WebSocket.OPEN) { syncOnlineList(); loadThreads(); }
+  }, intervalMs);
 }
 function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
 function refreshCurrent() { if (currentView === "feed") loadFeed(); else if (currentView === "profile" && profileUser) renderProfile(profileUser); }
@@ -408,8 +412,8 @@ function logout() {
   clearTimeout(wsRetryTimer); stopPolling();
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   if (reelObserver) { reelObserver.disconnect(); reelObserver = null; }
-  endCall(false); seenMsgIds.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
-  me = null; dmPartner = null; replyTarget = null; pendingDmImage = null;
+  endCall(false); seenMsgIds.clear(); pendingTempMessages.clear(); myFollowingSet.clear(); myFollowersSet.clear(); onlineSet.clear(); unreadMap.clear();
+  me = null; dmPartner = null; replyTarget = null; pendingDmImage = null; lastMsgId = 0;
   document.body.classList.remove("chat-mode");
   setWSStatus("offline"); $("wsStatus").classList.add("hidden");
   $("app").classList.add("hidden"); $("nav").classList.add("hidden"); $("logoutBtn").classList.add("hidden"); $("auth").classList.remove("hidden");
@@ -556,388 +560,450 @@ async function renderProfile(username) {
       ${(posts.posts || []).map(postCard).join("") || '<div class="card muted">Abhi koi post nahi.</div>'}`;
   } catch (e) { if (e.message !== "login") box.innerHTML = `<div class="card" style="color:#fca5a5">${esc(e.message)}</div>`; }
 }
-
-function editBox(u) {
-  return `<div class="card"><b>Profile & PFP edit karein</b>
-    <input id="pDisplay" maxlength="40" value="${esc(u.display_name)}" style="margin-top:8px">
-    <textarea id="pBio" maxlength="160" style="margin-top:8px">${esc(u.bio)}</textarea>
-    <div class="row" style="margin-top:8px;flex-wrap:wrap">
-      <label class="btn ghost pick">📷 PFP chuno<input id="pAvatar" type="file" accept="image/*" hidden></label>
-      <button class="btn ok" onclick="saveProfile(false)">Save</button>
-      <button class="btn danger" onclick="saveProfile(true)">PFP hatao</button>
-      <span id="pHint" class="muted"></span>
-    </div></div>`;
+const editBox = u => `<div class="card"><h4 style="margin:0 0 8px">Edit Profile</h4><input id="edName" value="${esc(u.display_name)}" placeholder="Display name" style="margin-bottom:8px"><textarea id="edBio" placeholder="Bio" style="margin-bottom:8px">${esc(u.bio)}</textarea><div class="row" style="justify-content:space-between;flex-wrap:wrap"><label class="btn ghost pick">Avatar<input id="edAv" type="file" accept="image/*" hidden></label><button class="btn ok" onclick="saveProfile()">Save</button></div></div>`;
+async function saveProfile() {
+  const body = { display_name: $("edName").value.trim(), bio: $("edBio").value.trim() };
+  if (pendingAvatar) body.avatar = pendingAvatar;
+  await api("/profile", { method: "PUT", body }); pendingAvatar = null; await renderProfile(me.username);
 }
 
-async function saveProfile(removeAvatar) {
-  const body = { display_name: $("pDisplay").value.trim(), bio: $("pBio").value.trim() };
-  if (removeAvatar) body.avatar = ""; else if (pendingAvatar) body.avatar = pendingAvatar;
-  try { await api("/profile", { method: "PUT", body }); pendingAvatar = null; me = await api("/me"); await renderProfile(me.username); }
-  catch (e) { $("pHint").textContent = e.message; }
-}
-
-function closeListModal() { $("listModal").classList.add("hidden"); }
-async function showUsersModal(kind, username) {
-  const d = await api(`/${kind}/${enc(username)}`);
+async function openUserList(kind, username) {
   $("listTitle").textContent = kind === "followers" ? "Followers" : "Following";
-  $("listBody").innerHTML = (d.users || []).map(u => {
-    const btn = (me && u.username !== me.username) ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true) : "";
-    return `<div class="thread" style="justify-content:space-between"><div class="row" data-act="profile" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>${btn}</div>`;
-  }).join("") || '<div class="muted">Koi nahi.</div>';
-  $("listModal").classList.remove("hidden");
+  $("listBody").innerHTML = '<div class="muted">Loading...</div>'; $("listModal").classList.remove("hidden");
+  const d = await api(`/${kind}/${enc(username)}`), users = d.users || [];
+  $("listBody").innerHTML = users.length ? users.map(u => `
+    <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div class="row">${av(u)}<div><div class="name" data-act="profile" data-u="${esc(u.username)}">${esc(u.display_name)}${tickHtml(u)}</div><div class="muted">@${esc(u.username)}</div></div></div>
+      ${u.username !== me.username ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true) : ""}
+    </div>`).join("") : '<div class="muted">Koi nahi hai.</div>';
 }
-function userRow(u) {
-  const btn = (me && u.username !== me.username) ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true) : "";
-  return `<div class="card row" style="justify-content:space-between"><div class="row" data-act="profile" data-u="${esc(u.username)}" style="cursor:pointer">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>${btn}</div>`;
-}
+function closeListModal() { $("listModal").classList.add("hidden"); }
 
 async function loadAlerts() {
-  const d = await api("/notifications");
-  const text = { follow: "ne aapko follow kiya", like: "ne aapki post like ki", comment: "ne aapki post par comment kiya" };
-  $("alertList").innerHTML = (d.notifications || []).map(n => {
-    const fb = (n.kind === "follow" && me && n.actor !== me.username) ? followBtnHtml(n.actor, myFollowingSet.has(n.actor), true, true) : "";
-    return `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar, verified: n.actor_verified })}<div style="flex:1"><b>${esc(n.actor_name)}</b> ${esc(text[n.kind] || n.kind)}<div class="muted">${esc(n.created_at)}</div></div>${fb}</div>`;
-  }).join("") || '<div class="card muted">Koi notification nahi.</div>';
-  if (d.unread) await api("/notifications/read", { method: "POST" });
-  setBadge("bNotif", 0);
+  const box = $("alertList"); box.innerHTML = '<div class="muted">Loading...</div>';
+  try {
+    const d = await api("/notifications"), list = d.notifications || [];
+    const text = n => n.kind === "like" ? "ne aapki post like ki" : n.kind === "comment" ? "ne comment kiya" : n.kind === "follow" ? "ne aapko follow kiya" : n.kind;
+    box.innerHTML = list.length ? list.map(n => `<div class="card row">${av({ username: n.actor, display_name: n.actor_name, avatar: n.actor_avatar, verified: n.actor_verified })}<div><span class="name" data-act="profile" data-u="${esc(n.actor)}">${esc(n.actor_name)}</span>${tickHtml({ verified: n.actor_verified })} ${text(n)} <span class="muted">· ${esc(n.created_at)}</span></div></div>`).join("") : '<div class="card muted">Koi notification nahi.</div>';
+    await api("/notifications/read", { method: "POST" }); setBadge("bNotif", 0);
+  } catch (e) { box.innerHTML = `<div class="card" style="color:#fca5a5">${esc(e.message)}</div>`; }
 }
 
 async function loadThreads() {
+  const box = $("threads");
   try {
-    const d = await api("/dm/threads");
-    const threads = d.threads || d.conversations || [];
-    unreadMap = new Map();
-    threads.forEach(t => {
-      const u = String(t.username || "").toLowerCase();
-      if (t.online) onlineSet.add(u);
-      unreadMap.set(u, dmPartner === u ? 0 : threadUnreadCount(t));
-    });
-    setBadge("bMsg", Array.from(unreadMap.values()).reduce((a, b) => a + b, 0));
-    $("threads").innerHTML = threads.map(t => {
-      const u = String(t.username || "").toLowerCase();
-      const isActive = dmPartner === u, cnt = unreadMap.get(u) || 0, isUnread = !isActive && cnt > 0;
-      return `
-        <div class="thread ${isActive ? "active" : ""} ${isUnread ? "unread" : ""}" data-act="message" data-u="${esc(u)}">
-          ${av(t)}
-          <div style="flex:1;min-width:0">
-            <div class="row" style="justify-content:space-between">
-              <span class="row" style="gap:6px"><b>${esc(t.display_name || u)}</b>${tickHtml(t)}${isUnread ? `<span class="badge" style="position:static">${cnt}</span>` : ""}</span>
-              <span class="muted time-lbl">${esc(t.created_at ?? t.last_time ?? "")}</span>
-            </div>
-            <div class="muted last-msg" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last ?? t.last_message ?? "")}</div>
+    const d = await api("/dm/threads"), threads = d.threads || d.conversations || [];
+    unreadMap = new Map(threads.map(t => [String(t.username || "").toLowerCase(), threadUnreadCount(t)]));
+    setBadge("bMsg", threads.reduce((a, t) => a + threadUnreadCount(t), 0));
+    if (!threads.length) { box.innerHTML = '<div class="muted" style="padding:12px">Koi chat nahi. Upar search se start karo.</div>'; return; }
+    box.innerHTML = threads.map(t => {
+      const uname = String(t.username || "").toLowerCase();
+      const active = dmPartner && dmPartner.toLowerCase() === uname;
+      const unread = active ? 0 : threadUnreadCount(t);
+      return `<div class="thread ${active ? "active" : ""} ${unread ? "unread" : ""}" data-u="${esc(uname)}" onclick="openChat('${esc(uname)}')">
+        ${av(t)}
+        <div style="min-width:0;flex:1">
+          <div class="row" style="justify-content:space-between;gap:6px">
+            <span class="name">${esc(t.display_name || t.username)}${tickHtml(t)}</span>
+            <span class="row" style="gap:6px"><span class="muted time-lbl" style="font-size:11px">${esc(t.last_time || "")}</span>${unread ? '<span class="unread-dot"></span>' : ""}</span>
           </div>
-          ${isUnread ? `<span class="unread-dot" title="New message"></span>` : ""}
-        </div>`;
-    }).join("") || '<div class="muted" style="padding:12px">Abhi koi chat nahi.</div>';
-    syncOnlineUI();
-  } catch (e) {}
+          <div class="muted last-msg" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.last_message || "")}</div>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (e) { box.innerHTML = `<div class="muted" style="padding:12px">${esc(e.message)}</div>`; }
 }
 
-function closeMobileChat() { $("igShell").classList.remove("chat-open"); }
-function setReply(msg) {
-  replyTarget = msg;
-  const bar = $("replyBar"), txt = $("replyText");
-  if (bar && txt) { txt.textContent = `Replying to @${msg.sender}: ${msg.body || "[Photo]"}`; bar.classList.remove("hidden"); }
-  $("dmInput")?.focus();
-}
-function clearReply() { replyTarget = null; $("replyBar")?.classList.add("hidden"); }
-function clearPendingDmImage() { pendingDmImage = null; $("dmImg").value = ""; $("dmImgBar")?.classList.add("hidden"); $("dmImgPrev").src = ""; }
-
-async function openChat(username) {
+function openChat(username) {
   dmPartner = String(username || "").toLowerCase();
+  lastMsgId = 0;
   replyTarget = null; pendingDmImage = null;
-  unreadMap.set(dmPartner, 0);
   show("messages");
   $("igShell").classList.add("chat-open");
-  let u = { username: dmPartner, display_name: dmPartner };
-  try { u = await api("/users/" + enc(dmPartner)); } catch (e) {}
   $("chatPane").innerHTML = `
     <div class="ig-room">
       <div class="ig-room-head">
         <div class="row">
           <button class="ig-back" onclick="closeMobileChat()">←</button>
-          ${av(u)}
           <div>
-            <div><b>${esc(u.display_name || dmPartner)}</b>${tickHtml(u)}</div>
-            <div id="roomStatus" class="muted">${onlineSet.has(dmPartner) ? "Online" : "Offline"}</div>
+            <div class="name" data-act="profile" data-u="${esc(dmPartner)}">@${esc(dmPartner)}</div>
+            <div id="roomStatus" class="muted" style="font-size:11px">${onlineSet.has(dmPartner) ? "Online" : "Offline"}</div>
           </div>
         </div>
         <div class="row">
           <button class="btn ghost sm" onclick="startCall('voice')">📞</button>
-          <button class="btn ghost sm" onclick="startCall('video')">🎥</button>
-          <button class="btn danger sm" onclick="clearWholeChat()">🗑️ Clear</button>
+          <button class="btn ghost sm" onclick="startCall('video')">📹</button>
+          <button class="btn danger sm" onclick="deleteThread()">Delete Chat</button>
         </div>
       </div>
       <div id="chatbox" class="chatbox"></div>
-      <div id="replyBar" class="reply-bar hidden"><span id="replyText"></span><button class="btn ghost sm" onclick="clearReply()">✕</button></div>
-      <div id="dmImgBar" class="dm-img-bar hidden"><img id="dmImgPrev" alt=""><button class="btn ghost sm" onclick="clearPendingDmImage()">✕</button></div>
+      <div id="replyBar" class="reply-bar hidden">
+        <span id="replyText" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+        <button class="btn ghost sm" onclick="clearReply()">✕</button>
+      </div>
+      <div id="dmImgBar" class="dm-img-bar hidden">
+        <div class="row"><img id="dmImgThumb" alt=""><span id="dmImgLabel" class="muted">Photo ready</span></div>
+        <button class="btn ghost sm" onclick="clearDmImage()">✕</button>
+      </div>
       <div class="ig-composer">
         <label class="btn ghost sm pick">📷<input id="dmImg" type="file" accept="image/*" hidden></label>
-        <input id="dmInput" maxlength="1000" placeholder="Message likho...">
-        <button class="btn sm" onclick="sendDM()">Send</button>
+        <input id="dmInput" placeholder="Message likho..." autocomplete="off">
+        <button class="btn" onclick="sendDM()">Send</button>
       </div>
     </div>`;
-  $("dmImg").addEventListener("change", async e => {
+  $("dmImg").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    pendingDmImage = await resizeImage(f, 900, 0.78);
-    $("dmImgPrev").src = pendingDmImage; $("dmImgBar").classList.remove("hidden");
+    pendingDmImage = await resizeImage(f, 1024, 0.78);
+    $("dmImgThumb").src = pendingDmImage; $("dmImgBar").classList.remove("hidden");
+  };
+  $("dmInput").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendDM(); return; }
+    sendTypingSignal();
   });
-  $("dmInput").addEventListener("keydown", e => { if (e.key === "Enter") sendDM(); });
-  $("dmInput").addEventListener("input", () => {
-    if (ws && ws.readyState === 1 && dmPartner) ws.send(JSON.stringify({ type: "typing", to: dmPartner }));
-  });
-  await fetchMessages(dmPartner, true);
+  unreadMap.set(dmPartner, 0);
+  setBadge("bMsg", Array.from(unreadMap.values()).reduce((a, b) => a + b, 0));
   loadThreads();
+  fetchMessages(dmPartner, true);
 }
 
-function renderDmRow(m) {
-  const isMe = String(m.sender || "").toLowerCase() === String(me.username || "").toLowerCase();
+function sendTypingSignal() {
+  if (!dmPartner || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const now = Date.now();
+  if (now - lastTypingSent < 1200) return;
+  lastTypingSent = now;
+  ws.send(JSON.stringify({ type: "typing", to: dmPartner }));
+}
+
+function closeMobileChat() { $("igShell").classList.remove("chat-open"); dmPartner = null; loadThreads(); }
+function setReply(id, text) { replyTarget = { id, text }; $("replyText").textContent = "Reply: " + text; $("replyBar").classList.remove("hidden"); }
+function clearReply() { replyTarget = null; $("replyBar").classList.add("hidden"); }
+function clearDmImage() { pendingDmImage = null; if ($("dmImg")) $("dmImg").value = ""; if ($("dmImgBar")) $("dmImgBar").classList.add("hidden"); }
+
+function renderBubble(m) {
+  const isMe = m.sender === me.username;
   const wrap = document.createElement("div");
-  wrap.className = "msg-wrap " + (isMe ? "me" : "them");
-  if (m.id) wrap.dataset.msgId = m.id;
-
-  const isDeleted = Boolean(m.deleted_for_everyone);
-  const textVal = m.body ?? m.content ?? "";
-  const quote = (!isDeleted && m.reply_preview) ? `<div class="msg-quote">↩ ${esc(m.reply_preview)}</div>` : "";
-  const imgSrc = !isDeleted ? safeImgSrc(m.image) : "";
-  const imgHtml = imgSrc ? `<img class="dm-img" src="${esc(imgSrc)}" alt="" onclick="window.open(this.src,'_blank')">` : "";
-  const bodyHtml = isDeleted
-    ? `<div class="bubble deleted">Message unsend kar diya gaya</div>`
-    : `<div class="bubble">${esc(textVal)}${imgHtml}</div>`;
-
-  const meta = document.createElement("div");
-  meta.className = "msg-meta-row";
-  const timeSpan = document.createElement("span");
-  timeSpan.textContent = m.created_at || "";
-  meta.appendChild(timeSpan);
-
-  if (!isDeleted && m.id) {
-    const replyBtn = document.createElement("button");
-    replyBtn.className = "msg-act-btn";
-    replyBtn.textContent = "Reply";
-    replyBtn.onclick = () => setReply({ id: m.id, sender: m.sender, body: textVal });
-    meta.appendChild(replyBtn);
-
-    const delMeBtn = document.createElement("button");
-    delMeBtn.className = "msg-act-btn del";
-    delMeBtn.textContent = "Delete for me";
-    delMeBtn.onclick = () => deleteSingleDm(m.id, "me");
-    meta.appendChild(delMeBtn);
-
-    if (isMe) {
-      const unsendBtn = document.createElement("button");
-      unsendBtn.className = "msg-act-btn del";
-      unsendBtn.textContent = "Delete for everyone";
-      unsendBtn.onclick = () => deleteSingleDm(m.id, "everyone");
-      meta.appendChild(unsendBtn);
-    }
-  }
-
-  wrap.innerHTML = `${quote}${bodyHtml}`;
-  wrap.appendChild(meta);
+  wrap.className = `msg-wrap ${isMe ? "me" : "them"}`;
+  if (m.id != null) wrap.dataset.msgId = String(m.id);
+  if (m.client_temp_id) wrap.dataset.tempId = String(m.client_temp_id);
+  const quote = m.reply_preview ? `<div class="msg-quote">${esc(m.reply_preview)}</div>` : "";
+  const imgSrc = safeImgSrc(m.image);
+  const img = (!m.deleted_for_everyone && imgSrc) ? `<img class="dm-img" src="${esc(imgSrc)}" alt="" onclick="window.open(this.src,'_blank')">` : "";
+  const text = m.deleted_for_everyone ? "Message unsend kar diya gaya" : esc(m.content || m.body || "");
+  const statusLbl = m.status === "sending" ? "Sending..." : (m.created_at || "");
+  const acts = (m.deleted_for_everyone || m.id == null) ? "" : `
+    <button class="msg-act-btn" onclick="setReply(${m.id},'${esc((m.content || m.body || '[Photo]').slice(0, 60))}')">Reply</button>
+    <button class="msg-act-btn del" onclick="deleteMsg(${m.id},'me')">Delete</button>
+    ${isMe ? `<button class="msg-act-btn del" onclick="deleteMsg(${m.id},'everyone')">Unsend</button>` : ""}`;
+  wrap.innerHTML = `${quote}<div class="bubble ${m.deleted_for_everyone ? "deleted" : ""}">${text}${img}</div><div class="msg-meta-row"><span class="msg-status">${esc(statusLbl)}</span>${acts}</div>`;
   return wrap;
 }
 
-async function fetchMessages(partner, scroll) {
-  try {
-    const d = await api("/dm/" + enc(partner));
-    const box = $("chatbox"); if (!box) return;
-    const msgs = d.messages || [];
-    box.innerHTML = "";
-    msgs.forEach(m => { if (m.id) seenMsgIds.add(m.id); box.appendChild(renderDmRow(m)); });
-    if (scroll) box.scrollTop = box.scrollHeight;
+function appendOrReconcileDM(m) {
+  if (!m || !me) return;
+  const myU = me.username.toLowerCase();
+  const sender = String(m.sender || "").toLowerCase();
+  const recipient = String(m.recipient || "").toLowerCase();
+  const partner = sender === myU ? recipient : sender;
+
+  if (m.id != null) {
+    seenMsgIds.add(Number(m.id));
+    if (Number(m.id) > lastMsgId) lastMsgId = Number(m.id);
+  }
+
+  if (m.client_temp_id && pendingTempMessages.has(m.client_temp_id)) {
+    const oldEl = pendingTempMessages.get(m.client_temp_id);
+    pendingTempMessages.delete(m.client_temp_id);
+    if (oldEl && oldEl.parentElement) {
+      const replacement = renderBubble({ ...m, status: "sent" });
+      oldEl.replaceWith(replacement);
+      return;
+    }
+  }
+
+  if (currentView === "messages" && dmPartner && dmPartner.toLowerCase() === partner) {
+    const box = $("chatbox");
+    if (!box) return;
+    if (m.id != null && box.querySelector(`.msg-wrap[data-msg-id="${m.id}"]`)) return;
+    box.appendChild(renderBubble(m));
+    box.scrollTop = box.scrollHeight;
+  } else if (sender !== myU) {
+    const prev = unreadMap.get(partner) || 0;
+    unreadMap.set(partner, prev + 1);
     setBadge("bMsg", Array.from(unreadMap.values()).reduce((a, b) => a + b, 0));
+  }
+
+  const threadEl = document.querySelector(`.thread[data-u="${CSS.escape(partner)}"]`);
+  if (threadEl) {
+    const last = threadEl.querySelector(".last-msg");
+    const tm = threadEl.querySelector(".time-lbl");
+    if (last) last.textContent = m.content || m.body || (m.image ? "[Photo]" : "");
+    if (tm) tm.textContent = m.created_at || "Now";
+    if (sender !== myU && (!dmPartner || dmPartner.toLowerCase() !== partner)) threadEl.classList.add("unread");
+  } else if (currentView === "messages") {
+    loadThreads();
+  }
+}
+
+async function fetchMessages(username, scroll) {
+  if (!dmPartner || dmPartner !== username.toLowerCase()) return;
+  try {
+    const d = await api(`/dm/${enc(username)}?after_id=${lastMsgId}`), box = $("chatbox");
+    if (!box) return;
+    const msgs = d.messages || [];
+    if (!msgs.length) return;
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    for (const m of msgs) {
+      if (m.id != null && seenMsgIds.has(Number(m.id))) continue;
+      appendOrReconcileDM(m);
+    }
+    if (scroll || atBottom) box.scrollTop = box.scrollHeight;
   } catch (e) {}
 }
 
 async function sendDM() {
-  const inp = $("dmInput"); if (!inp || !dmPartner) return;
+  if (!dmPartner || !me) return;
+  const inp = $("dmInput");
   const content = inp.value.trim();
-  if (!content && !pendingDmImage) return;
-  const body = { content, image: pendingDmImage, reply_to_id: replyTarget ? replyTarget.id : null };
-  inp.value = ""; clearReply(); clearPendingDmImage();
-  try {
-    const d = await api("/dm/" + enc(dmPartner), { method: "POST", body });
-    if (d.message && d.message.id) seenMsgIds.add(d.message.id);
-    await fetchMessages(dmPartner, true);
-    loadThreads();
-  } catch (e) { alert(e.message); }
-}
+  const image = pendingDmImage;
+  const replyId = replyTarget ? replyTarget.id : null;
+  const replyText = replyTarget ? replyTarget.text : null;
+  if (!content && !image) return;
 
-async function deleteSingleDm(msgId, scope = "me") {
-  const label = scope === "everyone" ? "Sabke liye unsend karein?" : "Apne side se delete karein?";
-  if (!confirm(label)) return;
-  try {
-    await api(`/dm/messages/${msgId}?scope=${encodeURIComponent(scope)}`, { method: "DELETE" });
-    applyDmDeleteUI(msgId, scope);
-    loadThreads();
-  } catch (e) { alert(e.message); }
-}
+  const tempId = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const box = $("chatbox");
+  if (box) {
+    const optWrap = renderBubble({
+      client_temp_id: tempId,
+      sender: me.username,
+      recipient: dmPartner,
+      content,
+      image,
+      reply_preview: replyText,
+      status: "sending",
+    });
+    pendingTempMessages.set(tempId, optWrap);
+    box.appendChild(optWrap);
+    box.scrollTop = box.scrollHeight;
+  }
 
-function applyDmDeleteUI(msgId, scope) {
-  const el = document.querySelector(`.msg-wrap[data-msg-id="${msgId}"]`);
-  if (!el) return;
-  if (scope === "everyone") {
-    el.querySelectorAll(".dm-img, .msg-quote, .msg-act-btn").forEach(n => n.remove());
-    const b = el.querySelector(".bubble");
-    if (b) { b.className = "bubble deleted"; b.textContent = "Message unsend kar diya gaya"; }
-  } else {
-    el.remove();
+  inp.value = "";
+  clearReply();
+  clearDmImage();
+
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({
+      type: "dm",
+      recipient: dmPartner,
+      content,
+      image,
+      reply_to_id: replyId,
+      client_temp_id: tempId,
+    }));
+    return;
+  }
+
+  try {
+    const res = await api("/dm/send", {
+      method: "POST",
+      body: { recipient: dmPartner, content, image, reply_to_id: replyId, client_temp_id: tempId },
+    });
+    if (res && res.message) appendOrReconcileDM(res.message);
+  } catch (e) {
+    const el = pendingTempMessages.get(tempId);
+    pendingTempMessages.delete(tempId);
+    if (el) {
+      const st = el.querySelector(".msg-status");
+      if (st) { st.textContent = "Failed"; st.style.color = "#f87171"; }
+    }
+    alert(e.message);
   }
 }
 
-async function clearWholeChat() {
-  if (!dmPartner) return;
-  if (!confirm(`${dmPartner} ke saath puri chat clear karein?`)) return;
-  try {
-    await api(`/dm/thread/${enc(dmPartner)}`, { method: "DELETE" });
-    applyDmClearUI(dmPartner);
-    loadThreads();
-  } catch (e) { alert(e.message); }
+async function deleteMsg(id, scope) {
+  await api(`/dm/message/${id}?scope=${scope}`, { method: "DELETE" });
+  const el = document.querySelector(`.msg-wrap[data-msg-id="${id}"]`);
+  if (el) {
+    if (scope === "everyone") {
+      const b = el.querySelector(".bubble");
+      if (b) { b.className = "bubble deleted"; b.textContent = "Message unsend kar diya gaya"; }
+    } else el.remove();
+  }
 }
 
-function applyDmClearUI(partner) {
-  if (dmPartner && String(partner || "").toLowerCase() === dmPartner.toLowerCase()) {
-    const box = $("chatbox");
-    if (box) box.innerHTML = '<div class="muted" style="text-align:center;margin:auto">Chat clear ho gayi</div>';
-  }
+async function deleteThread() {
+  if (!dmPartner || !confirm("Ye poori chat delete karein?")) return;
+  await api("/dm/thread/" + enc(dmPartner), { method: "DELETE" });
+  closeMobileChat();
 }
 
 function connectWS() {
-  if (!token() || !me) return;
+  if (!me) return;
   clearTimeout(wsRetryTimer);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const base = API_BASE ? API_BASE.replace(/^http/, "ws").replace(/\/+$/, "") : `${proto}//${location.host}`;
-  ws = new WebSocket(`${base}/api/ws?token=${encodeURIComponent(token())}`);
-  ws.onopen = () => setWSStatus("live");
-  ws.onclose = () => { setWSStatus("reconnecting"); if (me) wsRetryTimer = setTimeout(connectWS, 2500); };
-  ws.onerror = () => setWSStatus("offline");
-  ws.onmessage = async e => {
-    let ev; try { ev = JSON.parse(e.data); } catch { return; }
-    if (ev.type === "presence") {
-      const u = String(ev.user || "").toLowerCase();
-      if (ev.online) onlineSet.add(u); else onlineSet.delete(u);
+  const base = (API_BASE ? API_BASE.replace(/\/+$/, "") : location.origin).replace(/^https?:/, proto);
+  const q = token() ? `?token=${enc(token())}` : "";
+  ws = new WebSocket(`${base}/api/ws${q}`);
+  ws.onopen = () => {
+    setWSStatus("live");
+    if (currentView === "messages") startPolling();
+  };
+  ws.onmessage = async ev => {
+    let m = null;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === "presence") {
+      const u = String(m.user || "").toLowerCase();
+      if (m.online) onlineSet.add(u); else onlineSet.delete(u);
       syncOnlineUI();
-    } else if (ev.type === "typing" && dmPartner && String(ev.from || "").toLowerCase() === dmPartner) {
-      const st = $("roomStatus");
-      if (st) { st.dataset.typing = "1"; st.textContent = "typing..."; clearTimeout(st._t); st._t = setTimeout(() => { delete st.dataset.typing; syncOnlineUI(); }, 1800); }
-    } else if (ev.type === "dm") {
-      const sender = String(ev.from || "").toLowerCase();
-      if (currentView === "messages" && dmPartner === sender) await fetchMessages(dmPartner, true);
-      else refreshBadges();
       if (currentView === "messages") loadThreads();
-    } else if (ev.type === "dm_delete") {
-      applyDmDeleteUI(ev.id, ev.scope || "everyone");
-      if (currentView === "messages") loadThreads();
-    } else if (ev.type === "dm_clear") {
-      applyDmClearUI(ev.partner);
-      if (currentView === "messages") loadThreads();
-    } else if (ev.type === "signal") {
-      handleSignal(ev);
-    } else if (ev.type === "notif") {
-      refreshBadges();
+    } else if (m.type === "typing") {
+      if (dmPartner && String(m.from || "").toLowerCase() === dmPartner.toLowerCase()) {
+        const st = $("roomStatus");
+        if (st) {
+          st.dataset.typing = "1";
+          st.textContent = "typing...";
+          clearTimeout(typingTimer);
+          typingTimer = setTimeout(() => { delete st.dataset.typing; syncOnlineUI(); }, 1800);
+        }
+      }
+    } else if (m.type === "dm" && m.message) {
+      appendOrReconcileDM(m.message);
+    } else if (m.type === "dm_deleted") {
+      const el = document.querySelector(`.msg-wrap[data-msg-id="${m.id}"]`);
+      if (el) {
+        if (m.scope === "everyone") {
+          const b = el.querySelector(".bubble");
+          if (b) { b.className = "bubble deleted"; b.textContent = "Message unsend kar diya gaya"; }
+        } else if (m.by === me.username) el.remove();
+      }
+    } else if (m.type === "signal") {
+      await handleSignal(m);
+    } else if (m.type === "error") {
+      if (m.client_temp_id && pendingTempMessages.has(m.client_temp_id)) {
+        const el = pendingTempMessages.get(m.client_temp_id);
+        pendingTempMessages.delete(m.client_temp_id);
+        if (el) {
+          const st = el.querySelector(".msg-status");
+          if (st) { st.textContent = "Failed"; st.style.color = "#f87171"; }
+        }
+      }
     }
   };
+  ws.onclose = () => {
+    if (!me) return;
+    setWSStatus("reconnecting");
+    if (currentView === "messages") startPolling();
+    wsRetryTimer = setTimeout(connectWS, 1500);
+  };
+  ws.onerror = () => { if (me) setWSStatus("offline"); };
 }
 
-function showCall(title, btns) { $("callTitle").textContent = title; $("callBtns").innerHTML = btns; $("call").classList.remove("hidden"); }
-function hideCall() { $("call").classList.add("hidden"); $("vids").classList.add("hidden"); }
+function showCallUI(title, buttons, showVids) {
+  $("callTitle").textContent = title;
+  $("vids").classList.toggle("hidden", !showVids);
+  $("callBtns").innerHTML = buttons.map(([label, cls, fn]) => `<button class="btn ${cls}" onclick="${fn}">${label}</button>`).join("");
+  $("call").classList.remove("hidden");
+}
+async function ensurePC(partner, kind) {
+  if (RTC.pc) return RTC.pc;
+  RTC.partner = partner; RTC.kind = kind;
+  RTC.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+  if (kind === "video") $("localVid").srcObject = RTC.stream;
+  const pc = new RTCPeerConnection(ICE); RTC.pc = pc;
+  RTC.stream.getTracks().forEach(t => pc.addTrack(t, RTC.stream));
+  pc.ontrack = e => { if (kind === "video") $("remoteVid").srcObject = e.streams[0]; else $("remoteAudio").srcObject = e.streams[0]; };
+  pc.onicecandidate = e => { if (e.candidate && ws) ws.send(JSON.stringify({ type: "signal", to: partner, kind, signal_type: "candidate", data: { type: "candidate", candidate: e.candidate } })); };
+  return pc;
+}
 async function startCall(kind) {
   if (!dmPartner) return;
-  RTC.partner = dmPartner; RTC.kind = kind;
-  await setupMedia(kind); createPC();
-  const offer = await RTC.pc.createOffer(); await RTC.pc.setLocalDescription(offer);
-  sendSignal("offer", { kind, sdp: offer });
-  showCall(`${kind === "video" ? "Video" : "Voice"} calling ${dmPartner}...`, `<button class="btn danger" onclick="endCall(true)">Cancel</button>`);
+  try {
+    const pc = await ensurePC(dmPartner, kind);
+    showCallUI(`${kind === "video" ? "Video" : "Voice"} call with @${dmPartner}...`, [["End", "danger", "endCall(true)"]], kind === "video");
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    ws.send(JSON.stringify({ type: "signal", to: dmPartner, kind, signal_type: "offer", data: { type: "offer", sdp: offer } }));
+  } catch (e) { alert("Mic/Camera permission chahiye: " + e.message); endCall(false); }
 }
-async function handleSignal(ev) {
-  const from = ev.from, d = ev.data || {};
-  if (ev.kind === "offer") {
-    RTC.partner = from; RTC.kind = d.kind || "voice"; RTC.offer = d.sdp; RTC.cands = [];
-    showCall(`Incoming ${RTC.kind} call from ${from}`, `<button class="btn ok" onclick="acceptCall()">Accept</button><button class="btn danger" onclick="declineCall()">Decline</button>`);
-  } else if (ev.kind === "answer" && RTC.pc) { await RTC.pc.setRemoteDescription(d.sdp); flushCands(); showCall(`Connected with ${from}`, `<button class="btn danger" onclick="endCall(true)">Hang up</button>`); }
-  else if (ev.kind === "candidate" && d.candidate) { if (RTC.pc && RTC.pc.remoteDescription) await RTC.pc.addIceCandidate(d.candidate).catch(() => {}); else RTC.cands.push(d.candidate); }
-  else if (ev.kind === "decline" || ev.kind === "end") endCall(false);
+async function handleSignal(m) {
+  const data = m.data || {}, kind = m.kind || data.kind || "voice", type = data.type || m.signal_type;
+  if (type === "offer") {
+    RTC.partner = m.from; RTC.kind = kind; RTC.offer = data.sdp; RTC.cands = [];
+    showCallUI(`Incoming ${kind} call from @${m.from}`, [["Accept", "ok", "acceptCall()"], ["Decline", "danger", "declineCall()"]], false);
+  } else if (type === "answer" && RTC.pc) {
+    await RTC.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+    showCallUI(`Connected with @${RTC.partner}`, [["End", "danger", "endCall(true)"]], RTC.kind === "video");
+  } else if (type === "candidate" && data.candidate) {
+    const c = new RTCIceCandidate(data.candidate);
+    if (RTC.pc && RTC.pc.remoteDescription) await RTC.pc.addIceCandidate(c).catch(() => {}); else RTC.cands.push(c);
+  } else if (type === "decline" || type === "end") endCall(false);
 }
 async function acceptCall() {
-  await setupMedia(RTC.kind); createPC();
-  await RTC.pc.setRemoteDescription(RTC.offer); flushCands();
-  const ans = await RTC.pc.createAnswer(); await RTC.pc.setLocalDescription(ans);
-  sendSignal("answer", { sdp: ans });
-  showCall(`Connected with ${RTC.partner}`, `<button class="btn danger" onclick="endCall(true)">Hang up</button>`);
+  try {
+    const pc = await ensurePC(RTC.partner, RTC.kind);
+    showCallUI(`Connected with @${RTC.partner}`, [["End", "danger", "endCall(true)"]], RTC.kind === "video");
+    await pc.setRemoteDescription(new RTCSessionDescription(RTC.offer));
+    for (const c of RTC.cands) await pc.addIceCandidate(c).catch(() => {}); RTC.cands = [];
+    const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
+    ws.send(JSON.stringify({ type: "signal", to: RTC.partner, kind: RTC.kind, signal_type: "answer", data: { type: "answer", sdp: ans } }));
+  } catch (e) { alert(e.message); endCall(false); }
 }
-function declineCall() { sendSignal("decline", {}); endCall(false); }
-function flushCands() { RTC.cands.forEach(c => RTC.pc.addIceCandidate(c).catch(() => {})); RTC.cands = []; }
-async function setupMedia(kind) {
-  RTC.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
-  if (kind === "video") { $("vids").classList.remove("hidden"); $("localVid").srcObject = RTC.stream; }
-}
-function createPC() {
-  RTC.pc = new RTCPeerConnection(ICE);
-  RTC.stream.getTracks().forEach(t => RTC.pc.addTrack(t, RTC.stream));
-  RTC.pc.onicecandidate = e => { if (e.candidate) sendSignal("candidate", { candidate: e.candidate }); };
-  RTC.pc.ontrack = e => { const el = RTC.kind === "video" ? $("remoteVid") : $("remoteAudio"); el.srcObject = e.streams[0]; };
-}
-function sendSignal(kind, data) { if (ws && ws.readyState === 1 && RTC.partner) ws.send(JSON.stringify({ type: "signal", to: RTC.partner, kind, data })); }
+function declineCall() { if (ws && RTC.partner) ws.send(JSON.stringify({ type: "signal", to: RTC.partner, kind: RTC.kind, signal_type: "decline", data: { type: "decline" } })); endCall(false); }
 function endCall(notify) {
-  if (notify && RTC.partner) sendSignal("end", {});
+  if (notify && ws && RTC.partner) ws.send(JSON.stringify({ type: "signal", to: RTC.partner, kind: RTC.kind, signal_type: "end", data: { type: "end" } }));
   if (RTC.pc) { RTC.pc.close(); RTC.pc = null; }
   if (RTC.stream) { RTC.stream.getTracks().forEach(t => t.stop()); RTC.stream = null; }
-  RTC.partner = null; RTC.offer = null; RTC.cands = []; hideCall();
+  $("localVid").srcObject = null; $("remoteVid").srcObject = null; $("remoteAudio").srcObject = null;
+  RTC.partner = null; RTC.offer = null; RTC.cands = []; $("call").classList.add("hidden");
 }
 
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-act]"); if (!el) return;
+  const el = e.target.closest("[data-act]"); if (!el || !me) return;
   const act = el.dataset.act, u = el.dataset.u;
-  if (act === "profile") { closeListModal(); openProfile(u); }
-  else if (act === "message") { closeListModal(); openChat(u); }
-  else if (act === "followers" || act === "following") showUsersModal(act, u);
-  else if (act === "follow" || act === "unfollow") {
-    try {
-      await api("/follow/" + enc(u), { method: act === "follow" ? "POST" : "DELETE" });
-      await syncFollowSets();
-      if (!$("listModal").classList.contains("hidden")) {
-        const kind = $("listTitle").textContent.toLowerCase().includes("follower") ? "followers" : "following";
-        await showUsersModal(kind, profileUser || me.username);
-      }
-      refreshCurrent();
-    } catch (err) { alert(err.message); }
-  }
+  if (act === "profile") openProfile(u);
+  else if (act === "message") openChat(u);
+  else if (act === "followers" || act === "following") openUserList(act, u);
+  else if (act === "follow") { await api("/follow/" + enc(u), { method: "POST" }); await syncFollowSets(); refreshCurrent(); }
+  else if (act === "unfollow") { await api("/follow/" + enc(u), { method: "DELETE" }); await syncFollowSets(); refreshCurrent(); }
 });
-
-$("postImg").addEventListener("change", async e => {
+$("postImg").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   pendingPostImage = await resizeImage(f, 1280, 0.82);
   $("postImgName").textContent = f.name; $("postPreview").src = pendingPostImage; $("postPreview").classList.remove("hidden");
-});
+};
 document.addEventListener("change", async e => {
-  if (e.target && e.target.id === "pAvatar" && e.target.files[0]) {
-    pendingAvatar = await resizeImage(e.target.files[0], 320, 0.82);
-    $("pHint").textContent = "Nayi PFP ready — Save dabao";
-  }
+  if (e.target && e.target.id === "edAv" && e.target.files[0]) pendingAvatar = await resizeImage(e.target.files[0], 320, 0.85);
 });
-$("searchQ").addEventListener("input", () => {
+$("searchQ").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
-    const q = $("searchQ").value.trim(); if (!q) { $("searchRes").innerHTML = ""; return; }
+    const q = $("searchQ").value.trim();
+    if (!q) { $("searchRes").innerHTML = ""; return; }
     const users = await api("/search?q=" + enc(q));
-    $("searchRes").innerHTML = (users || []).map(userRow).join("") || '<div class="card muted">Koi user nahi mila.</div>';
+    $("searchRes").innerHTML = users.map(u => `<div class="card row" style="justify-content:space-between"><div class="row">${av(u)}<div><div class="name" data-act="profile" data-u="${esc(u.username)}">${esc(u.display_name)}${tickHtml(u)}</div><div class="muted">@${esc(u.username)}</div></div></div>${u.username !== me.username ? followBtnHtml(u.username, myFollowingSet.has(u.username), myFollowersSet.has(u.username), true) : ""}</div>`).join("") || '<div class="card muted">Koi user nahi mila.</div>';
   }, 250);
-});
-$("dmSearch").addEventListener("input", () => {
+};
+$("dmSearch").oninput = () => {
   clearTimeout(dmSearchTimer);
   dmSearchTimer = setTimeout(async () => {
-    const q = $("dmSearch").value.trim(); if (!q) { $("dmSearchRes").innerHTML = ""; return; }
+    const q = $("dmSearch").value.trim();
+    if (!q) { $("dmSearchRes").innerHTML = ""; return; }
     const users = await api("/search?q=" + enc(q));
-    $("dmSearchRes").innerHTML = (users || []).map(u => `<div class="thread" data-act="message" data-u="${esc(u.username)}">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}</div></div>`).join("");
+    $("dmSearchRes").innerHTML = users.filter(u => u.username !== me.username).map(u => `<div class="thread" onclick="$('dmSearch').value='';$('dmSearchRes').innerHTML='';openChat('${esc(u.username)}')">${av(u)}<div><b>${esc(u.display_name)}</b>${tickHtml(u)}<div class="muted">@${esc(u.username)}</div></div></div>`).join("");
   }, 250);
+};
+window.addEventListener("message", async e => {
+  const d = e.data || {};
+  if (d.type === "jarvesh_auth") {
+    if (d.token) { localStorage.setItem(KEY, d.token); if (!me) await afterLogin(); }
+    else if (me) logout();
+  } else if (d.type === "jarvesh_open_dm" && d.username) {
+    if (me) openChat(d.username); else sessionStorage.setItem("jarvesh_pending_dm", d.username);
+  }
 });
 
-(async function init() {
-  const qTok = new URLSearchParams(location.search).get("token");
-  if (qTok) { localStorage.setItem(KEY, qTok); notifyParentAuth(qTok); }
-  if (!token()) return;
-  try { await afterLogin(); } catch (e) { logout(); }
+(async () => {
+  const qToken = new URLSearchParams(location.search).get("token");
+  if (qToken) localStorage.setItem(KEY, qToken);
+  if (token()) { try { await afterLogin(); } catch (e) { logout(); } }
 })();
 </script>
 </body>
